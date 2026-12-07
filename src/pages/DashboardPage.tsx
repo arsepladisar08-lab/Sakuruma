@@ -185,7 +185,7 @@ export function DashboardPage() {
   const firstName = (user?.display_name || 'Keluarga').split(' ')[0];
 
   return (
-    <div className="space-y-5">
+    <div className="animate-stagger space-y-5">
       {/* Warm Family Greeting & Interactive Smart Reminders */}
       <section className="card-surface relative overflow-hidden rounded-2xl p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -256,15 +256,15 @@ export function DashboardPage() {
       </section>
 
       {/* Hero Card: Sisa Jatah Anggaran Bulan Ini + 3-Stat Strip */}
-      <section className="card-surface grid grid-cols-1 gap-5 rounded-2xl p-5 lg:grid-cols-12">
+      <section className="card-surface card-interactive grid grid-cols-1 gap-5 rounded-2xl p-5 lg:grid-cols-12">
         <div className="lg:col-span-7">
           <p className="text-xs font-semibold text-muted">Sisa Jatah Anggaran Bulan Ini</p>
           <div className="mt-1 text-3xl font-extrabold tracking-tight text-ink">
-            <MoneyText amount={data.total_budget_remaining} />
+            <MoneyText amount={data.total_budget_remaining} animate />
           </div>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
             <span
-              className={`rounded-full px-2.5 py-0.5 font-semibold ${
+              className={`rounded-full px-2.5 py-0.5 font-semibold transition-colors ${
                 budgetPct > 100
                   ? 'bg-expense-soft text-expense'
                   : budgetPct >= 80
@@ -282,7 +282,7 @@ export function DashboardPage() {
           </div>
           <div className="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-elevated">
             <div
-              className={`h-full rounded-full transition-[width] duration-500 ease-out ${
+              className={`animate-progress-fill h-full rounded-full transition-[width] duration-500 ease-out ${
                 budgetPct > 100 ? 'bg-expense' : budgetPct >= 80 ? 'bg-warning' : 'bg-accent'
               }`}
               style={{ width: `${Math.min(100, Math.max(0, budgetPct))}%` }}
@@ -295,21 +295,22 @@ export function DashboardPage() {
             <span className="text-muted">
               Total Saldo ({scope === 'ALL' ? 'Semua' : scope === 'SHARED' ? 'Bersama' : 'Pribadi'})
             </span>
-            <MoneyText amount={scopedBalance} className="font-bold text-ink" />
+            <MoneyText amount={scopedBalance} animate className="font-bold text-ink" />
           </div>
           <div className="flex items-center justify-between text-sm">
             <span className="text-muted">Pemasukan Bulan Ini</span>
-            <MoneyText amount={data.total_income} className="font-bold text-income" />
+            <MoneyText amount={data.total_income} animate className="font-bold text-income" />
           </div>
           <div className="flex items-center justify-between text-sm">
             <span className="text-muted">Pengeluaran Bulan Ini</span>
-            <MoneyText amount={data.total_expense} className="font-bold text-expense" />
+            <MoneyText amount={data.total_expense} animate className="font-bold text-expense" />
           </div>
           <div className="flex items-center justify-between border-t border-line pt-2 text-sm">
             <span className="font-semibold text-ink">Arus Kas Bersih</span>
             <MoneyText
               amount={data.net_cashflow}
               signed
+              animate
               className={`font-extrabold ${data.net_cashflow >= 0 ? 'text-income' : 'text-expense'}`}
             />
           </div>
@@ -324,10 +325,10 @@ export function DashboardPage() {
             <button
               type="button"
               onClick={() => setActiveTab('budgets')}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline"
+              className="group inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline"
             >
               <span>Lihat semua</span>
-              <ArrowRight className="h-3.5 w-3.5" />
+              <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
             </button>
           </div>
 
@@ -357,7 +358,7 @@ export function DashboardPage() {
                     </div>
                     <div className="h-2 w-full overflow-hidden rounded-full bg-elevated">
                       <div
-                        className={`h-full rounded-full transition-[width] duration-500 ease-out ${barColor}`}
+                        className={`animate-progress-fill h-full rounded-full transition-[width] duration-500 ease-out ${barColor}`}
                         style={{ width: `${Math.min(100, Math.max(0, b.usage_percent))}%` }}
                       />
                     </div>
@@ -374,10 +375,10 @@ export function DashboardPage() {
             <button
               type="button"
               onClick={() => setActiveTab('goals')}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline"
+              className="group inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline"
             >
               <span>Kelola</span>
-              <ArrowRight className="h-3.5 w-3.5" />
+              <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
             </button>
           </div>
 
@@ -391,7 +392,7 @@ export function DashboardPage() {
                     ? Math.min(100, Math.round((g.current_amount / g.target_amount) * 100))
                     : 0;
                 return (
-                  <div key={g.goal_id} className="rounded-xl border border-line bg-canvas/60 p-3.5">
+                  <div key={g.goal_id} className="card-interactive rounded-xl border border-line bg-canvas/60 p-3.5">
                     <div className="mb-1.5 flex items-center justify-between gap-2">
                       <span className="text-sm font-bold text-ink">{g.title}</span>
                       <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs font-bold text-accent tabular-nums">
@@ -400,7 +401,7 @@ export function DashboardPage() {
                     </div>
                     <div className="h-2 w-full overflow-hidden rounded-full bg-elevated">
                       <div
-                        className="h-full rounded-full bg-accent transition-[width] duration-500 ease-out"
+                        className="animate-progress-fill h-full rounded-full bg-accent transition-[width] duration-500 ease-out"
                         style={{ width: `${pct}%` }}
                       />
                     </div>
@@ -414,7 +415,7 @@ export function DashboardPage() {
                         onClick={() =>
                           openQuickEntry({ txType: 'GOAL_CONTRIBUTION', goalId: g.goal_id })
                         }
-                        className="font-semibold text-accent hover:underline"
+                        className="tactile font-semibold text-accent hover:underline"
                       >
                         + Tabung
                       </button>
@@ -434,10 +435,10 @@ export function DashboardPage() {
           <button
             type="button"
             onClick={() => setActiveTab('transactions')}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline"
+            className="group inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline"
           >
             <span>Semua transaksi</span>
-            <ArrowRight className="h-3.5 w-3.5" />
+            <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
           </button>
         </div>
 
@@ -463,7 +464,7 @@ export function DashboardPage() {
               return (
                 <div
                   key={tx.tx_id}
-                  className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                  className="row-interactive -mx-2 flex flex-wrap items-center justify-between gap-3 rounded-xl px-2 py-3 first:pt-2 last:pb-2"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">

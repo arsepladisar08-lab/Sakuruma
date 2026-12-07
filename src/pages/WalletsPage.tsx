@@ -97,9 +97,9 @@ export default function WalletsPage() {
   const renderGroup = (title: string, items: WalletRecord[]) => (
     <section className="space-y-3">
       <h2 className="text-sm font-bold text-muted">{title}</h2>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="animate-stagger grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {items.map((w) => (
-          <div key={w.wallet_id} className="card-surface flex flex-col justify-between rounded-2xl p-5">
+          <div key={w.wallet_id} className="card-surface card-interactive flex flex-col justify-between rounded-2xl p-5">
             <div>
               <div className="flex items-center justify-between gap-2">
                 <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent-soft text-accent">
@@ -111,7 +111,7 @@ export default function WalletsPage() {
               </div>
               <h3 className="mt-3 text-base font-bold text-ink">{w.name}</h3>
               <div className="mt-1 text-2xl font-extrabold text-ink">
-                <MoneyText amount={w.current_balance} />
+                <MoneyText amount={w.current_balance} animate />
               </div>
             </div>
 

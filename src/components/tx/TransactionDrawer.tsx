@@ -205,7 +205,7 @@ export function TransactionDrawer() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-[1px]"
+      className="animate-backdrop-in fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="drawer-tx-title"
@@ -223,7 +223,7 @@ export function TransactionDrawer() {
             onClick={closeQuickEntry}
             disabled={saving}
             aria-label="Tutup panel catat transaksi"
-            className="flex h-10 w-10 items-center justify-center rounded-xl text-muted hover:bg-elevated hover:text-ink"
+            className="tactile flex h-10 w-10 items-center justify-center rounded-xl text-muted hover:bg-elevated hover:text-ink"
           >
             <X className="h-5 w-5" />
           </button>
@@ -236,7 +236,7 @@ export function TransactionDrawer() {
                 key={tab.value}
                 type="button"
                 onClick={() => setTxType(tab.value)}
-                className={`min-h-[38px] rounded-lg px-1.5 text-xs font-semibold transition ${
+                className={`tactile min-h-[38px] rounded-lg px-1.5 text-xs font-semibold transition ${
                   txType === tab.value
                     ? 'bg-surface text-ink shadow-sm'
                     : 'text-muted hover:text-ink'
@@ -272,7 +272,7 @@ export function TransactionDrawer() {
                   key={val}
                   type="button"
                   onClick={() => addQuickAmount(val)}
-                  className="min-h-[34px] rounded-full border border-line bg-elevated px-3 text-xs font-semibold text-ink hover:bg-accent-soft hover:text-accent tabular-nums"
+                  className="tactile min-h-[34px] rounded-full border border-line bg-elevated px-3 text-xs font-semibold text-ink hover:bg-accent-soft hover:text-accent tabular-nums"
                 >
                   +{val / 1000}rb
                 </button>
@@ -281,7 +281,7 @@ export function TransactionDrawer() {
                 <button
                   type="button"
                   onClick={() => setAmountInput('')}
-                  className="min-h-[34px] rounded-full px-2.5 text-xs font-medium text-muted hover:text-ink"
+                  className="tactile min-h-[34px] rounded-full px-2.5 text-xs font-medium text-muted hover:text-ink"
                 >
                   Reset
                 </button>
@@ -472,7 +472,7 @@ export function TransactionDrawer() {
             type="button"
             onClick={submitTransaction}
             disabled={saving || uploadState === 'compressing' || uploadState === 'uploading'}
-            className="w-full min-h-[46px] rounded-xl bg-accent px-4 text-sm font-bold text-accent-on transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
+            className="tactile w-full min-h-[46px] rounded-xl bg-accent px-4 text-sm font-bold text-accent-on shadow-sm hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {saving ? 'Menyimpan dengan pengaman saldo...' : 'Simpan Transaksi'}
           </button>

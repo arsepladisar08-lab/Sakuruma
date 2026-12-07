@@ -69,7 +69,23 @@
   background-color: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-card);
-  transition: background-color 220ms ease-out, border-color 220ms ease-out, box-shadow 220ms ease-out;
+  transition: background-color 220ms ease-out, border-color 220ms ease-out, box-shadow 220ms ease-out, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.card-interactive {
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease-out, border-color 220ms ease-out, background-color 220ms ease-out;
+}
+.card-interactive:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--accent-primary) 28%, var(--border-subtle));
+  box-shadow: 0 8px 22px rgba(35, 31, 28, 0.08);
+}
+
+.row-interactive {
+  transition: background-color 180ms ease-out, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.row-interactive:hover {
+  background-color: color-mix(in srgb, var(--bg-elevated) 55%, transparent);
 }
 
 .bg-dot-warm {
@@ -78,17 +94,17 @@
 }
 
 .tactile {
-  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease-out, opacity 150ms ease-out;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease-out, border-color 180ms ease-out, color 180ms ease-out, opacity 150ms ease-out, box-shadow 180ms ease-out;
 }
 .tactile:active:not(:disabled) {
-  transform: scale(0.98);
+  transform: scale(0.97);
 }
 
 /* Micro-Interaction Keyframes */
 @keyframes pageEnter {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
@@ -96,10 +112,31 @@
   }
 }
 
+@keyframes staggerIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes backdropIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes progressFill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
 @keyframes drawerSlideIn {
   from {
     opacity: 0.4;
-    transform: translateX(28px);
+    transform: translateX(32px);
   }
   to {
     opacity: 1;
@@ -110,7 +147,7 @@
 @keyframes modalPop {
   from {
     opacity: 0;
-    transform: scale(0.96) translateY(6px);
+    transform: scale(0.95) translateY(8px);
   }
   to {
     opacity: 1;
@@ -132,15 +169,33 @@
 }
 
 .animate-page-enter {
-  animation: pageEnter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: pageEnter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+.animate-backdrop-in {
+  animation: backdropIn 180ms ease-out both;
+}
+
+.animate-progress-fill {
+  transform-origin: left center;
+  animation: progressFill 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-stagger > * {
+  animation: staggerIn 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.animate-stagger > *:nth-child(2) { animation-delay: 45ms; }
+.animate-stagger > *:nth-child(3) { animation-delay: 90ms; }
+.animate-stagger > *:nth-child(4) { animation-delay: 135ms; }
+.animate-stagger > *:nth-child(5) { animation-delay: 180ms; }
+.animate-stagger > *:nth-child(6) { animation-delay: 225ms; }
+
 .animate-drawer-in {
-  animation: drawerSlideIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: drawerSlideIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .animate-modal-pop {
-  animation: modalPop 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: modalPop 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .animate-pin-shake {

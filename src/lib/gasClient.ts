@@ -14,8 +14,12 @@ import type {
   WalletRecord,
 } from '../types/contract';
 import { getCurrentMonthKey, newIdempotencyKey } from './format';
+import {
+  readPersistedSession,
+  shouldClearSessionOnAuthError,
+  writePersistedSession,
+} from './sessionStore';
 
-const SESSION_KEY = 'sakuruma_session_token';
 const REQUEST_TIMEOUT_MS = 20000;
 
 const GAS_API_URL = (import.meta.env.VITE_GAS_API_URL || '').trim();
@@ -25,39 +29,45 @@ export const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').tr
 let memoryToken: string | null = null;
 let onSessionExpiredHandler: (() => void) | null = null;
 
+function getStorages() {
+  try {
+    return {
+      primary: typeof window !== 'undefined' ? window.localStorage : null,
+      legacy: typeof window !== 'undefined' ? window.sessionStorage : null,
+    };
+  } catch {
+    return { primary: null, legacy: null };
+  }
+}
+
 export function registerSessionExpiredHandler(fn: () => void): void {
   onSessionExpiredHandler = fn;
 }
 
 export function getSessionToken(): string | null {
   if (memoryToken) return memoryToken;
-  try {
-    const stored = sessionStorage.getItem(SESSION_KEY);
-    if (stored) {
-      memoryToken = stored;
-      return stored;
-    }
-  } catch {
-    // Ignore restricted sessionStorage environments
+  const { primary, legacy } = getStorages();
+  const stored = readPersistedSession(primary, legacy);
+  if (stored?.token) {
+    memoryToken = stored.token;
+    return stored.token;
   }
   return null;
 }
 
-export function setSessionToken(token: string | null): void {
+export function getCachedSessionUser(): UserProfile | null {
+  const { primary, legacy } = getStorages();
+  return readPersistedSession(primary, legacy)?.user ?? null;
+}
+
+export function setSessionToken(token: string | null, profile?: UserProfile | null): void {
   memoryToken = token;
-  try {
-    if (token) {
-      sessionStorage.setItem(SESSION_KEY, token);
-    } else {
-      sessionStorage.removeItem(SESSION_KEY);
-    }
-  } catch {
-    // Ignore restricted sessionStorage environments
-  }
+  const { primary, legacy } = getStorages();
+  writePersistedSession(primary, token, profile, legacy);
 }
 
 export function clearSession(): void {
-  setSessionToken(null);
+  setSessionToken(null, null);
 }
 
 export function isGasSuccess<T>(res: GasResponseEnvelope<T>): res is GasResponseEnvelope<T> & { status: 'success'; data: T } {
@@ -111,7 +121,7 @@ export async function callGas<TData = unknown, TPayload = Record<string, unknown
     }
 
     // Gate W-01: clearSession ONLY when FORBIDDEN + meta.sessionExpired === true
-    if (parsed.code === 'FORBIDDEN' && parsed.meta?.sessionExpired === true) {
+    if (shouldClearSessionOnAuthError(parsed)) {
       clearSession();
       onSessionExpiredHandler?.();
     }

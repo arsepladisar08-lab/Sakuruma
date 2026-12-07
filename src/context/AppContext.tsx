@@ -2,11 +2,13 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import {
   callGas,
   clearSession,
+  getCachedSessionUser,
   getSessionToken,
   isGasSuccess,
   registerSessionExpiredHandler,
   setSessionToken,
 } from '../lib/gasClient';
+import { shouldClearSessionOnAuthError } from '../lib/sessionStore';
 import { getCurrentMonthKey } from '../lib/format';
 import type { ScopeFilter, UserProfile } from '../types/contract';
 
@@ -57,8 +59,14 @@ const MASK_PREF_KEY = 'sakuruma_mask_amounts';
 const SIDEBAR_PREF_KEY = 'sakuruma_sidebar_collapsed';
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<UserProfile | null>(null);
-  const [authLoading, setAuthLoading] = useState(true);
+  // Hydrate cached device session immediately so installed PWA opens straight to Dashboard
+  const [user, setUser] = useState<UserProfile | null>(() =>
+    getSessionToken() ? getCachedSessionUser() : null
+  );
+  const [authLoading, setAuthLoading] = useState<boolean>(() => {
+    const token = getSessionToken();
+    return Boolean(token) && !getCachedSessionUser();
+  });
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
   const [monthKey, setMonthKey] = useState<string>(getCurrentMonthKey);
   const [scope, setScope] = useState<ScopeFilter>('ALL');
@@ -101,6 +109,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', theme === 'dark' ? '#191715' : '#FAF7F2');
+    }
     try {
       localStorage.setItem(THEME_PREF_KEY, theme);
     } catch {
@@ -216,7 +228,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const loginSuccess = useCallback((token: string, profile: UserProfile) => {
-    setSessionToken(token);
+    setSessionToken(token, profile);
     setUser(profile);
     setActiveTab('dashboard');
   }, []);
@@ -243,9 +255,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     callGas<{ user: UserProfile }>('auth.me').then((res) => {
       if (isGasSuccess(res) && res.data?.user) {
+        setSessionToken(token, res.data.user);
         setUser(res.data.user);
-      } else if (res.code === 'FORBIDDEN' && res.meta?.sessionExpired) {
+      } else if (shouldClearSessionOnAuthError(res)) {
         clearSession();
+        setUser(null);
       }
       setAuthLoading(false);
     });
