@@ -58,14 +58,9 @@ export function setSessionToken(token: string | null): void {
 export function clearSession(): void {
   setSessionToken(null);
 }
-
-<<<<<<< HEAD
-export function isGasSuccess<T>(res: GasResponseEnvelope<T>): res is GasResponseEnvelope<T> & { status: 'success'; data: T } {
-=======
 export function isGasSuccess<T>(
   res: GasResponseEnvelope<T>
 ): res is GasResponseEnvelope<T> & { status: 'success'; data: T } {
->>>>>>> d05edc7214b5a741b22e2ee4abd8da52b424e140
   return res.status === 'success' && (res.code === 'OK' || res.code === 'IDEMPOTENT_REPLAY');
 }
 
