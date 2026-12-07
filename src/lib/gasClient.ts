@@ -15,6 +15,7 @@ import type {
 } from '../types/contract';
 import { getCurrentMonthKey, newIdempotencyKey } from './format';
 
+const SESSION_KEY = 'sakuruma_session_token';
 const REQUEST_TIMEOUT_MS = 20000;
 
 const GAS_API_URL = (import.meta.env.VITE_GAS_API_URL || '').trim();
@@ -58,9 +59,8 @@ export function setSessionToken(token: string | null): void {
 export function clearSession(): void {
   setSessionToken(null);
 }
-export function isGasSuccess<T>(
-  res: GasResponseEnvelope<T>
-): res is GasResponseEnvelope<T> & { status: 'success'; data: T } {
+
+export function isGasSuccess<T>(res: GasResponseEnvelope<T>): res is GasResponseEnvelope<T> & { status: 'success'; data: T } {
   return res.status === 'success' && (res.code === 'OK' || res.code === 'IDEMPOTENT_REPLAY');
 }
 
@@ -157,6 +157,7 @@ const simState: SimState = {
   users: [
     {
       user_id: 'usr_admin_01',
+      email: 'admin@sakuruma.local',
       display_name: '{{NAMA_ADMIN}} (Admin)',
       role: 'ADMIN',
       status: 'ACTIVE',
@@ -165,6 +166,7 @@ const simState: SimState = {
     },
     {
       user_id: 'usr_member_02',
+      email: 'pasangan@sakuruma.local',
       display_name: '{{NAMA_PASANGAN}} (Anggota)',
       role: 'MEMBER',
       status: 'ACTIVE',
@@ -462,6 +464,7 @@ async function runLocalSimulation<TData>(
   if (action === 'config.get') {
     const data: AppConfigData = {
       schema_version: '1.0.0',
+      app_name: 'Sakuruma',
       currency: 'IDR',
       google_signin_enabled: GOOGLE_CLIENT_ID.length > 0,
       categories: [...simState.categories],
