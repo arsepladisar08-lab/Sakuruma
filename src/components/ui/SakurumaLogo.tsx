@@ -1,9 +1,9 @@
-interface SakusamaLogoProps {
+interface SakurumaLogoProps {
   className?: string;
 }
 
-/** Exact inline SVG extracted 1:1 from Stitch Sakusama export */
-export function SakusamaLogo({ className = 'w-5 h-5' }: SakusamaLogoProps) {
+/** Exact inline SVG extracted 1:1 from Stitch Sakuruma export */
+export function SakurumaLogo({ className = 'w-5 h-5' }: SakurumaLogoProps) {
   return (
     <svg
       className={className}

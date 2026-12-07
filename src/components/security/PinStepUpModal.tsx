@@ -73,7 +73,7 @@ export function PinStepUpModal({
       aria-modal="true"
       aria-labelledby="pin-stepup-title"
     >
-      <div className="card-surface w-full max-w-[390px] rounded-2xl p-6">
+      <div className="animate-modal-pop card-surface w-full max-w-[390px] rounded-2xl p-6">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-accent">
@@ -130,7 +130,7 @@ export function PinStepUpModal({
           {errorMessage && (
             <div
               role="alert"
-              className="mb-4 rounded-xl bg-expense-soft px-3 py-2 text-xs font-medium text-expense"
+              className="animate-pin-shake mb-4 rounded-xl bg-expense-soft px-3 py-2 text-xs font-medium text-expense"
             >
               {errorMessage}
             </div>

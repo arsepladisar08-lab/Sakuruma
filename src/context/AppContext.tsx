@@ -29,7 +29,9 @@ interface AppContextValue {
   scope: ScopeFilter;
   setScope: (s: ScopeFilter) => void;
   theme: ThemeMode;
-  toggleTheme: () => void;
+  toggleTheme: (e?: React.MouseEvent<HTMLElement>) => void;
+  sidebarCollapsed: boolean;
+  toggleSidebar: () => void;
   maskAmounts: boolean;
   toggleMaskAmounts: () => void;
   drawerOpen: boolean;
@@ -50,8 +52,9 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-const THEME_PREF_KEY = 'sakusama_theme';
-const MASK_PREF_KEY = 'sakusama_mask_amounts';
+const THEME_PREF_KEY = 'sakuruma_theme';
+const MASK_PREF_KEY = 'sakuruma_mask_amounts';
+const SIDEBAR_PREF_KEY = 'sakuruma_sidebar_collapsed';
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -77,6 +80,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   });
 
+  // Default sidebar minimized (Icon Rail 72px) per user preference
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(SIDEBAR_PREF_KEY);
+      if (saved === '0') return false;
+      return true;
+    } catch {
+      return true;
+    }
+  });
+
   const [maskAmounts, setMaskAmounts] = useState<boolean>(() => {
     try {
       return localStorage.getItem(MASK_PREF_KEY) === '1';
@@ -94,9 +108,71 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [theme]);
 
-  const toggleTheme = useCallback(() => {
-    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  const toggleSidebar = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SIDEBAR_PREF_KEY, next ? '1' : '0');
+      } catch {
+        // Ignore storage error
+      }
+      return next;
+    });
   }, []);
+
+  // Global keyboard shortcuts for sidebar: Ctrl/Cmd + B or '['
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+      if (isTyping) return;
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        toggleSidebar();
+      } else if (!e.metaKey && !e.ctrlKey && !e.altKey && e.key === '[') {
+        e.preventDefault();
+        toggleSidebar();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [toggleSidebar]);
+
+  const toggleTheme = useCallback((e?: React.MouseEvent<HTMLElement>) => {
+    const nextTheme: ThemeMode = theme === 'dark' ? 'light' : 'dark';
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const docWithVT = document as Document & {
+      startViewTransition?: (cb: () => void) => void;
+    };
+
+    if (!reduced && typeof docWithVT.startViewTransition === 'function') {
+      const x = e ? e.clientX : window.innerWidth - 36;
+      const y = e ? e.clientY : 36;
+      const maxRadius = Math.hypot(
+        Math.max(x, window.innerWidth - x),
+        Math.max(y, window.innerHeight - y)
+      );
+      document.documentElement.style.setProperty('--theme-x', `${x}px`);
+      document.documentElement.style.setProperty('--theme-y', `${y}px`);
+      document.documentElement.style.setProperty('--theme-r', `${Math.ceil(maxRadius)}px`);
+      docWithVT.startViewTransition(() => {
+        document.documentElement.setAttribute('data-theme', nextTheme);
+        setTheme(nextTheme);
+      });
+      return;
+    }
+
+    setTheme(nextTheme);
+  }, [theme]);
 
   const toggleMaskAmounts = useCallback(() => {
     setMaskAmounts((prev) => {
@@ -150,7 +226,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     clearSession();
     setUser(null);
     setActiveTab('dashboard');
-    showToast('Anda telah keluar dari Sakusama.', 'info');
+    showToast('Anda telah keluar dari Sakuruma.', 'info');
   }, [showToast]);
 
   useEffect(() => {
@@ -188,6 +264,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setScope,
         theme,
         toggleTheme,
+        sidebarCollapsed,
+        toggleSidebar,
         maskAmounts,
         toggleMaskAmounts,
         drawerOpen,

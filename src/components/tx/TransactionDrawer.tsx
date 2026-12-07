@@ -210,7 +210,7 @@ export function TransactionDrawer() {
       aria-modal="true"
       aria-labelledby="drawer-tx-title"
     >
-      <div className="flex h-full w-full max-w-[440px] flex-col border-l border-line bg-surface">
+      <div className="animate-drawer-in flex h-full w-full max-w-[440px] flex-col border-l border-line bg-surface">
         <div className="flex items-center justify-between border-b border-line px-5 py-4">
           <div>
             <h2 id="drawer-tx-title" className="text-base font-bold text-ink">
