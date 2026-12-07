@@ -1,0 +1,795 @@
+import type {
+  AppConfigData,
+  BudgetConfig,
+  CategoryConfig,
+  DashboardSummaryData,
+  GasAction,
+  GasRequestEnvelope,
+  GasResponseEnvelope,
+  GoalRecord,
+  ReceiptUploadResult,
+  TransactionRecord,
+  TransactionType,
+  UserProfile,
+  WalletRecord,
+} from '../types/contract';
+import { getCurrentMonthKey, newIdempotencyKey } from './format';
+
+const SESSION_KEY = 'sakusama_session_token';
+const REQUEST_TIMEOUT_MS = 20000;
+
+const GAS_API_URL = (import.meta.env.VITE_GAS_API_URL || '').trim();
+export const IS_SIMULATION_MODE = GAS_API_URL.length === 0;
+export const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
+
+let memoryToken: string | null = null;
+let onSessionExpiredHandler: (() => void) | null = null;
+
+export function registerSessionExpiredHandler(fn: () => void): void {
+  onSessionExpiredHandler = fn;
+}
+
+export function getSessionToken(): string | null {
+  if (memoryToken) return memoryToken;
+  try {
+    const stored = sessionStorage.getItem(SESSION_KEY);
+    if (stored) {
+      memoryToken = stored;
+      return stored;
+    }
+  } catch {
+    // Ignore restricted sessionStorage environments
+  }
+  return null;
+}
+
+export function setSessionToken(token: string | null): void {
+  memoryToken = token;
+  try {
+    if (token) {
+      sessionStorage.setItem(SESSION_KEY, token);
+    } else {
+      sessionStorage.removeItem(SESSION_KEY);
+    }
+  } catch {
+    // Ignore restricted sessionStorage environments
+  }
+}
+
+export function clearSession(): void {
+  setSessionToken(null);
+}
+
+export function isGasSuccess<T>(res: GasResponseEnvelope<T>): res is GasResponseEnvelope<T> & { data: T } {
+  return res.status === 'success' && (res.code === 'OK' || res.code === 'IDEMPOTENT_REPLAY');
+}
+
+export async function callGas<TData = unknown, TPayload = Record<string, unknown>>(
+  action: GasAction,
+  payload: TPayload = {} as TPayload,
+  options?: { idempotencyKey?: string | null; pin?: string | null }
+): Promise<GasResponseEnvelope<TData>> {
+  const token = getSessionToken();
+
+  if (IS_SIMULATION_MODE) {
+    return runLocalSimulation<TData>(action, payload as Record<string, unknown>, token, options);
+  }
+
+  const envelope: GasRequestEnvelope<TPayload> = {
+    action,
+    token,
+    idempotencyKey: options?.idempotencyKey ?? null,
+    pin: options?.pin ?? null,
+    payload,
+  };
+
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+  try {
+    const response = await fetch(GAS_API_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'text/plain;charset=utf-8',
+      },
+      redirect: 'follow',
+      body: JSON.stringify(envelope),
+      signal: controller.signal,
+    });
+
+    const rawText = await response.text();
+    let parsed: GasResponseEnvelope<TData>;
+    try {
+      parsed = JSON.parse(rawText) as GasResponseEnvelope<TData>;
+    } catch {
+      return {
+        status: 'error',
+        code: 'ERR_INVALID_RESPONSE',
+        message: 'Respons server tidak valid. Coba beberapa saat lagi.',
+        data: null,
+      };
+    }
+
+    // Gate W-01: clearSession ONLY when FORBIDDEN + meta.sessionExpired === true
+    if (parsed.code === 'FORBIDDEN' && parsed.meta?.sessionExpired === true) {
+      clearSession();
+      onSessionExpiredHandler?.();
+    }
+
+    return parsed;
+  } catch (err) {
+    const isAbort = err instanceof DOMException && err.name === 'AbortError';
+    return {
+      status: 'error',
+      code: isAbort ? 'ERR_LOCK_TIMEOUT' : 'ERR_NETWORK',
+      message: isAbort
+        ? 'Permintaan melebihi batas waktu 20 detik. Tekan Coba Lagi agar tetap aman tanpa duplikat.'
+        : 'Koneksi ke server Google Apps Script terputus. Periksa jaringan lalu coba lagi.',
+      data: null,
+    };
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+/* ============================================================================
+ * LOCAL SIMULATION STORE (Active ONLY when VITE_GAS_API_URL is empty)
+ * 100% Wire Parity with GASLY_CONTRACT.json snake_case & DELTA_LOCK_ONLY
+ * ============================================================================ */
+
+const SIM_MONTH = getCurrentMonthKey();
+const SIM_PIN = '123456';
+
+interface SimState {
+  currentUserId: string | null;
+  users: UserProfile[];
+  wallets: WalletRecord[];
+  transactions: TransactionRecord[];
+  goals: GoalRecord[];
+  categories: CategoryConfig[];
+  budgets: BudgetConfig[];
+  idempotencyCache: Map<string, TransactionRecord>;
+  pinFailures: number;
+}
+
+const simState: SimState = {
+  currentUserId: null,
+  users: [
+    {
+      user_id: 'usr_admin_01',
+      email: 'admin@sakusama.local',
+      display_name: '{{NAMA_ADMIN}} (Admin)',
+      role: 'ADMIN',
+      status: 'ACTIVE',
+      created_at: '2026-11-01T08:00:00+07:00',
+      last_login_at: '2026-12-06T09:15:00+07:00',
+    },
+    {
+      user_id: 'usr_member_02',
+      email: 'pasangan@sakusama.local',
+      display_name: '{{NAMA_PASANGAN}} (Anggota)',
+      role: 'MEMBER',
+      status: 'ACTIVE',
+      created_at: '2026-11-01T08:05:00+07:00',
+      last_login_at: '2026-12-06T18:40:00+07:00',
+    },
+  ],
+  wallets: [
+    {
+      wallet_id: 'wal_bca_shared',
+      name: 'Rekening Belanja Bersama',
+      ownership_type: 'SHARED',
+      owner_user_id: 'usr_admin_01',
+      currency: 'IDR',
+      initial_balance: 18000000,
+      current_balance: 16450000,
+      status: 'ACTIVE',
+      created_at: '2026-11-01T08:10:00+07:00',
+      updated_at: '2026-12-06T10:00:00+07:00',
+    },
+    {
+      wallet_id: 'wal_cash_shared',
+      name: 'Dompet Tunai Rumah',
+      ownership_type: 'SHARED',
+      owner_user_id: 'usr_admin_01',
+      currency: 'IDR',
+      initial_balance: 2500000,
+      current_balance: 1850000,
+      status: 'ACTIVE',
+      created_at: '2026-11-01T08:12:00+07:00',
+      updated_at: '2026-12-05T19:00:00+07:00',
+    },
+    {
+      wallet_id: 'wal_personal_01',
+      name: 'E-Wallet Pribadi',
+      ownership_type: 'PERSONAL',
+      owner_user_id: 'usr_admin_01',
+      currency: 'IDR',
+      initial_balance: 1500000,
+      current_balance: 1210000,
+      status: 'ACTIVE',
+      created_at: '2026-11-01T08:15:00+07:00',
+      updated_at: '2026-12-06T14:20:00+07:00',
+    },
+  ],
+  categories: [
+    { category_key: 'belanja_dapur', label: 'Belanja Dapur & Rumah', kind: 'EXPENSE', ownership_scope: 'SHARED', is_active: true },
+    { category_key: 'utilitas_rumah', label: 'Tagihan Listrik & Internet', kind: 'EXPENSE', ownership_scope: 'SHARED', is_active: true },
+    { category_key: 'makan_luar', label: 'Makan di Luar & Kopi', kind: 'EXPENSE', ownership_scope: 'SHARED', is_active: true },
+    { category_key: 'transportasi', label: 'Transportasi & BBM', kind: 'EXPENSE', ownership_scope: 'PERSONAL', is_active: true },
+    { category_key: 'gaji_bulanan', label: 'Pemasukan Bulanan', kind: 'INCOME', ownership_scope: 'SHARED', is_active: true },
+    { category_key: 'tabungan_target', label: 'Alokasi Target Tabungan', kind: 'EXPENSE', ownership_scope: 'SHARED', is_active: true },
+  ],
+  budgets: [
+    { category_key: 'belanja_dapur', month_key: SIM_MONTH, monthly_limit: 3500000 },
+    { category_key: 'utilitas_rumah', month_key: SIM_MONTH, monthly_limit: 1800000 },
+    { category_key: 'makan_luar', month_key: SIM_MONTH, monthly_limit: 1200000 },
+    { category_key: 'transportasi', month_key: SIM_MONTH, monthly_limit: 1500000 },
+  ],
+  goals: [
+    {
+      goal_id: 'goal_emergency',
+      title: 'Dana Darurat Keluarga',
+      target_amount: 50000000,
+      current_amount: 36000000,
+      default_wallet_id: 'wal_bca_shared',
+      status: 'ACTIVE',
+      created_by: 'usr_admin_01',
+      created_at: '2026-11-01T08:30:00+07:00',
+      updated_at: '2026-12-05T09:00:00+07:00',
+    },
+    {
+      goal_id: 'goal_holiday',
+      title: 'Liburan Keluarga',
+      target_amount: 15000000,
+      current_amount: 6750000,
+      default_wallet_id: 'wal_bca_shared',
+      status: 'ACTIVE',
+      created_by: 'usr_member_02',
+      created_at: '2026-11-02T10:00:00+07:00',
+      updated_at: '2026-12-04T15:00:00+07:00',
+    },
+  ],
+  transactions: [
+    {
+      tx_id: 'tx_sim_01',
+      idempotency_key: 'idem_sim_01',
+      tx_type: 'INCOME',
+      wallet_id: 'wal_bca_shared',
+      to_wallet_id: null,
+      goal_id: null,
+      category_key: 'gaji_bulanan',
+      amount: 18500000,
+      occurred_at: `${SIM_MONTH}-01T09:00:00+07:00`,
+      month_key: SIM_MONTH,
+      note: 'Pemasukan bulanan keluarga (contoh simulasi)',
+      receipt_file_id: null,
+      receipt_url: null,
+      created_by: 'usr_admin_01',
+      created_by_name: '{{NAMA_ADMIN}} (Admin)',
+      created_at: `${SIM_MONTH}-01T09:00:00+07:00`,
+      is_archived: false,
+      archived_at: null,
+      archived_by: null,
+    },
+    {
+      tx_id: 'tx_sim_02',
+      idempotency_key: 'idem_sim_02',
+      tx_type: 'EXPENSE',
+      wallet_id: 'wal_bca_shared',
+      to_wallet_id: null,
+      goal_id: null,
+      category_key: 'belanja_dapur',
+      amount: 2850000,
+      occurred_at: `${SIM_MONTH}-04T10:20:00+07:00`,
+      month_key: SIM_MONTH,
+      note: 'Belanja kebutuhan dapur bulanan',
+      receipt_file_id: 'sim_drive_private_001',
+      receipt_url: 'https://drive.google.com/file/d/sim_drive_private_001/view',
+      created_by: 'usr_member_02',
+      created_by_name: '{{NAMA_PASANGAN}} (Anggota)',
+      created_at: `${SIM_MONTH}-04T10:20:00+07:00`,
+      is_archived: false,
+      archived_at: null,
+      archived_by: null,
+    },
+    {
+      tx_id: 'tx_sim_03',
+      idempotency_key: 'idem_sim_03',
+      tx_type: 'EXPENSE',
+      wallet_id: 'wal_bca_shared',
+      to_wallet_id: null,
+      goal_id: null,
+      category_key: 'utilitas_rumah',
+      amount: 1120000,
+      occurred_at: `${SIM_MONTH}-05T08:15:00+07:00`,
+      month_key: SIM_MONTH,
+      note: 'Token listrik & internet rumah',
+      receipt_file_id: 'sim_drive_private_002',
+      receipt_url: 'https://drive.google.com/file/d/sim_drive_private_002/view',
+      created_by: 'usr_admin_01',
+      created_by_name: '{{NAMA_ADMIN}} (Admin)',
+      created_at: `${SIM_MONTH}-05T08:15:00+07:00`,
+      is_archived: false,
+      archived_at: null,
+      archived_by: null,
+    },
+    {
+      tx_id: 'tx_sim_04',
+      idempotency_key: 'idem_sim_04',
+      tx_type: 'EXPENSE',
+      wallet_id: 'wal_personal_01',
+      to_wallet_id: null,
+      goal_id: null,
+      category_key: 'makan_luar',
+      amount: 1320000,
+      occurred_at: `${SIM_MONTH}-06T19:10:00+07:00`,
+      month_key: SIM_MONTH,
+      note: 'Makan malam keluarga & kopi akhir pekan',
+      receipt_file_id: null,
+      receipt_url: null,
+      created_by: 'usr_member_02',
+      created_by_name: '{{NAMA_PASANGAN}} (Anggota)',
+      created_at: `${SIM_MONTH}-06T19:10:00+07:00`,
+      is_archived: false,
+      archived_at: null,
+      archived_by: null,
+    },
+    {
+      tx_id: 'tx_sim_05',
+      idempotency_key: 'idem_sim_05',
+      tx_type: 'GOAL_CONTRIBUTION',
+      wallet_id: 'wal_bca_shared',
+      to_wallet_id: null,
+      goal_id: 'goal_emergency',
+      category_key: 'tabungan_target',
+      amount: 2000000,
+      occurred_at: `${SIM_MONTH}-05T09:00:00+07:00`,
+      month_key: SIM_MONTH,
+      note: 'Alokasi rutin Dana Darurat',
+      receipt_file_id: null,
+      receipt_url: null,
+      created_by: 'usr_admin_01',
+      created_by_name: '{{NAMA_ADMIN}} (Admin)',
+      created_at: `${SIM_MONTH}-05T09:00:00+07:00`,
+      is_archived: false,
+      archived_at: null,
+      archived_by: null,
+    },
+  ],
+  idempotencyCache: new Map(),
+  pinFailures: 0,
+};
+
+function ok<T>(data: T, message = 'Berhasil', code = 'OK'): GasResponseEnvelope<T> {
+  return {
+    status: 'success',
+    code,
+    message,
+    data,
+    meta: { serverTime: new Date().toISOString(), schemaVersion: '1.0.0' },
+  };
+}
+
+function fail<T>(code: string, message: string, meta?: GasResponseEnvelope['meta']): GasResponseEnvelope<T> {
+  return {
+    status: 'error',
+    code,
+    message,
+    data: null,
+    meta: { serverTime: new Date().toISOString(), schemaVersion: '1.0.0', ...meta },
+  };
+}
+
+function getSimUser(token: string | null): UserProfile | null {
+  if (!token) return null;
+  const userId = token.replace('sim_tok_', '');
+  return simState.users.find((u) => u.user_id === userId && u.status === 'ACTIVE') || null;
+}
+
+function verifySimPin(pin?: string | null): GasResponseEnvelope<null> | null {
+  if (simState.pinFailures >= 5) {
+    return fail('ERR_PIN_LOCKED', 'PIN terkunci sementara selama 15 menit karena 5 kali salah.', {
+      lockoutMinutes: 15,
+    });
+  }
+  if (!pin || pin !== SIM_PIN) {
+    simState.pinFailures += 1;
+    const remaining = Math.max(0, 5 - simState.pinFailures);
+    return fail(
+      'ERR_INVALID_PIN',
+      `PIN 6 digit tidak cocok. Sisa ${remaining} percobaan (PIN simulasi lokal: 123456).`,
+      { remainingAttempts: remaining }
+    );
+  }
+  simState.pinFailures = 0;
+  return null;
+}
+
+async function runLocalSimulation<TData>(
+  action: GasAction,
+  payload: Record<string, unknown>,
+  token: string | null,
+  options?: { idempotencyKey?: string | null; pin?: string | null }
+): Promise<GasResponseEnvelope<TData>> {
+  await new Promise((r) => window.setTimeout(r, 140));
+
+  if (action === 'health.ping') {
+    return ok({ mode: 'local_simulation', schema_version: '1.0.0' } as TData);
+  }
+
+  if (action === 'auth.login_passphrase') {
+    const email = String(payload.email || '').trim().toLowerCase();
+    const passphrase = String(payload.passphrase || '');
+    if (passphrase.length < 12) {
+      return fail('ERR_VALIDATION', 'Passphrase minimal 12 karakter.');
+    }
+    const user = simState.users.find((u) => u.email.toLowerCase() === email && u.status === 'ACTIVE');
+    if (!user) {
+      return fail('ERR_UNAUTHORIZED', 'Email tidak terdaftar pada simulasi lokal.');
+    }
+    const issued = `sim_tok_${user.user_id}`;
+    simState.currentUserId = user.user_id;
+    user.last_login_at = new Date().toISOString();
+    return ok({ token: issued, user } as TData, 'Berhasil masuk (mode simulasi lokal).');
+  }
+
+  if (action === 'auth.login_google') {
+    const user = simState.users[0];
+    const issued = `sim_tok_${user.user_id}`;
+    return ok({ token: issued, user } as TData, 'Berhasil masuk via Google Allowlist (simulasi).');
+  }
+
+  const actor = getSimUser(token);
+  if (!actor) {
+    return fail('FORBIDDEN', 'Sesi berakhir. Silakan masuk kembali.', { sessionExpired: true });
+  }
+
+  if (action === 'auth.me') {
+    return ok({ user: actor } as TData);
+  }
+
+  if (action === 'auth.logout') {
+    simState.currentUserId = null;
+    return ok({ logged_out: true } as TData);
+  }
+
+  if (action === 'auth.verify_pin') {
+    if (actor.role !== 'ADMIN') return fail('FORBIDDEN', 'Hanya Admin yang dapat memverifikasi PIN.');
+    const pinErr = verifySimPin(options?.pin);
+    if (pinErr) return pinErr as GasResponseEnvelope<TData>;
+    return ok({ verified: true } as TData);
+  }
+
+  if (action === 'config.get') {
+    const data: AppConfigData = {
+      schema_version: '1.0.0',
+      app_name: 'Sakusama',
+      currency: 'IDR',
+      google_signin_enabled: GOOGLE_CLIENT_ID.length > 0,
+      categories: [...simState.categories],
+      budgets: [...simState.budgets],
+    };
+    return ok(data as TData);
+  }
+
+  if (action === 'wallet.list') {
+    return ok({ wallets: simState.wallets.filter((w) => w.status === 'ACTIVE') } as TData);
+  }
+
+  if (action === 'wallet.create') {
+    const initial = Math.max(0, Math.round(Number(payload.initial_balance || 0)));
+    const newWallet: WalletRecord = {
+      wallet_id: `wal_${newIdempotencyKey().slice(0, 8)}`,
+      name: String(payload.name || '').trim(),
+      ownership_type: payload.ownership_type === 'PERSONAL' ? 'PERSONAL' : 'SHARED',
+      owner_user_id: actor.user_id,
+      currency: 'IDR',
+      initial_balance: initial,
+      current_balance: initial,
+      status: 'ACTIVE',
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+    simState.wallets.push(newWallet);
+    return ok({ wallet: newWallet } as TData, 'Dompet berhasil ditambahkan.');
+  }
+
+  if (action === 'wallet.update_meta') {
+    const w = simState.wallets.find((x) => x.wallet_id === payload.wallet_id);
+    if (!w) return fail('ERR_NOT_FOUND', 'Dompet tidak ditemukan.');
+    if (typeof payload.name === 'string' && payload.name.trim()) w.name = payload.name.trim();
+    if (payload.ownership_type === 'SHARED' || payload.ownership_type === 'PERSONAL') {
+      w.ownership_type = payload.ownership_type;
+    }
+    w.updated_at = new Date().toISOString();
+    return ok({ wallet: w } as TData, 'Info dompet diperbarui.');
+  }
+
+  if (action === 'wallet.archive') {
+    if (actor.role !== 'ADMIN') return fail('FORBIDDEN', 'Hanya Admin yang dapat mengarsipkan dompet.');
+    const pinErr = verifySimPin(options?.pin);
+    if (pinErr) return pinErr as GasResponseEnvelope<TData>;
+    const w = simState.wallets.find((x) => x.wallet_id === payload.wallet_id);
+    if (!w) return fail('ERR_NOT_FOUND', 'Dompet tidak ditemukan.');
+    w.status = 'ARCHIVED';
+    w.updated_at = new Date().toISOString();
+    return ok({ wallet: w } as TData, 'Dompet diarsipkan.');
+  }
+
+  if (action === 'receipt.upload') {
+    const fileId = `sim_drive_${newIdempotencyKey().slice(0, 10)}`;
+    const res: ReceiptUploadResult = {
+      receipt_file_id: fileId,
+      receipt_url: `https://drive.google.com/file/d/${fileId}/view`,
+      file_name: String(payload.file_name || 'struk.jpg'),
+      mime_type: String(payload.mime_type || 'image/jpeg'),
+    };
+    return ok(res as TData, 'Struk tersimpan privat di Google Drive keluarga.');
+  }
+
+  if (action === 'tx.list') {
+    const monthKey = String(payload.month_key || SIM_MONTH);
+    const includeArchived = Boolean(payload.include_archived);
+    const list = simState.transactions
+      .filter((t) => t.month_key === monthKey && (includeArchived || !t.is_archived))
+      .sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
+    return ok({ transactions: list } as TData);
+  }
+
+  if (action === 'tx.create') {
+    const idem = options?.idempotencyKey || newIdempotencyKey();
+    const existing = simState.idempotencyCache.get(idem);
+    if (existing) {
+      return ok({ transaction: existing } as TData, 'Transaksi sudah tersimpan sebelumnya.', 'IDEMPOTENT_REPLAY');
+    }
+
+    const txType = payload.tx_type as TransactionType;
+    const amount = Math.round(Number(payload.amount || 0));
+    if (amount <= 0) return fail('ERR_VALIDATION', 'Nominal transaksi harus lebih dari Rp 0.');
+
+    const src = simState.wallets.find((w) => w.wallet_id === payload.wallet_id && w.status === 'ACTIVE');
+    if (!src) return fail('ERR_NOT_FOUND', 'Dompet sumber tidak ditemukan.');
+
+    // DELTA_LOCK_ONLY simulation
+    if (txType === 'INCOME') {
+      src.current_balance += amount;
+    } else if (txType === 'EXPENSE') {
+      src.current_balance -= amount;
+    } else if (txType === 'TRANSFER') {
+      const dst = simState.wallets.find((w) => w.wallet_id === payload.to_wallet_id && w.status === 'ACTIVE');
+      if (!dst || dst.wallet_id === src.wallet_id) {
+        return fail('ERR_VALIDATION', 'Pilih dompet tujuan yang berbeda.');
+      }
+      src.current_balance -= amount;
+      dst.current_balance += amount;
+      dst.updated_at = new Date().toISOString();
+    } else if (txType === 'GOAL_CONTRIBUTION') {
+      const goal = simState.goals.find((g) => g.goal_id === payload.goal_id && g.status !== 'ARCHIVED');
+      if (!goal) return fail('ERR_NOT_FOUND', 'Target tabungan tidak ditemukan.');
+      src.current_balance -= amount;
+      goal.current_amount += amount;
+      if (goal.current_amount >= goal.target_amount) goal.status = 'COMPLETED';
+      goal.updated_at = new Date().toISOString();
+    } else if (txType === 'GOAL_WITHDRAWAL') {
+      const goal = simState.goals.find((g) => g.goal_id === payload.goal_id && g.status !== 'ARCHIVED');
+      if (!goal) return fail('ERR_NOT_FOUND', 'Target tabungan tidak ditemukan.');
+      src.current_balance += amount;
+      goal.current_amount = Math.max(0, goal.current_amount - amount);
+      if (goal.current_amount < goal.target_amount) goal.status = 'ACTIVE';
+      goal.updated_at = new Date().toISOString();
+    }
+    src.updated_at = new Date().toISOString();
+
+    const occurredAt = String(payload.occurred_at || new Date().toISOString());
+    const tx: TransactionRecord = {
+      tx_id: `tx_${newIdempotencyKey().slice(0, 8)}`,
+      idempotency_key: idem,
+      tx_type: txType,
+      wallet_id: src.wallet_id,
+      to_wallet_id: payload.to_wallet_id ? String(payload.to_wallet_id) : null,
+      goal_id: payload.goal_id ? String(payload.goal_id) : null,
+      category_key: String(payload.category_key || 'belanja_dapur'),
+      amount,
+      occurred_at: occurredAt,
+      month_key: occurredAt.slice(0, 7),
+      note: String(payload.note || '').trim(),
+      receipt_file_id: payload.receipt_file_id ? String(payload.receipt_file_id) : null,
+      receipt_url: payload.receipt_url ? String(payload.receipt_url) : null,
+      created_by: actor.user_id,
+      created_by_name: actor.display_name,
+      created_at: new Date().toISOString(),
+      is_archived: false,
+      archived_at: null,
+      archived_by: null,
+    };
+    simState.transactions.unshift(tx);
+    simState.idempotencyCache.set(idem, tx);
+    return ok({ transaction: tx } as TData, 'Transaksi tercatat aman.');
+  }
+
+  if (action === 'tx.archive') {
+    if (actor.role !== 'ADMIN') return fail('FORBIDDEN', 'Hanya Admin yang dapat mengarsipkan transaksi.');
+    const pinErr = verifySimPin(options?.pin);
+    if (pinErr) return pinErr as GasResponseEnvelope<TData>;
+    const tx = simState.transactions.find((t) => t.tx_id === payload.tx_id);
+    if (!tx) return fail('ERR_NOT_FOUND', 'Transaksi tidak ditemukan.');
+    if (tx.is_archived) return ok({ transaction: tx } as TData, 'Transaksi sudah diarsipkan.', 'IDEMPOTENT_REPLAY');
+
+    // Reversal delta
+    const src = simState.wallets.find((w) => w.wallet_id === tx.wallet_id);
+    if (src) {
+      if (tx.tx_type === 'INCOME') src.current_balance -= tx.amount;
+      if (tx.tx_type === 'EXPENSE') src.current_balance += tx.amount;
+      if (tx.tx_type === 'TRANSFER') {
+        src.current_balance += tx.amount;
+        const dst = simState.wallets.find((w) => w.wallet_id === tx.to_wallet_id);
+        if (dst) dst.current_balance -= tx.amount;
+      }
+      if (tx.tx_type === 'GOAL_CONTRIBUTION') {
+        src.current_balance += tx.amount;
+        const g = simState.goals.find((x) => x.goal_id === tx.goal_id);
+        if (g) g.current_amount = Math.max(0, g.current_amount - tx.amount);
+      }
+      if (tx.tx_type === 'GOAL_WITHDRAWAL') {
+        src.current_balance -= tx.amount;
+        const g = simState.goals.find((x) => x.goal_id === tx.goal_id);
+        if (g) g.current_amount += tx.amount;
+      }
+    }
+    tx.is_archived = true;
+    tx.archived_at = new Date().toISOString();
+    tx.archived_by = actor.user_id;
+    return ok({ transaction: tx } as TData, 'Transaksi diarsipkan & saldo dikembalikan.');
+  }
+
+  if (action === 'goal.list') {
+    return ok({ goals: simState.goals.filter((g) => g.status !== 'ARCHIVED') } as TData);
+  }
+
+  if (action === 'goal.create') {
+    const g: GoalRecord = {
+      goal_id: `goal_${newIdempotencyKey().slice(0, 8)}`,
+      title: String(payload.title || '').trim(),
+      target_amount: Math.max(1, Math.round(Number(payload.target_amount || 0))),
+      current_amount: 0,
+      default_wallet_id: payload.default_wallet_id ? String(payload.default_wallet_id) : null,
+      status: 'ACTIVE',
+      created_by: actor.user_id,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+    simState.goals.push(g);
+    return ok({ goal: g } as TData, 'Target tabungan berhasil dibuat.');
+  }
+
+  if (action === 'goal.update_meta') {
+    const g = simState.goals.find((x) => x.goal_id === payload.goal_id);
+    if (!g) return fail('ERR_NOT_FOUND', 'Target tidak ditemukan.');
+    if (typeof payload.title === 'string' && payload.title.trim()) g.title = payload.title.trim();
+    if (Number(payload.target_amount) > 0) g.target_amount = Math.round(Number(payload.target_amount));
+    g.updated_at = new Date().toISOString();
+    return ok({ goal: g } as TData, 'Target tabungan diperbarui.');
+  }
+
+  if (action === 'goal.archive') {
+    if (actor.role !== 'ADMIN') return fail('FORBIDDEN', 'Hanya Admin yang dapat mengarsipkan target.');
+    const pinErr = verifySimPin(options?.pin);
+    if (pinErr) return pinErr as GasResponseEnvelope<TData>;
+    const g = simState.goals.find((x) => x.goal_id === payload.goal_id);
+    if (!g) return fail('ERR_NOT_FOUND', 'Target tidak ditemukan.');
+    g.status = 'ARCHIVED';
+    g.updated_at = new Date().toISOString();
+    return ok({ goal: g } as TData, 'Target diarsipkan.');
+  }
+
+  if (action === 'config.upsert_category') {
+    if (actor.role !== 'ADMIN') return fail('FORBIDDEN', 'Hanya Admin yang dapat mengubah kategori.');
+    const key = String(payload.category_key || '').trim();
+    const label = String(payload.label || '').trim();
+    const kind = payload.kind === 'INCOME' ? 'INCOME' : 'EXPENSE';
+    const existing = simState.categories.find((c) => c.category_key === key);
+    if (existing) {
+      existing.label = label;
+      existing.kind = kind;
+    } else {
+      simState.categories.push({ category_key: key, label, kind, ownership_scope: 'SHARED', is_active: true });
+    }
+    return ok({ categories: simState.categories } as TData, 'Kategori disimpan.');
+  }
+
+  if (action === 'config.upsert_budget') {
+    if (actor.role !== 'ADMIN') return fail('FORBIDDEN', 'Hanya Admin yang dapat mengubah anggaran.');
+    const key = String(payload.category_key || '');
+    const monthKey = String(payload.month_key || SIM_MONTH);
+    const limit = Math.max(0, Math.round(Number(payload.monthly_limit || 0)));
+    const existing = simState.budgets.find((b) => b.category_key === key && b.month_key === monthKey);
+    if (existing) {
+      existing.monthly_limit = limit;
+    } else {
+      simState.budgets.push({ category_key: key, month_key: monthKey, monthly_limit: limit });
+    }
+    return ok({ budgets: simState.budgets } as TData, 'Batas anggaran bulanan diperbarui.');
+  }
+
+  if (action === 'user.list') {
+    if (actor.role !== 'ADMIN') return fail('FORBIDDEN', 'Hanya Admin yang dapat melihat daftar anggota.');
+    return ok({ users: [...simState.users] } as TData);
+  }
+
+  if (action === 'user.create') {
+    if (actor.role !== 'ADMIN') return fail('FORBIDDEN', 'Hanya Admin yang dapat menambah anggota.');
+    const email = String(payload.email || '').trim().toLowerCase();
+    const pass = String(payload.passphrase || '');
+    if (pass.length < 12) return fail('ERR_VALIDATION', 'Passphrase minimal 12 karakter.');
+    const u: UserProfile = {
+      user_id: `usr_${newIdempotencyKey().slice(0, 8)}`,
+      email,
+      display_name: String(payload.display_name || email),
+      role: payload.role === 'ADMIN' ? 'ADMIN' : 'MEMBER',
+      status: 'ACTIVE',
+      created_at: new Date().toISOString(),
+      last_login_at: null,
+    };
+    simState.users.push(u);
+    return ok({ user: u } as TData, 'Anggota serumah ditambahkan.');
+  }
+
+  if (action === 'user.disable') {
+    if (actor.role !== 'ADMIN') return fail('FORBIDDEN', 'Hanya Admin yang dapat menonaktifkan anggota.');
+    const pinErr = verifySimPin(options?.pin);
+    if (pinErr) return pinErr as GasResponseEnvelope<TData>;
+    const u = simState.users.find((x) => x.user_id === payload.user_id);
+    if (!u) return fail('ERR_NOT_FOUND', 'Anggota tidak ditemukan.');
+    u.status = 'DISABLED';
+    return ok({ user: u } as TData, 'Akun anggota dinonaktifkan.');
+  }
+
+  if (action === 'dashboard.summary') {
+    const monthKey = String(payload.month_key || SIM_MONTH);
+    const activeWallets = simState.wallets.filter((w) => w.status === 'ACTIVE');
+    const monthTxs = simState.transactions.filter((t) => t.month_key === monthKey && !t.is_archived);
+    const totalIncome = monthTxs.filter((t) => t.tx_type === 'INCOME').reduce((s, t) => s + t.amount, 0);
+    const totalExpense = monthTxs.filter((t) => t.tx_type === 'EXPENSE').reduce((s, t) => s + t.amount, 0);
+    const totalActiveBalance = activeWallets.reduce((s, w) => s + w.current_balance, 0);
+
+    const monthBudgets = simState.budgets.filter((b) => b.month_key === monthKey);
+    const budgetRows = monthBudgets.map((b) => {
+      const cat = simState.categories.find((c) => c.category_key === b.category_key);
+      const spent = monthTxs
+        .filter((t) => t.tx_type === 'EXPENSE' && t.category_key === b.category_key)
+        .reduce((s, t) => s + t.amount, 0);
+      const remaining = b.monthly_limit - spent;
+      const pct = b.monthly_limit > 0 ? Math.round((spent / b.monthly_limit) * 100) : 0;
+      return {
+        category_key: b.category_key,
+        label: cat?.label || b.category_key,
+        monthly_limit: b.monthly_limit,
+        spent_amount: spent,
+        remaining_amount: remaining,
+        usage_percent: pct,
+      };
+    });
+
+    const totalBudgetLimit = budgetRows.reduce((s, r) => s + r.monthly_limit, 0);
+    const totalBudgetSpent = budgetRows.reduce((s, r) => s + r.spent_amount, 0);
+
+    const summary: DashboardSummaryData = {
+      month_key: monthKey,
+      total_active_balance: totalActiveBalance,
+      total_income: totalIncome,
+      total_expense: totalExpense,
+      net_cashflow: totalIncome - totalExpense,
+      total_budget_limit: totalBudgetLimit,
+      total_budget_spent: totalBudgetSpent,
+      total_budget_remaining: totalBudgetLimit - totalBudgetSpent,
+      wallets: activeWallets,
+      budgets: budgetRows,
+      goals: simState.goals.filter((g) => g.status !== 'ARCHIVED'),
+      recent_transactions: monthTxs.slice(0, 8),
+    };
+    return ok(summary as TData);
+  }
+
+  return fail('ERR_UNKNOWN_ACTION', `Action tidak dikenal: ${action}`);
+}

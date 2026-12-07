@@ -1,0 +1,60 @@
+import { lazy, Suspense } from 'react';
+import { AppProvider, useApp } from './context/AppContext';
+import { AppShell } from './components/layout/AppShell';
+import { TransactionDrawer } from './components/tx/TransactionDrawer';
+import { LoginPage } from './pages/LoginPage';
+import { DashboardPage } from './pages/DashboardPage';
+
+// cloudflare_prod: Lazy-load secondary tabs for optimal bundle splitting
+const TransactionsPage = lazy(() => import('./pages/TransactionsPage'));
+const WalletsPage = lazy(() => import('./pages/WalletsPage'));
+const BudgetsPage = lazy(() => import('./pages/BudgetsPage'));
+const GoalsPage = lazy(() => import('./pages/GoalsPage'));
+const AdminSettingsPage = lazy(() => import('./pages/AdminSettingsPage'));
+
+function TabFallback() {
+  return (
+    <div className="space-y-4">
+      <div className="card-surface h-24 animate-pulse rounded-2xl bg-elevated/60" />
+      <div className="card-surface h-52 animate-pulse rounded-2xl bg-elevated/60" />
+    </div>
+  );
+}
+
+function SakusamaRouter() {
+  const { user, authLoading, activeTab } = useApp();
+
+  if (authLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-canvas text-sm font-semibold text-muted">
+        Memuat sesi Sakusama...
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <LoginPage />;
+  }
+
+  return (
+    <AppShell>
+      <Suspense fallback={<TabFallback />}>
+        {activeTab === 'dashboard' && <DashboardPage />}
+        {activeTab === 'transactions' && <TransactionsPage />}
+        {activeTab === 'wallets' && <WalletsPage />}
+        {activeTab === 'budgets' && <BudgetsPage />}
+        {activeTab === 'goals' && <GoalsPage />}
+        {activeTab === 'settings' && <AdminSettingsPage />}
+      </Suspense>
+      <TransactionDrawer />
+    </AppShell>
+  );
+}
+
+export default function App() {
+  return (
+    <AppProvider>
+      <SakusamaRouter />
+    </AppProvider>
+  );
+}
