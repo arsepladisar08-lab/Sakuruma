@@ -5,7 +5,6 @@ import { callGas, GOOGLE_CLIENT_ID, IS_SIMULATION_MODE, isGasSuccess } from '../
 import type { UserProfile } from '../types/contract';
 import { SakurumaLogo } from '../components/ui/SakurumaLogo';
 import { ThemeToggleButton } from '../components/ui/ThemeToggleButton';
-import { PWAInstallButton } from '../components/pwa/PwaControls';
 
 export function LoginPage() {
   const { loginSuccess } = useApp();
@@ -56,9 +55,8 @@ export function LoginPage() {
 
   return (
     <div className="relative min-h-screen bg-canvas text-ink lg:grid lg:grid-cols-12">
-      {/* Desktop Floating PWA Install & Animated Theme Switcher */}
-      <div className="fixed right-4 top-4 z-30 hidden items-center gap-2 lg:flex">
-        <PWAInstallButton />
+      {/* Floating Animated Theme Switcher */}
+      <div className="fixed right-4 top-4 z-30">
         <ThemeToggleButton />
       </div>
 
@@ -74,20 +72,14 @@ export function LoginPage() {
           className="pointer-events-none absolute -bottom-28 right-0 h-80 w-80 rounded-full bg-income-soft opacity-70 blur-3xl"
         />
 
-        {/* Brand Header (includes inline PWA/Theme controls on mobile to prevent overlap) */}
-        <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-accent text-accent-on shadow-sm">
-              <SakurumaLogo className="h-6 w-6" />
-            </div>
-            <div>
-              <span className="text-lg font-extrabold tracking-tight text-ink">Sakuruma</span>
-              <p className="text-xs font-medium text-muted">Ruang Keuangan Pribadi &amp; Keluarga Serumah</p>
-            </div>
+        {/* Brand Header */}
+        <div className="relative z-10 flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-accent text-accent-on shadow-sm">
+            <SakurumaLogo className="h-6 w-6" />
           </div>
-          <div className="flex items-center gap-2 lg:hidden">
-            <PWAInstallButton compact />
-            <ThemeToggleButton compact />
+          <div>
+            <span className="text-lg font-extrabold tracking-tight text-ink">Sakuruma</span>
+            <p className="text-xs font-medium text-muted">Ruang Keuangan Pribadi &amp; Keluarga Serumah</p>
           </div>
         </div>
 
@@ -106,8 +98,8 @@ export function LoginPage() {
           </p>
 
           {/* Stylish Warm Bento Illustration Cards (Zero Fabricated Metrics) */}
-          <div className="animate-stagger grid grid-cols-1 gap-3 pt-2 sm:grid-cols-3">
-            <div className="card-surface card-interactive animate-gentle-float rounded-2xl p-4">
+          <div className="grid grid-cols-1 gap-3 pt-2 sm:grid-cols-3">
+            <div className="card-surface animate-gentle-float rounded-2xl p-4">
               <div className="mb-2.5 flex h-9 w-9 items-center justify-center rounded-xl bg-accent-soft text-accent">
                 <HeartHandshake className="h-4 w-4" aria-hidden="true" />
               </div>
@@ -117,7 +109,7 @@ export function LoginPage() {
               </p>
             </div>
 
-            <div className="card-surface card-interactive rounded-2xl p-4">
+            <div className="card-surface rounded-2xl p-4">
               <div className="mb-2.5 flex h-9 w-9 items-center justify-center rounded-xl bg-income-soft text-income">
                 <ShieldCheck className="h-4 w-4" aria-hidden="true" />
               </div>
@@ -127,7 +119,7 @@ export function LoginPage() {
               </p>
             </div>
 
-            <div className="card-surface card-interactive rounded-2xl p-4">
+            <div className="card-surface rounded-2xl p-4">
               <div className="mb-2.5 flex h-9 w-9 items-center justify-center rounded-xl bg-warning-soft text-warning">
                 <FileLock2 className="h-4 w-4" aria-hidden="true" />
               </div>
@@ -258,7 +250,7 @@ export function LoginPage() {
           )}
 
           <p className="mt-6 text-center text-[11px] text-muted">
-            Sesi tersimpan otomatis di perangkat ini hingga Anda keluar.
+            Akses khusus anggota keluarga. Hubungi Admin jika memerlukan akun baru.
           </p>
         </div>
       </section>

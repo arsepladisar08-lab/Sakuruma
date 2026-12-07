@@ -1,4 +1,5 @@
 import type {
+  AppBootstrapData,
   AppConfigData,
   BudgetConfig,
   CategoryConfig,
@@ -14,12 +15,8 @@ import type {
   WalletRecord,
 } from '../types/contract';
 import { getCurrentMonthKey, newIdempotencyKey } from './format';
-import {
-  readPersistedSession,
-  shouldClearSessionOnAuthError,
-  writePersistedSession,
-} from './sessionStore';
 
+const SESSION_KEY = 'sakuruma_session_token';
 const REQUEST_TIMEOUT_MS = 20000;
 
 const GAS_API_URL = (import.meta.env.VITE_GAS_API_URL || '').trim();
@@ -29,46 +26,161 @@ export const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').tr
 let memoryToken: string | null = null;
 let onSessionExpiredHandler: (() => void) | null = null;
 
-function getStorages() {
-  try {
-    return {
-      primary: typeof window !== 'undefined' ? window.localStorage : null,
-      legacy: typeof window !== 'undefined' ? window.sessionStorage : null,
-    };
-  } catch {
-    return { primary: null, legacy: null };
-  }
-}
-
 export function registerSessionExpiredHandler(fn: () => void): void {
   onSessionExpiredHandler = fn;
 }
 
 export function getSessionToken(): string | null {
   if (memoryToken) return memoryToken;
-  const { primary, legacy } = getStorages();
-  const stored = readPersistedSession(primary, legacy);
-  if (stored?.token) {
-    memoryToken = stored.token;
-    return stored.token;
+  try {
+    const stored = sessionStorage.getItem(SESSION_KEY);
+    if (stored) {
+      memoryToken = stored;
+      return stored;
+    }
+  } catch {
+    // Ignore restricted sessionStorage environments
   }
   return null;
 }
 
-export function getCachedSessionUser(): UserProfile | null {
-  const { primary, legacy } = getStorages();
-  return readPersistedSession(primary, legacy)?.user ?? null;
-}
-
-export function setSessionToken(token: string | null, profile?: UserProfile | null): void {
+export function setSessionToken(token: string | null): void {
   memoryToken = token;
-  const { primary, legacy } = getStorages();
-  writePersistedSession(primary, token, profile, legacy);
+  try {
+    if (token) {
+      sessionStorage.setItem(SESSION_KEY, token);
+    } else {
+      sessionStorage.removeItem(SESSION_KEY);
+    }
+  } catch {
+    // Ignore restricted sessionStorage environments
+  }
 }
 
 export function clearSession(): void {
-  setSessionToken(null, null);
+  setSessionToken(null);
+  invalidateGasCache();
 }
+/* ============================================================================
+ * CLIENT SWR CACHE (localStorage + memory) & IN-FLIGHT DEDUPLICATION
+ * Paket 2-Lapis: Render instan < 50ms saat buka aplikasi / pindah tab,
+ * sinkronisasi latar belakang otomatis & auto-invalidation saat mutasi.
+ * ============================================================================ */
+
+const SWR_CACHE_PREFIX = 'sakuruma_swr_v1:';
+const SWR_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 24 jam
+
+const READ_CACHE_ACTIONS = new Set<GasAction>([
+  'auth.me',
+  'app.bootstrap',
+  'dashboard.summary',
+  'wallet.list',
+  'goal.list',
+  'config.get',
+  'tx.list',
+  'user.list',
+]);
+
+const MUTATION_ACTIONS = new Set<GasAction>([
+  'wallet.create',
+  'wallet.update_meta',
+  'wallet.archive',
+  'tx.create',
+  'tx.archive',
+  'goal.create',
+  'goal.update_meta',
+  'goal.archive',
+  'config.upsert_category',
+  'config.upsert_budget',
+  'user.create',
+  'user.disable',
+]);
+
+interface CacheEntry<T = unknown> {
+  ts: number;
+  data: T;
+}
+
+const memoryReadCache = new Map<string, CacheEntry>();
+const inFlightReadMap = new Map<string, Promise<GasResponseEnvelope<unknown>>>();
+
+function buildCacheKey(action: GasAction, payload?: Record<string, unknown>): string {
+  const keys = payload ? Object.keys(payload).sort() : [];
+  if (keys.length === 0) return action;
+  const normalized: Record<string, unknown> = {};
+  for (const k of keys) {
+    if (payload && payload[k] !== undefined) normalized[k] = payload[k];
+  }
+  return `${action}:${JSON.stringify(normalized)}`;
+}
+
+export function getCachedGas<TData = unknown>(
+  action: GasAction,
+  payload?: Record<string, unknown>
+): TData | null {
+  const key = buildCacheKey(action, payload);
+  const now = Date.now();
+  const mem = memoryReadCache.get(key);
+  if (mem && now - mem.ts < SWR_CACHE_MAX_AGE_MS) {
+    return mem.data as TData;
+  }
+  try {
+    const raw = localStorage.getItem(SWR_CACHE_PREFIX + key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CacheEntry<TData>;
+    if (!parsed || typeof parsed.ts !== 'number' || now - parsed.ts >= SWR_CACHE_MAX_AGE_MS) {
+      localStorage.removeItem(SWR_CACHE_PREFIX + key);
+      return null;
+    }
+    memoryReadCache.set(key, parsed);
+    return parsed.data;
+  } catch {
+    return null;
+  }
+}
+
+export function setCachedGas<TData = unknown>(
+  action: GasAction,
+  payload: Record<string, unknown> | undefined,
+  data: TData
+): void {
+  const key = buildCacheKey(action, payload);
+  const entry: CacheEntry<TData> = { ts: Date.now(), data };
+  memoryReadCache.set(key, entry);
+  try {
+    localStorage.setItem(SWR_CACHE_PREFIX + key, JSON.stringify(entry));
+  } catch {
+    // Abaikan jika kuota localStorage penuh / private browsing
+  }
+}
+
+export function invalidateGasCache(): void {
+  memoryReadCache.clear();
+  try {
+    const toRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(SWR_CACHE_PREFIX)) toRemove.push(k);
+    }
+    for (const k of toRemove) localStorage.removeItem(k);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function primeCacheFromBootstrap(data: AppBootstrapData): void {
+  setCachedGas('auth.me', {}, { user: data.user });
+  setCachedGas('dashboard.summary', { month_key: data.month_key }, data.dashboard);
+  setCachedGas('wallet.list', {}, { wallets: data.wallets });
+  setCachedGas('goal.list', {}, { goals: data.goals });
+  setCachedGas('config.get', {}, data.config);
+  setCachedGas(
+    'tx.list',
+    { month_key: data.month_key, include_archived: false },
+    { transactions: data.transactions }
+  );
+}
+
 
 export function isGasSuccess<T>(res: GasResponseEnvelope<T>): res is GasResponseEnvelope<T> & { status: 'success'; data: T } {
   return res.status === 'success' && (res.code === 'OK' || res.code === 'IDEMPOTENT_REPLAY');
@@ -80,66 +192,107 @@ export async function callGas<TData = unknown, TPayload = Record<string, unknown
   options?: { idempotencyKey?: string | null; pin?: string | null }
 ): Promise<GasResponseEnvelope<TData>> {
   const token = getSessionToken();
+  const payloadObj = (payload || {}) as Record<string, unknown>;
+  const isRead = READ_CACHE_ACTIONS.has(action);
+  const dedupKey = isRead ? buildCacheKey(action, payloadObj) : null;
 
-  if (IS_SIMULATION_MODE) {
-    return runLocalSimulation<TData>(action, payload as Record<string, unknown>, token, options);
+  if (dedupKey) {
+    const existing = inFlightReadMap.get(dedupKey);
+    if (existing) {
+      return existing as Promise<GasResponseEnvelope<TData>>;
+    }
   }
 
-  const envelope: GasRequestEnvelope<TPayload> = {
-    action,
-    token,
-    idempotencyKey: options?.idempotencyKey ?? null,
-    pin: options?.pin ?? null,
-    payload,
-  };
+  const execute = async (): Promise<GasResponseEnvelope<TData>> => {
+    if (IS_SIMULATION_MODE) {
+      const simRes = await runLocalSimulation<TData>(action, payloadObj, token, options);
+      if (isGasSuccess(simRes)) {
+        if (isRead) {
+          setCachedGas(action, payloadObj, simRes.data);
+          if (action === 'app.bootstrap') {
+            primeCacheFromBootstrap(simRes.data as unknown as AppBootstrapData);
+          }
+        } else if (MUTATION_ACTIONS.has(action)) {
+          invalidateGasCache();
+        }
+      }
+      return simRes;
+    }
 
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    const envelope: GasRequestEnvelope<TPayload> = {
+      action,
+      token,
+      idempotencyKey: options?.idempotencyKey ?? null,
+      pin: options?.pin ?? null,
+      payload,
+    };
 
-  try {
-    const response = await fetch(GAS_API_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'text/plain;charset=utf-8',
-      },
-      redirect: 'follow',
-      body: JSON.stringify(envelope),
-      signal: controller.signal,
-    });
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
-    const rawText = await response.text();
-    let parsed: GasResponseEnvelope<TData>;
     try {
-      parsed = JSON.parse(rawText) as GasResponseEnvelope<TData>;
-    } catch {
+      const response = await fetch(GAS_API_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'text/plain;charset=utf-8',
+        },
+        redirect: 'follow',
+        body: JSON.stringify(envelope),
+        signal: controller.signal,
+      });
+
+      const rawText = await response.text();
+      let parsed: GasResponseEnvelope<TData>;
+      try {
+        parsed = JSON.parse(rawText) as GasResponseEnvelope<TData>;
+      } catch {
+        return {
+          status: 'error',
+          code: 'ERR_INVALID_RESPONSE',
+          message: 'Respons server tidak valid. Coba beberapa saat lagi.',
+          data: null,
+        };
+      }
+
+      // Gate W-01: clearSession ONLY when FORBIDDEN + meta.sessionExpired === true
+      if (parsed.code === 'FORBIDDEN' && parsed.meta?.sessionExpired === true) {
+        clearSession();
+        onSessionExpiredHandler?.();
+      } else if (isGasSuccess(parsed)) {
+        if (isRead) {
+          setCachedGas(action, payloadObj, parsed.data);
+          if (action === 'app.bootstrap') {
+            primeCacheFromBootstrap(parsed.data as unknown as AppBootstrapData);
+          }
+        } else if (MUTATION_ACTIONS.has(action)) {
+          invalidateGasCache();
+        }
+      }
+
+      return parsed;
+    } catch (err) {
+      const isAbort = err instanceof DOMException && err.name === 'AbortError';
       return {
         status: 'error',
-        code: 'ERR_INVALID_RESPONSE',
-        message: 'Respons server tidak valid. Coba beberapa saat lagi.',
+        code: isAbort ? 'ERR_LOCK_TIMEOUT' : 'ERR_NETWORK',
+        message: isAbort
+          ? 'Permintaan melebihi batas waktu 20 detik. Tekan Coba Lagi agar tetap aman tanpa duplikat.'
+          : 'Koneksi ke server Google Apps Script terputus. Periksa jaringan lalu coba lagi.',
         data: null,
       };
+    } finally {
+      window.clearTimeout(timer);
     }
+  };
 
-    // Gate W-01: clearSession ONLY when FORBIDDEN + meta.sessionExpired === true
-    if (shouldClearSessionOnAuthError(parsed)) {
-      clearSession();
-      onSessionExpiredHandler?.();
-    }
-
-    return parsed;
-  } catch (err) {
-    const isAbort = err instanceof DOMException && err.name === 'AbortError';
-    return {
-      status: 'error',
-      code: isAbort ? 'ERR_LOCK_TIMEOUT' : 'ERR_NETWORK',
-      message: isAbort
-        ? 'Permintaan melebihi batas waktu 20 detik. Tekan Coba Lagi agar tetap aman tanpa duplikat.'
-        : 'Koneksi ke server Google Apps Script terputus. Periksa jaringan lalu coba lagi.',
-      data: null,
-    };
-  } finally {
-    window.clearTimeout(timer);
+  const promise = execute();
+  if (dedupKey) {
+    inFlightReadMap.set(dedupKey, promise as Promise<GasResponseEnvelope<unknown>>);
+    promise.finally(() => {
+      inFlightReadMap.delete(dedupKey);
+    });
   }
+  return promise;
 }
 
 /* ============================================================================
@@ -753,6 +906,67 @@ async function runLocalSimulation<TData>(
     if (!u) return fail('ERR_NOT_FOUND', 'Anggota tidak ditemukan.');
     u.status = 'DISABLED';
     return ok({ user: u } as TData, 'Akun anggota dinonaktifkan.');
+  }
+
+  if (action === 'app.bootstrap') {
+    const monthKey = String(payload.month_key || SIM_MONTH);
+    const activeWallets = simState.wallets.filter((w) => w.status === 'ACTIVE');
+    const monthTxs = simState.transactions.filter((t) => t.month_key === monthKey && !t.is_archived);
+    const totalIncome = monthTxs.filter((t) => t.tx_type === 'INCOME').reduce((sum, t) => sum + t.amount, 0);
+    const totalExpense = monthTxs.filter((t) => t.tx_type === 'EXPENSE').reduce((sum, t) => sum + t.amount, 0);
+    const totalActiveBalance = activeWallets.reduce((sum, w) => sum + w.current_balance, 0);
+    const monthBudgets = simState.budgets.filter((b) => b.month_key === monthKey);
+    const budgetRows = monthBudgets.map((b) => {
+      const cat = simState.categories.find((c) => c.category_key === b.category_key);
+      const spent = monthTxs
+        .filter((t) => t.tx_type === 'EXPENSE' && t.category_key === b.category_key)
+        .reduce((sum, t) => sum + t.amount, 0);
+      const remaining = b.monthly_limit - spent;
+      const pct = b.monthly_limit > 0 ? Math.round((spent / b.monthly_limit) * 100) : 0;
+      return {
+        category_key: b.category_key,
+        label: cat?.label || b.category_key,
+        monthly_limit: b.monthly_limit,
+        spent_amount: spent,
+        remaining_amount: remaining,
+        usage_percent: pct,
+      };
+    });
+    const totalBudgetLimit = budgetRows.reduce((sum, r) => sum + r.monthly_limit, 0);
+    const totalBudgetSpent = budgetRows.reduce((sum, r) => sum + r.spent_amount, 0);
+    const activeGoals = simState.goals.filter((g) => g.status !== 'ARCHIVED');
+    const summary: DashboardSummaryData = {
+      month_key: monthKey,
+      total_active_balance: totalActiveBalance,
+      total_income: totalIncome,
+      total_expense: totalExpense,
+      net_cashflow: totalIncome - totalExpense,
+      total_budget_limit: totalBudgetLimit,
+      total_budget_spent: totalBudgetSpent,
+      total_budget_remaining: totalBudgetLimit - totalBudgetSpent,
+      wallets: activeWallets,
+      budgets: budgetRows,
+      goals: activeGoals,
+      recent_transactions: monthTxs.slice(0, 8),
+    };
+    const cfg: AppConfigData = {
+      schema_version: '1.0.0',
+      app_name: 'Sakuruma',
+      currency: 'IDR',
+      google_signin_enabled: GOOGLE_CLIENT_ID.length > 0,
+      categories: simState.categories,
+      budgets: simState.budgets,
+    };
+    const bootData: AppBootstrapData = {
+      user: actor,
+      month_key: monthKey,
+      dashboard: summary,
+      wallets: activeWallets,
+      goals: activeGoals,
+      config: cfg,
+      transactions: monthTxs,
+    };
+    return ok(bootData as TData);
   }
 
   if (action === 'dashboard.summary') {

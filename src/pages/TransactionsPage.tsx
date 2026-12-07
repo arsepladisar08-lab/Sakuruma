@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Archive, Plus, RefreshCw } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { callGas, isGasSuccess } from '../lib/gasClient';
+import { callGas, getCachedGas, isGasSuccess } from '../lib/gasClient';
 import { formatIdr, formatShortDate, newIdempotencyKey } from '../lib/format';
 import type { AppConfigData, TransactionRecord, WalletRecord } from '../types/contract';
 import { MoneyText } from '../components/ui/MoneyText';
@@ -25,8 +25,23 @@ export default function TransactionsPage() {
   const [pinError, setPinError] = useState<string | null>(null);
 
   const load = async () => {
-    setLoading(true);
+    const cachedTxs = getCachedGas<{ transactions: TransactionRecord[] }>('tx.list', {
+      month_key: monthKey,
+      include_archived: includeArchived,
+    });
+    const cachedWallets = getCachedGas<{ wallets: WalletRecord[] }>('wallet.list');
+    const cachedConfig = getCachedGas<AppConfigData>('config.get');
+
+    if (cachedWallets?.wallets) setWallets(cachedWallets.wallets);
+    if (cachedConfig) setConfig(cachedConfig);
+    if (cachedTxs?.transactions) {
+      setTxs(cachedTxs.transactions);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setError(null);
+
     const [tRes, wRes, cRes] = await Promise.all([
       callGas<{ transactions: TransactionRecord[] }>('tx.list', {
         month_key: monthKey,
@@ -38,7 +53,7 @@ export default function TransactionsPage() {
     setLoading(false);
     if (isGasSuccess(tRes) && tRes.data) {
       setTxs(tRes.data.transactions);
-    } else {
+    } else if (!cachedTxs) {
       setError(tRes.message || 'Gagal memuat daftar transaksi.');
     }
     if (isGasSuccess(wRes) && wRes.data) setWallets(wRes.data.wallets);

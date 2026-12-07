@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Archive, ArrowDownLeft, ArrowUpRight, Pencil, Plus, Target } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { callGas, isGasSuccess } from '../lib/gasClient';
+import { callGas, getCachedGas, isGasSuccess } from '../lib/gasClient';
 import type { GoalRecord, WalletRecord } from '../types/contract';
 import { MoneyText } from '../components/ui/MoneyText';
 import { PinStepUpModal } from '../components/security/PinStepUpModal';
@@ -28,7 +28,15 @@ export default function GoalsPage() {
   const [pinError, setPinError] = useState<string | null>(null);
 
   const load = async () => {
-    setLoading(true);
+    const cachedGoals = getCachedGas<{ goals: GoalRecord[] }>('goal.list');
+    const cachedWallets = getCachedGas<{ wallets: WalletRecord[] }>('wallet.list');
+    if (cachedWallets?.wallets) setWallets(cachedWallets.wallets);
+    if (cachedGoals?.goals) {
+      setGoals(cachedGoals.goals);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     const [gRes, wRes] = await Promise.all([
       callGas<{ goals: GoalRecord[] }>('goal.list'),
       callGas<{ wallets: WalletRecord[] }>('wallet.list'),
@@ -129,7 +137,7 @@ export default function GoalsPage() {
           <p className="mt-1 text-xs text-muted">Misalnya Dana Darurat Keluarga, Pendidikan, atau Liburan.</p>
         </div>
       ) : (
-        <div className="animate-stagger grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {goals.map((g) => {
             const pct =
               g.target_amount > 0
@@ -138,7 +146,7 @@ export default function GoalsPage() {
             const walletName = wallets.find((w) => w.wallet_id === g.default_wallet_id)?.name;
 
             return (
-              <div key={g.goal_id} className="card-surface card-interactive flex flex-col justify-between rounded-2xl p-5">
+              <div key={g.goal_id} className="card-surface flex flex-col justify-between rounded-2xl p-5">
                 <div>
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2.5">
@@ -164,7 +172,7 @@ export default function GoalsPage() {
 
                   <div className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-elevated">
                     <div
-                      className={`animate-progress-fill h-full rounded-full transition-[width] duration-500 ease-out ${g.status === 'COMPLETED' ? 'bg-income' : 'bg-accent'}`}
+                      className={`h-full rounded-full ${g.status === 'COMPLETED' ? 'bg-income' : 'bg-accent'}`}
                       style={{ width: `${pct}%` }}
                     />
                   </div>
@@ -183,14 +191,14 @@ export default function GoalsPage() {
                   <button
                     type="button"
                     onClick={() => openQuickEntry({ txType: 'GOAL_CONTRIBUTION', goalId: g.goal_id })}
-                    className="tactile inline-flex min-h-[38px] flex-1 items-center justify-center gap-1 rounded-xl bg-accent-soft px-3 text-xs font-bold text-accent hover:opacity-90"
+                    className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1 rounded-xl bg-accent-soft px-3 text-xs font-bold text-accent hover:opacity-90"
                   >
                     <ArrowUpRight className="h-3.5 w-3.5" /> Tambah Tabungan
                   </button>
                   <button
                     type="button"
                     onClick={() => openQuickEntry({ txType: 'GOAL_WITHDRAWAL', goalId: g.goal_id })}
-                    className="tactile inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-ink hover:bg-elevated"
+                    className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-ink hover:bg-elevated"
                   >
                     <ArrowDownLeft className="h-3.5 w-3.5" /> Tarik
                   </button>
@@ -198,7 +206,7 @@ export default function GoalsPage() {
                     type="button"
                     onClick={() => openEdit(g)}
                     aria-label={`Edit target ${g.title}`}
-                    className="tactile inline-flex min-h-[38px] items-center justify-center rounded-xl border border-line px-2.5 text-muted hover:text-ink"
+                    className="inline-flex min-h-[38px] items-center justify-center rounded-xl border border-line px-2.5 text-muted hover:text-ink"
                   >
                     <Pencil className="h-3.5 w-3.5" />
                   </button>
@@ -210,7 +218,7 @@ export default function GoalsPage() {
                         setArchiveTarget(g);
                       }}
                       aria-label={`Arsipkan target ${g.title}`}
-                      className="tactile inline-flex min-h-[38px] items-center justify-center rounded-xl border border-line px-2.5 text-muted hover:bg-expense-soft hover:text-expense"
+                      className="inline-flex min-h-[38px] items-center justify-center rounded-xl border border-line px-2.5 text-muted hover:bg-expense-soft hover:text-expense"
                     >
                       <Archive className="h-3.5 w-3.5" />
                     </button>
@@ -223,8 +231,8 @@ export default function GoalsPage() {
       )}
 
       {modalOpen && (
-        <div className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]" role="dialog" aria-modal="true">
-          <div className="animate-modal-pop card-surface w-full max-w-md rounded-2xl p-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
+          <div className="card-surface w-full max-w-md rounded-2xl p-6">
             <h2 className="text-base font-bold text-ink">
               {editing ? 'Edit Target Tabungan' : 'Tambah Target Tabungan'}
             </h2>

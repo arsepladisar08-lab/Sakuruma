@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Archive, Info, Pencil, Plus, Wallet } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { callGas, isGasSuccess } from '../lib/gasClient';
+import { callGas, getCachedGas, isGasSuccess } from '../lib/gasClient';
 import type { OwnershipType, WalletRecord } from '../types/contract';
 import { MoneyText } from '../components/ui/MoneyText';
 import { PinStepUpModal } from '../components/security/PinStepUpModal';
@@ -23,7 +23,13 @@ export default function WalletsPage() {
   const [pinError, setPinError] = useState<string | null>(null);
 
   const load = async () => {
-    setLoading(true);
+    const cached = getCachedGas<{ wallets: WalletRecord[] }>('wallet.list');
+    if (cached?.wallets) {
+      setWallets(cached.wallets);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     const res = await callGas<{ wallets: WalletRecord[] }>('wallet.list');
     setLoading(false);
     if (isGasSuccess(res) && res.data) setWallets(res.data.wallets);
@@ -97,9 +103,9 @@ export default function WalletsPage() {
   const renderGroup = (title: string, items: WalletRecord[]) => (
     <section className="space-y-3">
       <h2 className="text-sm font-bold text-muted">{title}</h2>
-      <div className="animate-stagger grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {items.map((w) => (
-          <div key={w.wallet_id} className="card-surface card-interactive flex flex-col justify-between rounded-2xl p-5">
+          <div key={w.wallet_id} className="card-surface flex flex-col justify-between rounded-2xl p-5">
             <div>
               <div className="flex items-center justify-between gap-2">
                 <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent-soft text-accent">
@@ -111,7 +117,7 @@ export default function WalletsPage() {
               </div>
               <h3 className="mt-3 text-base font-bold text-ink">{w.name}</h3>
               <div className="mt-1 text-2xl font-extrabold text-ink">
-                <MoneyText amount={w.current_balance} animate />
+                <MoneyText amount={w.current_balance} />
               </div>
             </div>
 

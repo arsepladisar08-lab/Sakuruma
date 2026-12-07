@@ -21,7 +21,6 @@ import { IS_SIMULATION_MODE } from '../../lib/gasClient';
 import type { ScopeFilter } from '../../types/contract';
 import { SakurumaLogo } from '../ui/SakurumaLogo';
 import { ThemeToggleButton } from '../ui/ThemeToggleButton';
-import { OfflineIndicator, PWAInstallButton } from '../pwa/PwaControls';
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -142,18 +141,7 @@ export function AppShell({ children }: AppShellProps) {
                     : 'text-muted hover:bg-elevated hover:text-ink'
                 }`}
               >
-                {isActive && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-accent transition-all duration-200"
-                  />
-                )}
-                <Icon
-                  className={`h-4 w-4 shrink-0 transition-transform duration-200 ${
-                    isActive ? 'scale-105' : 'group-hover:scale-110'
-                  }`}
-                  aria-hidden="true"
-                />
+                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                 {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
                 {sidebarCollapsed && (
                   <span className="pointer-events-none absolute left-full ml-3 z-40 whitespace-nowrap rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-semibold text-ink opacity-0 shadow-md transition-opacity group-hover:opacity-100">
@@ -222,10 +210,7 @@ export function AppShell({ children }: AppShellProps) {
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
-              <span
-                key={monthKey}
-                className="animate-page-enter min-w-[116px] text-center text-xs font-bold text-ink tabular-nums sm:text-sm"
-              >
+              <span className="min-w-[116px] text-center text-xs font-bold text-ink tabular-nums sm:text-sm">
                 {formatMonthLabel(monthKey)}
               </span>
               <button
@@ -263,8 +248,6 @@ export function AppShell({ children }: AppShellProps) {
                 ))}
               </div>
 
-              <PWAInstallButton />
-
               <button
                 type="button"
                 onClick={toggleMaskAmounts}
@@ -281,7 +264,7 @@ export function AppShell({ children }: AppShellProps) {
               <button
                 type="button"
                 onClick={() => openQuickEntry({ txType: 'EXPENSE' })}
-                className="tactile hidden min-h-[40px] items-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-bold text-accent-on shadow-sm hover:opacity-95 md:inline-flex"
+                className="tactile hidden min-h-[40px] items-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-bold text-accent-on hover:opacity-95 md:inline-flex"
               >
                 <Plus className="h-4 w-4" />
                 <span>Catat Transaksi</span>
@@ -331,22 +314,22 @@ export function AppShell({ children }: AppShellProps) {
           <button
             type="button"
             onClick={() => setActiveTab('dashboard')}
-            className={`tactile relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-semibold ${
+            className={`tactile flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-semibold ${
               activeTab === 'dashboard' ? 'text-accent' : 'text-muted'
             }`}
           >
-            <LayoutDashboard className={`h-5 w-5 transition-transform duration-200 ${activeTab === 'dashboard' ? '-translate-y-0.5 scale-105' : ''}`} />
+            <LayoutDashboard className="h-5 w-5" />
             <span>Dasbor</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab('transactions')}
-            className={`tactile relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-semibold ${
+            className={`tactile flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-semibold ${
               activeTab === 'transactions' ? 'text-accent' : 'text-muted'
             }`}
           >
-            <ReceiptText className={`h-5 w-5 transition-transform duration-200 ${activeTab === 'transactions' ? '-translate-y-0.5 scale-105' : ''}`} />
+            <ReceiptText className="h-5 w-5" />
             <span>Transaksi</span>
           </button>
 
@@ -354,7 +337,7 @@ export function AppShell({ children }: AppShellProps) {
             type="button"
             onClick={() => openQuickEntry({ txType: 'EXPENSE' })}
             aria-label="Catat transaksi cepat"
-            className="tactile mx-auto -mt-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-accent text-accent-on shadow-md hover:shadow-lg"
+            className="tactile mx-auto -mt-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-accent text-accent-on shadow-md"
           >
             <Plus className="h-6 w-6" />
           </button>
@@ -362,34 +345,31 @@ export function AppShell({ children }: AppShellProps) {
           <button
             type="button"
             onClick={() => setActiveTab('budgets')}
-            className={`tactile relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-semibold ${
+            className={`tactile flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-semibold ${
               activeTab === 'budgets' ? 'text-accent' : 'text-muted'
             }`}
           >
-            <PieChart className={`h-5 w-5 transition-transform duration-200 ${activeTab === 'budgets' ? '-translate-y-0.5 scale-105' : ''}`} />
+            <PieChart className="h-5 w-5" />
             <span>Anggaran</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab(activeTab === 'wallets' ? 'goals' : 'wallets')}
-            className={`tactile relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-semibold ${
+            className={`tactile flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-semibold ${
               activeTab === 'wallets' || activeTab === 'goals' || activeTab === 'settings'
                 ? 'text-accent'
                 : 'text-muted'
             }`}
           >
-            <Wallet className={`h-5 w-5 transition-transform duration-200 ${activeTab === 'wallets' || activeTab === 'goals' || activeTab === 'settings' ? '-translate-y-0.5 scale-105' : ''}`} />
+            <Wallet className="h-5 w-5" />
             <span>Dompet</span>
           </button>
         </div>
       </nav>
 
-      <OfflineIndicator />
-
       {toast && (
         <div
-          key={toast.id}
           role="status"
           aria-live="polite"
           className={`animate-modal-pop fixed bottom-20 right-4 z-50 max-w-sm rounded-xl border px-4 py-3 text-xs font-semibold shadow-lg md:bottom-6 ${

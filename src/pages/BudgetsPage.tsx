@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, Pencil, RefreshCw } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { callGas, isGasSuccess } from '../lib/gasClient';
+import { callGas, getCachedGas, isGasSuccess } from '../lib/gasClient';
 import type { DashboardSummaryData } from '../types/contract';
 import { MoneyText } from '../components/ui/MoneyText';
 
@@ -14,7 +14,13 @@ export default function BudgetsPage() {
   const [saving, setSaving] = useState(false);
 
   const load = async () => {
-    setLoading(true);
+    const cached = getCachedGas<DashboardSummaryData>('dashboard.summary', { month_key: monthKey });
+    if (cached) {
+      setSummary(cached);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     const res = await callGas<DashboardSummaryData>('dashboard.summary', { month_key: monthKey });
     setLoading(false);
     if (isGasSuccess(res) && res.data) setSummary(res.data);
@@ -69,27 +75,27 @@ export default function BudgetsPage() {
       </div>
 
       {/* Summary Strip */}
-      <div className="animate-stagger grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="card-surface card-interactive rounded-2xl p-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="card-surface rounded-2xl p-4">
           <div className="text-xs font-semibold text-muted">Total Batas Anggaran</div>
           <div className="mt-1 text-xl font-extrabold text-ink">
-            <MoneyText amount={summary.total_budget_limit} animate />
+            <MoneyText amount={summary.total_budget_limit} />
           </div>
         </div>
-        <div className="card-surface card-interactive rounded-2xl p-4">
+        <div className="card-surface rounded-2xl p-4">
           <div className="text-xs font-semibold text-muted">Total Terpakai</div>
           <div className="mt-1 text-xl font-extrabold text-expense">
-            <MoneyText amount={summary.total_budget_spent} animate />
+            <MoneyText amount={summary.total_budget_spent} />
           </div>
         </div>
-        <div className="card-surface card-interactive rounded-2xl p-4">
+        <div className="card-surface rounded-2xl p-4">
           <div className="text-xs font-semibold text-muted">Sisa Jatah Bulan Ini</div>
           <div
             className={`mt-1 text-xl font-extrabold ${
               summary.total_budget_remaining < 0 ? 'text-expense' : 'text-income'
             }`}
           >
-            <MoneyText amount={summary.total_budget_remaining} animate />
+            <MoneyText amount={summary.total_budget_remaining} />
           </div>
         </div>
       </div>
@@ -100,7 +106,7 @@ export default function BudgetsPage() {
           Admin belum mengatur pos anggaran untuk bulan ini.
         </div>
       ) : (
-        <div className="animate-stagger grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {summary.budgets.map((b) => {
             const statusTone =
               b.usage_percent > 100
@@ -112,7 +118,7 @@ export default function BudgetsPage() {
             const isEditing = editingKey === b.category_key;
 
             return (
-              <div key={b.category_key} className="card-surface card-interactive rounded-2xl p-5">
+              <div key={b.category_key} className="card-surface rounded-2xl p-5">
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <h2 className="text-base font-bold text-ink">{b.label}</h2>
@@ -128,7 +134,7 @@ export default function BudgetsPage() {
                         setEditingKey(b.category_key);
                         setLimitInput(String(b.monthly_limit));
                       }}
-                      className="tactile inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-line px-2.5 text-xs font-semibold text-muted hover:bg-elevated hover:text-ink"
+                      className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-line px-2.5 text-xs font-semibold text-muted hover:bg-elevated hover:text-ink"
                     >
                       <Pencil className="h-3.5 w-3.5" /> Ubah Batas
                     </button>
@@ -137,7 +143,7 @@ export default function BudgetsPage() {
 
                 <div className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-elevated">
                   <div
-                    className={`animate-progress-fill h-full rounded-full transition-[width] duration-500 ease-out ${statusTone.bar}`}
+                    className={`h-full rounded-full ${statusTone.bar}`}
                     style={{ width: `${Math.min(100, Math.max(0, b.usage_percent))}%` }}
                   />
                 </div>

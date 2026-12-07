@@ -2,15 +2,15 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import {
   callGas,
   clearSession,
-  getCachedSessionUser,
+  getCachedGas,
   getSessionToken,
   isGasSuccess,
   registerSessionExpiredHandler,
+  setCachedGas,
   setSessionToken,
 } from '../lib/gasClient';
-import { shouldClearSessionOnAuthError } from '../lib/sessionStore';
 import { getCurrentMonthKey } from '../lib/format';
-import type { ScopeFilter, UserProfile } from '../types/contract';
+import type { AppBootstrapData, ScopeFilter, UserProfile } from '../types/contract';
 
 export type ThemeMode = 'light' | 'dark';
 export type NavTab = 'dashboard' | 'transactions' | 'wallets' | 'budgets' | 'goals' | 'settings';
@@ -59,14 +59,8 @@ const MASK_PREF_KEY = 'sakuruma_mask_amounts';
 const SIDEBAR_PREF_KEY = 'sakuruma_sidebar_collapsed';
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  // Hydrate cached device session immediately so installed PWA opens straight to Dashboard
-  const [user, setUser] = useState<UserProfile | null>(() =>
-    getSessionToken() ? getCachedSessionUser() : null
-  );
-  const [authLoading, setAuthLoading] = useState<boolean>(() => {
-    const token = getSessionToken();
-    return Boolean(token) && !getCachedSessionUser();
-  });
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
   const [monthKey, setMonthKey] = useState<string>(getCurrentMonthKey);
   const [scope, setScope] = useState<ScopeFilter>('ALL');
@@ -109,10 +103,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
-    const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) {
-      metaTheme.setAttribute('content', theme === 'dark' ? '#191715' : '#FAF7F2');
-    }
     try {
       localStorage.setItem(THEME_PREF_KEY, theme);
     } catch {
@@ -227,11 +217,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setDrawerPresetGoalId(null);
   }, []);
 
-  const loginSuccess = useCallback((token: string, profile: UserProfile) => {
-    setSessionToken(token, profile);
-    setUser(profile);
-    setActiveTab('dashboard');
-  }, []);
+  const loginSuccess = useCallback(
+    (token: string, profile: UserProfile) => {
+      setSessionToken(token);
+      setCachedGas('auth.me', {}, { user: profile });
+      setUser(profile);
+      setActiveTab('dashboard');
+      // Hangatkan cache seluruh tab di latar belakang dalam 1 request bootstrap
+      callGas<AppBootstrapData>('app.bootstrap', { month_key: monthKey }).then((bootRes) => {
+        if (isGasSuccess(bootRes) && bootRes.data?.user) {
+          setUser(bootRes.data.user);
+          setRefreshTick((t) => t + 1);
+        }
+      });
+    },
+    [monthKey]
+  );
 
   const logout = useCallback(async () => {
     await callGas('auth.logout');
@@ -253,13 +254,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    callGas<{ user: UserProfile }>('auth.me').then((res) => {
+    // Lapisan 2 (SWR): Jika profil sesi sudah ada di cache lokal, buka aplikasi seketika (< 50ms)
+    const cachedMe = getCachedGas<{ user: UserProfile }>('auth.me');
+    if (cachedMe?.user) {
+      setUser(cachedMe.user);
+      setAuthLoading(false);
+    }
+
+    // Sinkronisasi latar belakang 1-call app.bootstrap (dengan fallback aman ke auth.me jika backend lama)
+    callGas<AppBootstrapData>('app.bootstrap', { month_key: getCurrentMonthKey() }).then((res) => {
       if (isGasSuccess(res) && res.data?.user) {
-        setSessionToken(token, res.data.user);
         setUser(res.data.user);
-      } else if (shouldClearSessionOnAuthError(res)) {
+        setAuthLoading(false);
+        setRefreshTick((t) => t + 1);
+        return;
+      }
+      if (res.code === 'FORBIDDEN' && res.meta?.sessionExpired) {
         clearSession();
         setUser(null);
+        setAuthLoading(false);
+        return;
+      }
+      if (res.code === 'ERR_UNKNOWN_ACTION') {
+        callGas<{ user: UserProfile }>('auth.me').then((meRes) => {
+          if (isGasSuccess(meRes) && meRes.data?.user) {
+            setUser(meRes.data.user);
+          } else if (meRes.code === 'FORBIDDEN' && meRes.meta?.sessionExpired) {
+            clearSession();
+            setUser(null);
+          }
+          setAuthLoading(false);
+        });
+        return;
       }
       setAuthLoading(false);
     });

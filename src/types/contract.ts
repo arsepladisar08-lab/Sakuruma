@@ -14,6 +14,7 @@ export type CategoryKind = 'EXPENSE' | 'INCOME';
 
 export type GasAction =
   | 'health.ping'
+  | 'app.bootstrap'
   | 'auth.login_passphrase'
   | 'auth.login_google'
   | 'auth.me'
@@ -172,4 +173,14 @@ export interface ReceiptUploadResult {
   receipt_url: string;
   file_name: string;
   mime_type: string;
+}
+
+export interface AppBootstrapData {
+  user: UserProfile;
+  month_key: string;
+  dashboard: DashboardSummaryData;
+  wallets: WalletRecord[];
+  goals: GoalRecord[];
+  config: AppConfigData;
+  transactions: TransactionRecord[];
 }

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Lock, Moon, Plus, ShieldCheck, Sun, UserX } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { callGas, isGasSuccess } from '../lib/gasClient';
+import { callGas, getCachedGas, isGasSuccess } from '../lib/gasClient';
 import type { AppConfigData, CategoryKind, UserProfile, UserRole } from '../types/contract';
 import { PinStepUpModal } from '../components/security/PinStepUpModal';
 
@@ -29,6 +29,11 @@ export default function AdminSettingsPage() {
 
   useEffect(() => {
     if (user?.role !== 'ADMIN') return;
+    const cachedCfg = getCachedGas<AppConfigData>('config.get');
+    const cachedUsers = getCachedGas<{ users: UserProfile[] }>('user.list');
+    if (cachedCfg) setConfig(cachedCfg);
+    if (cachedUsers?.users) setMembers(cachedUsers.users);
+
     Promise.all([
       callGas<AppConfigData>('config.get'),
       callGas<{ users: UserProfile[] }>('user.list'),
