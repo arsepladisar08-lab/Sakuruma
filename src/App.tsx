@@ -21,13 +21,13 @@ function TabFallback() {
   );
 }
 
-function SakusamaRouter() {
+function SakurumaRouter() {
   const { user, authLoading, activeTab } = useApp();
 
   if (authLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-canvas text-sm font-semibold text-muted">
-        Memuat sesi Sakusama...
+        Memuat sesi Sakuruma...
       </div>
     );
   }
@@ -39,12 +39,14 @@ function SakusamaRouter() {
   return (
     <AppShell>
       <Suspense fallback={<TabFallback />}>
+        <div key={activeTab} className="animate-page-enter">
         {activeTab === 'dashboard' && <DashboardPage />}
         {activeTab === 'transactions' && <TransactionsPage />}
         {activeTab === 'wallets' && <WalletsPage />}
         {activeTab === 'budgets' && <BudgetsPage />}
         {activeTab === 'goals' && <GoalsPage />}
         {activeTab === 'settings' && <AdminSettingsPage />}
+        </div>
       </Suspense>
       <TransactionDrawer />
     </AppShell>
@@ -54,7 +56,7 @@ function SakusamaRouter() {
 export default function App() {
   return (
     <AppProvider>
-      <SakusamaRouter />
+      <SakurumaRouter />
     </AppProvider>
   );
 }

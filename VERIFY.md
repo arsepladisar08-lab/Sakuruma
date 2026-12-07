@@ -1,8 +1,8 @@
-# VERIFY.md — Sakusama Frontend (`gasly-ui` · `cloudflare_prod`)
+# VERIFY.md — Sakuruma Frontend (`gasly-ui` · `cloudflare_prod`)
 
 **Versi Kontrak:** `1.0.0` (Fase 1 MVP)  
 **Target Deploy:** `cloudflare_prod` (Vite + React + TypeScript + Tailwind CSS, `React.lazy` + `Suspense`, `manualChunks`: `react-vendor`, `lucide-icons`)  
-**Sumber Desain:** Arsip Google Stitch (`stitch_sakusama_household_finance_app.zip`, 14 layar Desktop & Mobile) + `DESIGN.md` + `UIUX_HANDOFF.md`
+**Sumber Desain:** Arsip Google Stitch (`stitch_sakuruma_household_finance_app.zip`, 14 layar Desktop & Mobile) + `DESIGN.md` + `UIUX_HANDOFF.md`
 
 ---
 
@@ -10,13 +10,13 @@
 
 | Layar / Blok Stitch HTML | Komponen React Target | Breakpoint Guard | Status |
 | :--- | :--- | :--- | :--- |
-| `sakusama_login_desktop` & `mobile` | `src/pages/LoginPage.tsx` | Responsif tunggal | Sinkron 1:1 (logo SVG inline, tema tunggal, P4) |
-| `sakusama_dasbor_desktop` & `mobile` | `src/pages/DashboardPage.tsx` + `AppShell.tsx` | Sidebar `hidden md:flex`, Bottom Bar `md:hidden` | Sinkron 1:1 (Sisa Jatah, Scope, `Rp ••••••`, Goals tanpa proyeksi) |
-| `sakusama_transaksi_catat_desktop` & `mobile` | `src/pages/TransactionsPage.tsx` + `TransactionDrawer.tsx` | Tabel `hidden md:block`, Kartu `md:hidden` | Sinkron 1:1 (`Buka struk` tanpa thumbnail, quick-amount chips) |
-| `sakusama_dompet_desktop` & `mobile` | `src/pages/WalletsPage.tsx` | Grid 1/2/3 kolom | Sinkron 1:1 (`Dompet Bersama` & `Dompet Pribadi`, nol override saldo) |
-| `sakusama_anggaran_desktop` & `mobile` | `src/pages/BudgetsPage.tsx` | Grid 1/2 kolom | Sinkron 1:1 (edit batas inline untuk Admin) |
-| `sakusama_target_tabungan_desktop` & `mobile` | `src/pages/GoalsPage.tsx` | Grid 1/2 kolom | Sinkron 1:1 (nol proyeksi tanggal di MVP) |
-| `sakusama_pengaturan_admin_desktop` & `mobile` | `src/pages/AdminSettingsPage.tsx` + `PinStepUpModal.tsx` | 3 tab responsif | Sinkron 1:1 (Kategori, Anggota, Tampilan & Privasi, Modal PIN 6 digit) |
+| `sakuruma_login_desktop` & `mobile` | `src/pages/LoginPage.tsx` | Responsif tunggal | Sinkron 1:1 (logo SVG inline, tema tunggal, P4) |
+| `sakuruma_dasbor_desktop` & `mobile` | `src/pages/DashboardPage.tsx` + `AppShell.tsx` | Sidebar `hidden md:flex`, Bottom Bar `md:hidden` | Sinkron 1:1 (Sisa Jatah, Scope, `Rp ••••••`, Goals tanpa proyeksi) |
+| `sakuruma_transaksi_catat_desktop` & `mobile` | `src/pages/TransactionsPage.tsx` + `TransactionDrawer.tsx` | Tabel `hidden md:block`, Kartu `md:hidden` | Sinkron 1:1 (`Buka struk` tanpa thumbnail, quick-amount chips) |
+| `sakuruma_dompet_desktop` & `mobile` | `src/pages/WalletsPage.tsx` | Grid 1/2/3 kolom | Sinkron 1:1 (`Dompet Bersama` & `Dompet Pribadi`, nol override saldo) |
+| `sakuruma_anggaran_desktop` & `mobile` | `src/pages/BudgetsPage.tsx` | Grid 1/2 kolom | Sinkron 1:1 (edit batas inline untuk Admin) |
+| `sakuruma_target_tabungan_desktop` & `mobile` | `src/pages/GoalsPage.tsx` | Grid 1/2 kolom | Sinkron 1:1 (nol proyeksi tanggal di MVP) |
+| `sakuruma_pengaturan_admin_desktop` & `mobile` | `src/pages/AdminSettingsPage.tsx` + `PinStepUpModal.tsx` | 3 tab responsif | Sinkron 1:1 (Kategori, Anggota, Tampilan & Privasi, Modal PIN 6 digit) |
 
 ---
 
@@ -50,7 +50,7 @@ Seluruh permintaan dikirim melalui **1 transport tunggal** (`src/lib/gasClient.t
 
 ### `LUCIDE_ONLY`
 - Seluruh ikon UI menggunakan `lucide-react` (0 emoji chrome, 0 ketergantungan font eksternal Material Symbols).
-- Satu-satunya SVG inline adalah logo resmi Sakusama (`src/components/ui/SakusamaLogo.tsx`) hasil ekstraksi 1:1 dari arsip Stitch.
+- Satu-satunya SVG inline adalah logo resmi Sakuruma (`src/components/ui/SakurumaLogo.tsx`) hasil ekstraksi 1:1 dari arsip Stitch.
 
 ---
 

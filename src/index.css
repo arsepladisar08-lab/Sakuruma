@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Sakusama Single Semantic Theme System (Stitch 1:1 + WCAG AA >= 4.5:1) */
+/* Sakuruma Single Semantic Theme System (Stitch 1:1 + WCAG AA >= 4.5:1) */
 :root,
 [data-theme="light"] {
   --bg-canvas: #FAF7F2;
@@ -21,6 +21,7 @@
   --status-warning: #9A5B00;
   --status-warning-bg: #FEF3DF;
   --shadow-card: 0 2px 10px rgba(35, 31, 28, 0.04);
+  --dot-color: rgba(92, 84, 77, 0.16);
 }
 
 [data-theme="dark"] {
@@ -40,6 +41,7 @@
   --status-warning: #F5B951;
   --status-warning-bg: #382A14;
   --shadow-card: none;
+  --dot-color: rgba(191, 181, 170, 0.12);
 }
 
 @layer base {
@@ -50,7 +52,7 @@
   body {
     background-color: var(--bg-canvas);
     color: var(--text-primary);
-    transition: background-color 180ms ease-out, color 180ms ease-out;
+    transition: background-color 220ms ease-out, color 220ms ease-out;
   }
 
   *:focus-visible {
@@ -67,6 +69,106 @@
   background-color: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-card);
+  transition: background-color 220ms ease-out, border-color 220ms ease-out, box-shadow 220ms ease-out;
+}
+
+.bg-dot-warm {
+  background-image: radial-gradient(var(--dot-color) 1.15px, transparent 1.15px);
+  background-size: 20px 20px;
+}
+
+.tactile {
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease-out, opacity 150ms ease-out;
+}
+.tactile:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+/* Micro-Interaction Keyframes */
+@keyframes pageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes drawerSlideIn {
+  from {
+    opacity: 0.4;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes modalPop {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes pinShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
+}
+
+@keyframes gentleFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+.animate-page-enter {
+  animation: pageEnter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-drawer-in {
+  animation: drawerSlideIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-modal-pop {
+  animation: modalPop 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-pin-shake {
+  animation: pinShake 320ms ease-in-out both;
+}
+
+.animate-gentle-float {
+  animation: gentleFloat 5s ease-in-out infinite;
+}
+
+/* Animated Radial Theme Switching via View Transitions API */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+  animation: themeReveal 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes themeReveal {
+  from {
+    clip-path: circle(0px at var(--theme-x, 50%) var(--theme-y, 50%));
+  }
+  to {
+    clip-path: circle(var(--theme-r, 150vmax) at var(--theme-x, 50%) var(--theme-y, 50%));
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -75,5 +177,9 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none !important;
   }
 }
