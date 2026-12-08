@@ -197,7 +197,9 @@ export function primeCacheFromBootstrap(data: AppBootstrapData): void {
 }
 
 
-export function isGasSuccess<T>(res: GasResponseEnvelope<T>): res is GasResponseEnvelope<T> & { status: 'success'; data: T } {
+export function isGasSuccess<T>(
+  res: GasResponseEnvelope<T>
+): res is GasResponseEnvelope<T> & { status: 'success'; data: T } {
   return res.status === 'success' && (res.code === 'OK' || res.code === 'IDEMPOTENT_REPLAY');
 }
 
