@@ -1,24 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Calendar,
-  CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
-  Eye,
-  Flame,
-  Heart,
-  Lock,
-  MessageCircleHeart,
-  RefreshCw,
-  Send,
-  Shuffle,
-  Smartphone,
-  Sparkles,
-  Users,
-} from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { callGas, getCachedGas, isGasSuccess } from '../lib/gasClient';
 import { newIdempotencyKey } from '../lib/format';
+import { cycleDeckIndex } from '../lib/stitchHelpers';
 import { getLocalDateKey, getPromptById, pickDailyPromptByDate } from '../data/familyPrompts';
 import { FAMILY_CARDS, FAMILY_DECKS } from '../data/familyDecks';
 import type {
@@ -28,6 +12,7 @@ import type {
   FamilyDeckId,
   FamilyFavoritesData,
 } from '../types/family';
+import { MatIcon } from '../components/ui/StitchGraphics';
 
 type HubTab = 'daily' | 'decks';
 type DeckFilter = 'all' | 'favorites' | FamilyDeckId;
@@ -54,9 +39,9 @@ function formatDateKeyId(dateKey: string): string {
   if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) return dateKey;
   const d = new Date(parts[0], parts[1] - 1, parts[2]);
   return d.toLocaleDateString('id-ID', {
-    weekday: 'short',
+    weekday: 'long',
     day: 'numeric',
-    month: 'short',
+    month: 'long',
     year: 'numeric',
   });
 }
@@ -202,13 +187,13 @@ export default function FamilyHubPage() {
 
   const handleNextCard = () => {
     if (filteredCards.length <= 1) return;
-    setCardIndex((prev) => (prev + 1) % filteredCards.length);
+    setCardIndex((prev) => cycleDeckIndex(prev, 1, filteredCards.length));
     setShowFollowUp(false);
   };
 
   const handlePrevCard = () => {
     if (filteredCards.length <= 1) return;
-    setCardIndex((prev) => (prev - 1 + filteredCards.length) % filteredCards.length);
+    setCardIndex((prev) => cycleDeckIndex(prev, -1, filteredCards.length));
     setShowFollowUp(false);
   };
 
@@ -245,7 +230,7 @@ export default function FamilyHubPage() {
     const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
     const delta = endX - touchStartX.current;
     touchStartX.current = null;
-    if (Math.abs(delta) < 42) return;
+    if (Math.abs(delta) < 36) return;
     if (delta < 0) handleNextCard();
     else handlePrevCard();
   };
@@ -260,46 +245,58 @@ export default function FamilyHubPage() {
     }
 
     return (
-      <div className="space-y-2.5">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {snapshot.answers.map((ans) => {
           const isMe = ans.user_id === user?.user_id;
+          const initial = (ans.display_name || 'A').charAt(0).toUpperCase();
           return (
             <div
               key={ans.user_id}
-              className="rounded-xl border border-line bg-canvas p-3.5"
+              className="flex flex-col gap-2 rounded-2xl border border-line bg-canvas p-3.5"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-ink">
-                  {ans.display_name}
-                  {isMe ? ' (Kamu)' : ''}
-                </span>
+                <div className="flex min-w-0 items-center gap-2">
+                  <span
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+                      isMe ? 'bg-income-soft text-income' : 'bg-accent-soft text-accent'
+                    }`}
+                  >
+                    {initial}
+                  </span>
+                  <span className="truncate text-sm font-semibold text-ink">
+                    {ans.display_name}
+                    {isMe ? ' (Kamu)' : ''}
+                  </span>
+                </div>
+
                 {ans.has_answered ? (
                   ans.is_hidden ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-warning-soft px-2.5 py-0.5 text-[11px] font-bold text-warning">
-                      <Lock className="h-3 w-3" /> Tersembunyi sampai semua jawab
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-warning-soft px-2.5 py-0.5 text-[11px] font-semibold text-warning">
+                      <MatIcon name="lock" size={14} />
+                      <span>Terkunci</span>
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-income-soft px-2.5 py-0.5 text-[11px] font-bold text-income">
-                      <CheckCircle2 className="h-3 w-3" /> Terbuka
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-income-soft px-2.5 py-0.5 text-[11px] font-semibold text-income">
+                      <MatIcon name="check_circle" size={14} />
+                      <span>Terbuka</span>
                     </span>
                   )
                 ) : (
-                  <span className="rounded-full bg-elevated px-2.5 py-0.5 text-[11px] font-semibold text-muted">
+                  <span className="shrink-0 rounded-full bg-elevated px-2.5 py-0.5 text-[11px] font-medium text-muted">
                     Belum menjawab
                   </span>
                 )}
               </div>
 
               {ans.has_answered && !ans.is_hidden && ans.answer_text ? (
-                <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-ink">
-                  {ans.answer_text}
-                </p>
+                <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink">{ans.answer_text}</p>
               ) : ans.has_answered && ans.is_hidden ? (
-                <p className="mt-2 text-xs italic text-muted">
-                  Jawaban sudah masuk dan dikunci di server. Akan terbuka bersamaan setelah seluruh anggota aktif menjawab hari ini.
+                <p className="text-xs italic leading-relaxed text-muted">
+                  Jawaban sudah masuk dan dikunci di server. Akan terbuka bersamaan setelah seluruh anggota aktif
+                  menjawab hari ini.
                 </p>
               ) : (
-                <p className="mt-1.5 text-xs text-muted">Menunggu jawaban hari ini...</p>
+                <p className="text-xs text-muted">Menunggu jawaban hari ini...</p>
               )}
             </div>
           );
@@ -309,48 +306,64 @@ export default function FamilyHubPage() {
   };
 
   return (
-    <div className="space-y-5">
-      {/* Header + Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-6">
+      {/* Header + Sub-Tab Switcher */}
+      <section className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="flex items-center gap-2 text-xl font-extrabold text-ink">
-            <Users className="h-5 w-5 text-accent" />
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-accent">
+            Obrolan Hangat Serumah
+          </p>
+          <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-ink sm:text-[28px] sm:leading-[34px]">
             Hubungan Keluarga
           </h1>
-          <p className="text-xs text-muted">
-            Permainan obrolan ringan agar keluarga makin akrab setiap hari
+          <p className="mt-1 text-sm text-muted">
+            Permainan obrolan ringan agar keluarga makin akrab setiap hari.
           </p>
         </div>
 
-        <div className="inline-flex w-full rounded-xl border border-line bg-surface p-1 sm:w-auto">
+        <div
+          role="tablist"
+          aria-label="Menu Hubungan Keluarga"
+          className="inline-flex w-full items-center gap-1 rounded-full border border-line bg-surface p-1 sm:w-auto"
+        >
           <button
+            role="tab"
             type="button"
+            aria-selected={hubTab === 'daily'}
             onClick={() => setHubTab('daily')}
-            className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg px-3.5 text-xs font-bold transition sm:flex-none ${
-              hubTab === 'daily' ? 'bg-accent text-accent-on' : 'text-muted hover:text-ink'
+            className={`inline-flex min-h-[40px] flex-1 items-center justify-center gap-2 rounded-full px-4 text-xs font-semibold transition sm:flex-none ${
+              hubTab === 'daily'
+                ? 'bg-dark-surface text-dark-on-surface dark:bg-accent dark:text-accent-on'
+                : 'text-muted hover:text-ink'
             }`}
           >
-            <MessageCircleHeart className="h-4 w-4" /> Pertanyaan Harian
+            <MatIcon name="volunteer_activism" size={18} />
+            <span>Pertanyaan Harian</span>
           </button>
           <button
+            role="tab"
             type="button"
+            aria-selected={hubTab === 'decks'}
             onClick={() => setHubTab('decks')}
-            className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg px-3.5 text-xs font-bold transition sm:flex-none ${
-              hubTab === 'decks' ? 'bg-accent text-accent-on' : 'text-muted hover:text-ink'
+            className={`inline-flex min-h-[40px] flex-1 items-center justify-center gap-2 rounded-full px-4 text-xs font-semibold transition sm:flex-none ${
+              hubTab === 'decks'
+                ? 'bg-dark-surface text-dark-on-surface dark:bg-accent dark:text-accent-on'
+                : 'text-muted hover:text-ink'
             }`}
           >
-            <Sparkles className="h-4 w-4" /> Deck Kartu
+            <MatIcon name="style" size={18} />
+            <span>Deck Kartu</span>
           </button>
         </div>
-      </div>
+      </section>
 
       {/* Info migrasi bila sheet baru belum dibuat */}
       {dailyState?.migration_required && (
-        <div className="rounded-2xl border border-warning/40 bg-warning-soft p-4 text-xs text-ink">
+        <div className="rounded-[20px] border border-warning/40 bg-warning-soft p-4 text-xs text-ink">
           <p className="font-bold">Tab Hubungan Keluarga belum dibuat di Google Sheets</p>
           <p className="mt-1 text-muted">
-            Jalankan <code className="font-semibold text-ink">migrateSchemaV2</code> di Apps Script satu kali agar
-            tab <code className="font-semibold text-ink">FAMILY_DAILY_ANSWERS</code> dan{' '}
+            Jalankan <code className="font-semibold text-ink">migrateSchemaV2</code> di Apps Script satu kali agar tab{' '}
+            <code className="font-semibold text-ink">FAMILY_DAILY_ANSWERS</code> dan{' '}
             <code className="font-semibold text-ink">FAMILY_CARD_FAVORITES</code> aktif otomatis.
           </p>
         </div>
@@ -360,50 +373,59 @@ export default function FamilyHubPage() {
       {/* TAB 1: PERTANYAAN HARIAN                                            */}
       {/* =================================================================== */}
       {hubTab === 'daily' && (
-        <div className="space-y-5">
+        <div className="flex flex-col gap-6">
           {dailyLoading ? (
-            <div className="card-surface h-56 animate-pulse rounded-2xl bg-elevated/60" />
+            <div className="h-64 animate-pulse rounded-[20px] border border-line bg-surface/60" />
           ) : dailyError ? (
-            <div className="card-surface rounded-2xl p-6 text-center">
+            <div className="rounded-[20px] border border-line bg-surface p-6 text-center">
               <p className="text-sm font-semibold text-expense">{dailyError}</p>
               <button
                 type="button"
                 onClick={loadDailyState}
-                className="mt-3 inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-bold text-accent-on"
+                className="mt-3 inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-semibold text-accent-on"
               >
-                <RefreshCw className="h-4 w-4" /> Coba Lagi
+                <MatIcon name="refresh" size={18} />
+                <span>Coba Lagi</span>
               </button>
             </div>
           ) : (
             <>
               {/* Kartu Pertanyaan Hari Ini + Streak */}
-              <div className="card-surface rounded-2xl p-5">
+              <article className="flex flex-col gap-4 rounded-[20px] border border-line bg-surface p-6">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-elevated px-3 py-1 text-xs font-semibold text-muted">
-                    <Calendar className="h-3.5 w-3.5 text-accent" />
-                    {formatDateKeyId(todayKey)}
-                  </span>
+                  <div className="inline-flex items-center gap-2">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                      <MatIcon name="volunteer_activism" size={18} />
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-elevated px-3 py-1 text-xs font-semibold text-muted">
+                      <MatIcon name="calendar_today" size={15} className="text-accent" />
+                      <span>{formatDateKeyId(todayKey)}</span>
+                    </span>
+                  </div>
 
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-3 py-1 text-xs font-extrabold text-accent tabular-nums">
-                    <Flame className="h-3.5 w-3.5" />
-                    Streak Keluarga: {dailyState?.streak_days ?? 0} hari
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-3 py-1 text-xs font-semibold text-accent tabular-nums">
+                    <MatIcon name="local_fire_department" size={16} />
+                    <span>Streak Keluarga: {dailyState?.streak_days ?? 0} hari</span>
                   </span>
                 </div>
 
-                <h2 className="mt-4 text-lg font-extrabold leading-snug text-ink sm:text-xl">
-                  {todayPrompt.question}
-                </h2>
-                <p className="mt-1.5 text-xs text-muted">{todayPrompt.hint}</p>
+                <div className="flex flex-col gap-1.5">
+                  <h2 className="text-xl font-bold leading-snug text-ink sm:text-[22px] sm:leading-[28px]">
+                    {todayPrompt.question}
+                  </h2>
+                  <p className="text-xs leading-relaxed text-muted">{todayPrompt.hint}</p>
+                </div>
 
                 {dailyState && dailyState.active_member_count <= 1 && (
-                  <p className="mt-3 rounded-xl bg-elevated px-3 py-2 text-xs text-muted">
-                    Saat ini baru ada 1 anggota aktif. Kamu tetap bisa menjawab & menjaga streak; begitu pasangan atau anggota lain bergabung, jawaban akan otomatis saling dikunci sampai semua menjawab.
+                  <p className="rounded-xl bg-elevated px-3.5 py-2.5 text-xs text-muted">
+                    Saat ini baru ada 1 anggota aktif. Kamu tetap bisa menjawab &amp; menjaga streak; begitu pasangan
+                    atau anggota lain bergabung, jawaban akan otomatis saling dikunci sampai semua menjawab.
                   </p>
                 )}
 
                 {/* Form Jawaban Anggota */}
-                <form onSubmit={handleSubmitAnswer} className="mt-4 space-y-3">
-                  <label htmlFor="daily-answer-input" className="block text-xs font-semibold text-muted">
+                <form onSubmit={handleSubmitAnswer} className="flex flex-col gap-3">
+                  <label htmlFor="daily-answer-input" className="text-xs font-semibold text-muted">
                     {dailyState?.today.my_answer
                       ? 'Jawabanmu hari ini (bisa diperbarui sebelum hari berganti)'
                       : 'Tulis jawabanmu (tetap rahasia sampai semua anggota aktif menjawab)'}
@@ -414,82 +436,86 @@ export default function FamilyHubPage() {
                     value={answerInput}
                     onChange={(e) => setAnswerInput(e.target.value)}
                     placeholder="Ceritakan dengan santai..."
-                    className="w-full rounded-xl border border-line bg-canvas p-3 text-base text-ink sm:text-sm"
+                    className="w-full rounded-xl border border-line bg-canvas p-3 text-base text-ink placeholder:text-muted/70 sm:text-sm"
                   />
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs text-muted tabular-nums">
+                    <span className="text-xs font-semibold text-muted tabular-nums">
                       Terjawab: {dailyState?.today.answered_count ?? 0}/
                       {dailyState?.today.active_member_count ?? 1} anggota aktif
                     </span>
                     <button
                       type="submit"
                       disabled={submittingAnswer}
-                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-accent px-5 text-xs font-bold text-accent-on disabled:opacity-60 sm:w-auto"
+                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-accent px-5 text-sm font-semibold text-accent-on transition hover:opacity-95 disabled:opacity-60 sm:w-auto"
                     >
-                      <Send className="h-4 w-4" />
-                      {submittingAnswer
-                        ? 'Menyimpan...'
-                        : dailyState?.today.my_answer
-                          ? 'Perbarui Jawaban'
-                          : 'Kirim Jawaban'}
+                      <MatIcon name="send" size={18} />
+                      <span>
+                        {submittingAnswer
+                          ? 'Menyimpan...'
+                          : dailyState?.today.my_answer
+                            ? 'Perbarui Jawaban'
+                            : 'Kirim Jawaban'}
+                      </span>
                     </button>
                   </div>
                 </form>
 
                 {/* Status & Reveal Jawaban Hari Ini */}
                 {dailyState && (
-                  <div className="mt-5 border-t border-line pt-4">
-                    <div className="mb-3 flex items-center justify-between gap-2">
-                      <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted">
-                        {dailyState.today.is_revealed ? (
-                          <>
-                            <Eye className="h-3.5 w-3.5 text-income" /> Semua Sudah Menjawab — Terbuka Bersama!
-                          </>
-                        ) : (
-                          <>
-                            <Lock className="h-3.5 w-3.5 text-warning" /> Menunggu Semua Anggota Menjawab
-                          </>
-                        )}
-                      </h3>
+                  <div className="flex flex-col gap-3 border-t border-line pt-4">
+                    <div
+                      className={`flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider ${
+                        dailyState.today.is_revealed ? 'text-income' : 'text-warning'
+                      }`}
+                    >
+                      <MatIcon name={dailyState.today.is_revealed ? 'visibility' : 'lock'} size={16} />
+                      <span>
+                        {dailyState.today.is_revealed
+                          ? 'Semua Sudah Menjawab — Terbuka Bersama!'
+                          : 'Menunggu Semua Anggota Menjawab'}
+                      </span>
                     </div>
                     {renderTodayAnswers(dailyState.today)}
                   </div>
                 )}
-              </div>
+              </article>
 
               {/* Riwayat Jawaban Per Tanggal */}
-              <div className="card-surface rounded-2xl p-5">
-                <h3 className="text-sm font-bold text-ink">Riwayat Pertanyaan Sebelumnya</h3>
+              <section className="flex flex-col gap-3 rounded-[20px] border border-line bg-surface p-6">
+                <h3 className="text-base font-semibold text-ink">Riwayat Pertanyaan Sebelumnya</h3>
                 {!dailyState || dailyState.history.length === 0 ? (
-                  <p className="mt-2 text-xs text-muted">
-                    Belum ada riwayat dari hari sebelumnya. Jawab rutin setiap hari untuk melihat arsip obrolan keluarga di sini.
+                  <p className="text-xs text-muted">
+                    Belum ada riwayat dari hari sebelumnya. Jawab rutin setiap hari untuk melihat arsip obrolan
+                    keluarga di sini.
                   </p>
                 ) : (
-                  <div className="mt-3 space-y-2.5">
+                  <div className="flex flex-col gap-2.5">
                     {dailyState.history.map((day) => {
                       const prompt = getPromptById(day.prompt_id, day.date_key);
                       const isOpen = expandedDateKey === day.date_key;
                       return (
-                        <div key={day.date_key} className="rounded-xl border border-line bg-canvas">
+                        <div key={day.date_key} className="rounded-2xl border border-line bg-canvas">
                           <button
                             type="button"
                             onClick={() => setExpandedDateKey(isOpen ? null : day.date_key)}
-                            className="flex min-h-[48px] w-full items-center justify-between gap-3 px-4 py-3 text-left"
+                            aria-expanded={isOpen}
+                            className="flex min-h-[52px] w-full items-center justify-between gap-3 px-4 py-3 text-left"
                           >
-                            <div>
-                              <p className="text-[11px] font-semibold text-muted">
+                            <div className="flex min-w-0 flex-col gap-0.5">
+                              <span className="text-[11px] font-medium text-muted">
                                 {formatDateKeyId(day.date_key)}
-                              </p>
-                              <p className="mt-0.5 text-xs font-bold text-ink">{prompt.question}</p>
+                              </span>
+                              <span className="text-sm font-semibold text-ink">{prompt.question}</span>
                             </div>
                             <span
-                              className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums ${
+                              className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums ${
                                 day.is_revealed
                                   ? 'bg-income-soft text-income'
                                   : 'bg-elevated text-muted'
                               }`}
                             >
                               {day.answered_count}/{day.active_member_count}
+                              {day.is_revealed ? ' · Terbuka' : ''}
                             </span>
                           </button>
                           {isOpen && (
@@ -502,26 +528,26 @@ export default function FamilyHubPage() {
                     })}
                   </div>
                 )}
-              </div>
+              </section>
             </>
           )}
         </div>
       )}
 
       {/* =================================================================== */}
-      {/* TAB 2: DECK KARTU PERCAKAPAN                                        */}
+      {/* TAB 2: DECK KARTU PERCAKAPAN (3-Layer Stacked Card Deck)            */}
       {/* =================================================================== */}
       {hubTab === 'decks' && (
-        <div className="space-y-4">
+        <section className="flex flex-col gap-4">
           {/* Bar Filter Deck + Mode Satu HP Bergantian */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap gap-1.5">
               <button
                 type="button"
                 onClick={() => setDeckFilter('all')}
-                className={`min-h-[44px] rounded-xl px-3 text-xs font-bold transition ${
+                className={`min-h-[42px] rounded-full px-3.5 text-xs font-semibold transition ${
                   deckFilter === 'all'
-                    ? 'bg-accent text-accent-on'
+                    ? 'bg-dark-surface text-dark-on-surface dark:bg-accent dark:text-accent-on'
                     : 'border border-line bg-surface text-ink hover:bg-elevated'
                 }`}
               >
@@ -530,22 +556,28 @@ export default function FamilyHubPage() {
               <button
                 type="button"
                 onClick={() => setDeckFilter('favorites')}
-                className={`inline-flex min-h-[44px] items-center gap-1 rounded-xl px-3 text-xs font-bold transition ${
+                className={`inline-flex min-h-[42px] items-center gap-1 rounded-full px-3.5 text-xs font-semibold transition ${
                   deckFilter === 'favorites'
-                    ? 'bg-accent text-accent-on'
+                    ? 'bg-dark-surface text-dark-on-surface dark:bg-accent dark:text-accent-on'
                     : 'border border-line bg-surface text-ink hover:bg-elevated'
                 }`}
               >
-                <Heart className="h-3.5 w-3.5" /> Favorit ({favoriteIds.length})
+                <MatIcon
+                  name="favorite"
+                  size={16}
+                  filled={deckFilter === 'favorites'}
+                  className={deckFilter === 'favorites' ? '' : 'text-accent'}
+                />
+                <span>Favorit ({favoriteIds.length})</span>
               </button>
               {FAMILY_DECKS.map((deck) => (
                 <button
                   key={deck.deck_id}
                   type="button"
                   onClick={() => setDeckFilter(deck.deck_id)}
-                  className={`min-h-[44px] rounded-xl px-3 text-xs font-bold transition ${
+                  className={`min-h-[42px] rounded-full px-3.5 text-xs font-semibold transition ${
                     deckFilter === deck.deck_id
-                      ? 'bg-accent text-accent-on'
+                      ? 'bg-dark-surface text-dark-on-surface dark:bg-accent dark:text-accent-on'
                       : 'border border-line bg-surface text-ink hover:bg-elevated'
                   }`}
                 >
@@ -558,113 +590,134 @@ export default function FamilyHubPage() {
               type="button"
               onClick={() => setPassPhoneMode((v) => !v)}
               aria-pressed={passPhoneMode}
-              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition ${
+              className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition ${
                 passPhoneMode
                   ? 'border-accent bg-accent-soft text-accent'
                   : 'border-line bg-surface text-ink hover:bg-elevated'
               }`}
             >
-              <Smartphone className="h-4 w-4" />
-              {passPhoneMode ? 'Mode Satu HP: Aktif' : 'Mode Satu HP Bergantian'}
+              <MatIcon name="smartphone" size={18} />
+              <span>{passPhoneMode ? 'Mode Satu HP: Aktif' : 'Mode Satu HP Bergantian'}</span>
             </button>
           </div>
 
           {passPhoneMode && (
-            <div className="rounded-xl bg-accent-soft px-4 py-2.5 text-xs font-medium text-accent">
-              Mode Satu HP Bergantian aktif — bacakan kartu dengan suara keras, lalu giliran anggota berikutnya menjawab lisan tanpa mengetik. Geser kiri/kanan atau ketuk kartu untuk ganti.
+            <div className="rounded-2xl bg-accent-soft px-4 py-3 text-xs font-medium text-accent">
+              Mode Satu HP Bergantian aktif — bacakan kartu dengan suara keras, lalu giliran anggota berikutnya
+              menjawab lisan tanpa mengetik. Geser kiri/kanan atau ketuk kartu untuk ganti.
             </div>
           )}
 
-          {/* Tampilan Satu Kartu Interaktif (Swipe & Tap) */}
+          {/* Interactive 3-Layer Stacked Conversation Card Deck */}
           {!activeCard ? (
-            <div className="card-surface rounded-2xl py-12 text-center">
-              <p className="text-sm font-bold text-ink">Belum ada kartu favorit</p>
+            <div className="rounded-[20px] border border-line bg-surface px-6 py-12 text-center">
+              <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-soft text-accent">
+                <MatIcon name="favorite" size={24} />
+              </span>
+              <p className="mt-3 text-sm font-bold text-ink">Belum ada kartu favorit</p>
               <p className="mt-1 text-xs text-muted">
                 Ketuk ikon hati pada kartu percakapan yang kamu suka untuk menyimpannya di sini.
               </p>
               <button
                 type="button"
                 onClick={() => setDeckFilter('all')}
-                className="mt-4 inline-flex min-h-[44px] items-center rounded-xl bg-accent px-4 text-xs font-bold text-accent-on"
+                className="mt-4 inline-flex min-h-[44px] items-center rounded-xl bg-accent px-4 text-xs font-semibold text-accent-on"
               >
                 Lihat Semua Deck
               </button>
             </div>
           ) : (
-            <div className="space-y-3">
-              <div
-                role="button"
-                tabIndex={0}
-                onClick={() => setShowFollowUp((v) => !v)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setShowFollowUp((v) => !v);
-                  } else if (e.key === 'ArrowRight') {
-                    handleNextCard();
-                  } else if (e.key === 'ArrowLeft') {
-                    handlePrevCard();
-                  }
-                }}
-                onTouchStart={handleTouchStart}
-                onTouchEnd={handleTouchEnd}
-                aria-label="Kartu percakapan keluarga. Ketuk untuk melihat pertanyaan lanjutan, atau geser untuk ganti kartu."
-                className={`card-surface flex select-none flex-col justify-between rounded-3xl border-2 border-line p-6 transition hover:border-accent/40 ${
-                  passPhoneMode ? 'min-h-[320px] sm:min-h-[360px]' : 'min-h-[260px]'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span
-                    className={`rounded-full px-3 py-1 text-[11px] font-bold ${
-                      activeDeckMeta?.toneClass || 'bg-accent-soft text-accent'
-                    }`}
-                  >
-                    {activeDeckMeta?.title || activeCard.deck_id}
-                  </span>
-                  <span className="text-xs font-semibold text-muted tabular-nums">
-                    {safeIndex + 1} / {filteredCards.length}
-                  </span>
-                </div>
+            <div className="flex flex-col gap-4">
+              <div className="relative select-none pb-3 pr-3">
+                {/* Layer 3 (Back peek — warm amber) */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 translate-x-3 translate-y-3 rounded-[20px] border border-warning/25 bg-warning-soft opacity-85"
+                />
+                {/* Layer 2 (Middle peek — soft income green) */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 translate-x-1.5 translate-y-1.5 rounded-[20px] border border-income/25 bg-income-soft opacity-95"
+                />
 
-                <div className="my-6 text-center">
-                  <p
-                    className={`font-extrabold leading-relaxed text-ink ${
-                      passPhoneMode ? 'text-xl sm:text-2xl' : 'text-lg sm:text-xl'
-                    }`}
-                  >
-                    {activeCard.prompt}
-                  </p>
+                {/* Layer 1 (Top Active Card) */}
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setShowFollowUp((v) => !v)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setShowFollowUp((v) => !v);
+                    } else if (e.key === 'ArrowRight') {
+                      handleNextCard();
+                    } else if (e.key === 'ArrowLeft') {
+                      handlePrevCard();
+                    }
+                  }}
+                  onTouchStart={handleTouchStart}
+                  onTouchEnd={handleTouchEnd}
+                  aria-label="Kartu percakapan keluarga. Ketuk untuk melihat pertanyaan lanjutan, atau geser untuk ganti kartu."
+                  className={`relative z-10 flex cursor-pointer flex-col justify-between rounded-[20px] border-2 border-line bg-surface p-6 shadow-sm transition hover:border-accent/40 sm:p-8 ${
+                    passPhoneMode ? 'min-h-[320px] sm:min-h-[360px]' : 'min-h-[270px]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="inline-flex items-center gap-2">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                        <MatIcon name="auto_awesome" size={18} />
+                      </span>
+                      <span
+                        className={`rounded-full px-3 py-1 text-[11px] font-semibold ${
+                          activeDeckMeta?.toneClass || 'bg-accent-soft text-accent'
+                        }`}
+                      >
+                        {activeDeckMeta?.title || activeCard.deck_id}
+                      </span>
+                    </div>
+                    <span className="text-xs font-semibold text-muted tabular-nums">
+                      {safeIndex + 1} / {filteredCards.length}
+                    </span>
+                  </div>
 
-                  {showFollowUp ? (
-                    <p className="mt-4 rounded-xl bg-elevated px-4 py-3 text-xs font-medium text-ink">
-                      Pertanyaan lanjutan: {activeCard.follow_up}
+                  <div className="mx-auto my-6 flex max-w-2xl flex-col gap-3 text-center">
+                    <p
+                      className={`font-bold leading-relaxed text-ink text-balance ${
+                        passPhoneMode ? 'text-2xl sm:text-[26px]' : 'text-xl sm:text-[22px]'
+                      }`}
+                    >
+                      {activeCard.prompt}
                     </p>
-                  ) : (
-                    <p className="mt-4 text-[11px] text-muted">
-                      Ketuk kartu untuk melihat pertanyaan lanjutan · Geser kiri/kanan untuk kartu lain
-                    </p>
-                  )}
-                </div>
 
-                <div className="flex items-center justify-between gap-2 border-t border-line pt-3">
-                  <span className="text-[11px] text-muted">
-                    {activeDeckMeta?.subtitle}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleToggleFavorite(activeCard);
-                    }}
-                    aria-label={isCardFav ? 'Hapus dari favorit' : 'Tandai sebagai favorit'}
-                    className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border transition ${
-                      isCardFav
-                        ? 'border-accent bg-accent-soft text-accent'
-                        : 'border-line bg-canvas text-muted hover:text-ink'
-                    }`}
-                  >
-                    <Heart className={`h-4 w-4 ${isCardFav ? 'fill-current' : ''}`} />
-                  </button>
+                    {showFollowUp ? (
+                      <p className="rounded-xl bg-elevated px-4 py-3 text-xs font-medium leading-relaxed text-ink">
+                        Pertanyaan lanjutan: {activeCard.follow_up}
+                      </p>
+                    ) : (
+                      <span className="text-[11px] font-medium text-muted">
+                        Ketuk kartu untuk melihat pertanyaan lanjutan · Geser kiri/kanan untuk kartu berikutnya
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 border-t border-line pt-3">
+                    <span className="text-[11px] font-medium text-muted">{activeDeckMeta?.subtitle}</span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleToggleFavorite(activeCard);
+                      }}
+                      aria-label={isCardFav ? 'Hapus dari favorit' : 'Tandai sebagai favorit'}
+                      className={`inline-flex h-11 w-11 items-center justify-center rounded-xl border transition ${
+                        isCardFav
+                          ? 'border-accent bg-accent-soft text-accent'
+                          : 'border-line bg-canvas text-muted hover:text-ink'
+                      }`}
+                    >
+                      <MatIcon name="favorite" size={18} filled={isCardFav} />
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -674,30 +727,33 @@ export default function FamilyHubPage() {
                   type="button"
                   onClick={handlePrevCard}
                   disabled={filteredCards.length <= 1}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-line bg-surface px-3 text-xs font-bold text-ink hover:bg-elevated disabled:opacity-50"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-ink transition hover:bg-elevated disabled:opacity-50"
                 >
-                  <ChevronLeft className="h-4 w-4" /> Sebelumnya
+                  <MatIcon name="chevron_left" size={18} />
+                  <span>Sebelumnya</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleRandomCard}
                   disabled={filteredCards.length <= 1}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-accent px-3 text-xs font-bold text-accent-on disabled:opacity-50"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-accent px-3 text-xs font-semibold text-accent-on transition hover:opacity-95 disabled:opacity-50"
                 >
-                  <Shuffle className="h-4 w-4" /> Acak Kartu
+                  <MatIcon name="shuffle" size={18} />
+                  <span>Acak Kartu</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleNextCard}
                   disabled={filteredCards.length <= 1}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-line bg-surface px-3 text-xs font-bold text-ink hover:bg-elevated disabled:opacity-50"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-ink transition hover:bg-elevated disabled:opacity-50"
                 >
-                  Berikutnya <ChevronRight className="h-4 w-4" />
+                  <span>Berikutnya</span>
+                  <MatIcon name="chevron_right" size={18} />
                 </button>
               </div>
             </div>
           )}
-        </div>
+        </section>
       )}
     </div>
   );

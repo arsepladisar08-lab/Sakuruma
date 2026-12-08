@@ -6,42 +6,72 @@
 :root,
 [data-theme="light"] {
   --bg-canvas: #FAF7F2;
+  --bg-canvas-rgb: 250 247 242;
   --bg-surface: #FFFFFF;
+  --bg-surface-rgb: 255 255 255;
   --bg-elevated: #F3EDE4;
+  --bg-elevated-rgb: 243 237 228;
   --text-primary: #231F1C;
+  --text-primary-rgb: 35 31 28;
   --text-secondary: #5C544D;
+  --text-secondary-rgb: 92 84 77;
   --border-subtle: #E2D9CE;
+  --border-subtle-rgb: 226 217 206;
   --accent-primary: #AE421F;
+  --accent-primary-rgb: 174 66 31;
   --accent-on: #FFFFFF;
+  --accent-on-rgb: 255 255 255;
   --accent-soft: #FBEAE3;
+  --accent-soft-rgb: 251 234 227;
   --status-income: #1E6F50;
+  --status-income-rgb: 30 111 80;
   --status-income-bg: #E6F4EE;
+  --status-income-bg-rgb: 230 244 238;
   --status-expense: #B42318;
+  --status-expense-rgb: 180 35 24;
   --status-expense-bg: #FDECEB;
+  --status-expense-bg-rgb: 253 236 235;
   --status-warning: #9A5B00;
+  --status-warning-rgb: 154 91 0;
   --status-warning-bg: #FEF3DF;
+  --status-warning-bg-rgb: 254 243 223;
   --shadow-card: 0 2px 10px rgba(35, 31, 28, 0.04);
-  --dot-color: rgba(92, 84, 77, 0.16);
+  --dot-color: rgba(174, 66, 31, 0.14);
 }
 
 [data-theme="dark"] {
   --bg-canvas: #191715;
+  --bg-canvas-rgb: 25 23 21;
   --bg-surface: #221F1D;
+  --bg-surface-rgb: 34 31 29;
   --bg-elevated: #2C2825;
+  --bg-elevated-rgb: 44 40 37;
   --text-primary: #F5EFE8;
+  --text-primary-rgb: 245 239 232;
   --text-secondary: #BFB5AA;
+  --text-secondary-rgb: 191 181 170;
   --border-subtle: #3A342F;
+  --border-subtle-rgb: 58 52 47;
   --accent-primary: #E57A54;
+  --accent-primary-rgb: 229 122 84;
   --accent-on: #191715;
+  --accent-on-rgb: 25 23 21;
   --accent-soft: #3A261F;
+  --accent-soft-rgb: 58 38 31;
   --status-income: #5CD6A3;
+  --status-income-rgb: 92 214 163;
   --status-income-bg: #1B332A;
+  --status-income-bg-rgb: 27 51 42;
   --status-expense: #FF8075;
+  --status-expense-rgb: 255 128 117;
   --status-expense-bg: #3B1E1C;
+  --status-expense-bg-rgb: 59 30 28;
   --status-warning: #F5B951;
+  --status-warning-rgb: 245 185 81;
   --status-warning-bg: #382A14;
+  --status-warning-bg-rgb: 56 42 20;
   --shadow-card: none;
-  --dot-color: rgba(191, 181, 170, 0.12);
+  --dot-color: rgba(229, 122, 84, 0.16);
 }
 
 @layer base {
@@ -61,6 +91,19 @@
   }
 }
 
+.material-symbols-outlined {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
@@ -73,7 +116,7 @@
 }
 
 .bg-dot-warm {
-  background-image: radial-gradient(var(--dot-color) 1.15px, transparent 1.15px);
+  background-image: radial-gradient(var(--dot-color) 1px, transparent 1px);
   background-size: 20px 20px;
 }
 

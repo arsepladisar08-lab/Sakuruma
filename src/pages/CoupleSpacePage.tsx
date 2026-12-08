@@ -1,20 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import {
-  CheckCircle2,
-  Dices,
-  HeartHandshake,
-  MessageSquareHeart,
-  Plus,
-  Send,
-  Smile,
-  Sparkles,
-  Trash2,
-} from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { callGas, getCachedGas, isGasSuccess } from '../lib/gasClient';
 import { formatShortDate, newIdempotencyKey } from '../lib/format';
 import type { CheckinRecord, RouletteRoundRecord } from '../types/contract';
 import { MoneyText } from '../components/ui/MoneyText';
+import { MatIcon } from '../components/ui/StitchGraphics';
 
 type SpaceSubTab = 'checkins' | 'roulette';
 
@@ -22,8 +12,8 @@ const MOOD_LABELS: Record<number, string> = {
   1: 'Perlu Obrolan Tenang',
   2: 'Agak Ketat',
   3: 'Cukup Stabil',
-  4: 'Nyaman & Terkendali',
-  5: 'Sangat Lega',
+  4: 'Tenang & Terkendali',
+  5: 'Lega & Bersyukur',
 };
 
 const DEFAULT_CANDIDATES = [
@@ -160,43 +150,62 @@ export default function CoupleSpacePage() {
     }
   };
 
+  const highlightedRound = latestRound || rounds[0] || null;
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-6">
+      {/* Editorial Header + Sub-Tab Switcher */}
+      <section className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="flex items-center gap-2 text-xl font-extrabold text-ink">
-            <HeartHandshake className="h-5 w-5 text-accent" />
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-accent">
+            Ruang Refleksi &amp; Kencan Hemat
+          </p>
+          <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-ink sm:text-[28px] sm:leading-[34px]">
             Ruang Berdua
           </h1>
-          <p className="text-xs text-muted">
-            Refleksi keuangan mingguan & undian kencan hemat yang selalu sinkron untuk berdua
+          <p className="mt-1 text-sm text-muted">
+            Refleksi keuangan mingguan &amp; undian kencan hemat yang selalu sinkron untuk berdua.
           </p>
         </div>
 
-        <div className="inline-flex rounded-xl border border-line bg-surface p-1">
+        <div
+          role="tablist"
+          aria-label="Menu Ruang Berdua"
+          className="inline-flex w-full items-center gap-1 rounded-full border border-line bg-surface p-1 sm:w-auto"
+        >
           <button
+            role="tab"
             type="button"
+            aria-selected={subTab === 'checkins'}
             onClick={() => setSubTab('checkins')}
-            className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3.5 text-xs font-bold transition ${
-              subTab === 'checkins' ? 'bg-accent text-accent-on' : 'text-muted hover:text-ink'
+            className={`inline-flex min-h-[40px] flex-1 items-center justify-center gap-2 rounded-full px-4 text-xs font-semibold transition sm:flex-none ${
+              subTab === 'checkins'
+                ? 'bg-dark-surface text-dark-on-surface dark:bg-accent dark:text-accent-on'
+                : 'text-muted hover:text-ink'
             }`}
           >
-            <MessageSquareHeart className="h-3.5 w-3.5" /> Check-In Mingguan
+            <MatIcon name="sentiment_satisfied" size={18} />
+            <span>Check-In Mingguan</span>
           </button>
           <button
+            role="tab"
             type="button"
+            aria-selected={subTab === 'roulette'}
             onClick={() => setSubTab('roulette')}
-            className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3.5 text-xs font-bold transition ${
-              subTab === 'roulette' ? 'bg-accent text-accent-on' : 'text-muted hover:text-ink'
+            className={`inline-flex min-h-[40px] flex-1 items-center justify-center gap-2 rounded-full px-4 text-xs font-semibold transition sm:flex-none ${
+              subTab === 'roulette'
+                ? 'bg-dark-surface text-dark-on-surface dark:bg-accent dark:text-accent-on'
+                : 'text-muted hover:text-ink'
             }`}
           >
-            <Dices className="h-3.5 w-3.5" /> Date-Night Roulette
+            <MatIcon name="casino" size={18} />
+            <span>Date-Night Roulette</span>
           </button>
         </div>
-      </div>
+      </section>
 
       {(checkinMigrationNeeded || rouletteMigrationNeeded) && (
-        <div className="rounded-2xl border border-warning/40 bg-warning/10 p-4 text-xs text-ink">
+        <div className="rounded-[20px] border border-warning/40 bg-warning-soft p-4 text-xs text-ink">
           <p className="font-bold">Skema v2 belum dijalankan di Google Sheets</p>
           <p className="mt-1 text-muted">
             Buka editor Apps Script lalu jalankan fungsi <code className="font-semibold text-ink">migrateSchemaV2</code> satu kali
@@ -208,25 +217,31 @@ export default function CoupleSpacePage() {
       )}
 
       {subTab === 'checkins' ? (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          {/* Form Check-In Mingguan */}
-          <form onSubmit={handleCreateCheckin} className="card-surface space-y-4 rounded-2xl p-5 lg:col-span-5">
-            <div className="flex items-center gap-2">
-              <Smile className="h-4 w-4 text-accent" />
-              <h2 className="text-sm font-bold text-ink">Tulis Kartu Refleksi Minggu Ini</h2>
+        <section className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+          {/* Left: Form Check-In Mingguan (5 cols) */}
+          <form
+            onSubmit={handleCreateCheckin}
+            className="flex flex-col gap-4 rounded-[20px] border border-line bg-surface p-6 lg:col-span-5"
+          >
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                <MatIcon name="mood" size={20} />
+              </span>
+              <h2 className="text-base font-semibold text-ink">Tulis Kartu Refleksi Minggu Ini</h2>
             </div>
 
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-muted">
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs font-semibold text-muted">
                 Perasaan soal keuangan minggu ini ({moodScore}/5 — {MOOD_LABELS[moodScore]})
-              </label>
+              </span>
               <div className="grid grid-cols-5 gap-2">
                 {[1, 2, 3, 4, 5].map((score) => (
                   <button
                     key={score}
                     type="button"
                     onClick={() => setMoodScore(score)}
-                    className={`min-h-[40px] rounded-xl border text-xs font-bold tabular-nums transition ${
+                    aria-pressed={moodScore === score}
+                    className={`min-h-[44px] rounded-xl border text-sm font-semibold tabular-nums transition ${
                       moodScore === score
                         ? 'border-accent bg-accent text-accent-on'
                         : 'border-line bg-canvas text-ink hover:bg-elevated'
@@ -238,8 +253,8 @@ export default function CoupleSpacePage() {
               </div>
             </div>
 
-            <div>
-              <label htmlFor="chk-highlight" className="mb-1 block text-xs font-semibold text-muted">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="chk-highlight" className="text-xs font-semibold text-muted">
                 Hal yang berjalan baik minggu ini
               </label>
               <textarea
@@ -248,12 +263,12 @@ export default function CoupleSpacePage() {
                 value={highlightNote}
                 onChange={(e) => setHighlightNote(e.target.value)}
                 placeholder="Mis. Masak di rumah lebih rutin, jajan terkontrol..."
-                className="w-full rounded-xl border border-line bg-canvas p-3 text-sm text-ink"
+                className="w-full rounded-xl border border-line bg-canvas p-3 text-sm text-ink placeholder:text-muted/70"
               />
             </div>
 
-            <div>
-              <label htmlFor="chk-concern" className="mb-1 block text-xs font-semibold text-muted">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="chk-concern" className="text-xs font-semibold text-muted">
                 Hal yang perlu kita perhatikan bersama
               </label>
               <textarea
@@ -262,12 +277,12 @@ export default function CoupleSpacePage() {
                 value={concernNote}
                 onChange={(e) => setConcernNote(e.target.value)}
                 placeholder="Mis. Pos jajan akhir pekan agak mepet..."
-                className="w-full rounded-xl border border-line bg-canvas p-3 text-sm text-ink"
+                className="w-full rounded-xl border border-line bg-canvas p-3 text-sm text-ink placeholder:text-muted/70"
               />
             </div>
 
-            <div>
-              <label htmlFor="chk-action" className="mb-1 block text-xs font-semibold text-muted">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="chk-action" className="text-xs font-semibold text-muted">
                 Komitmen kecil minggu depan
               </label>
               <input
@@ -276,25 +291,28 @@ export default function CoupleSpacePage() {
                 value={actionItem}
                 onChange={(e) => setActionItem(e.target.value)}
                 placeholder="Mis. Siapkan daftar belanja sebelum ke pasar"
-                className="w-full min-h-[42px] rounded-xl border border-line bg-canvas px-3 text-sm text-ink"
+                className="min-h-[44px] w-full rounded-xl border border-line bg-canvas px-3 text-sm text-ink placeholder:text-muted/70"
               />
             </div>
 
             <button
               type="submit"
               disabled={savingCheckin}
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 text-xs font-bold text-accent-on disabled:opacity-60"
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-accent-on transition hover:opacity-95 disabled:opacity-60"
             >
-              <Send className="h-4 w-4" />
-              {savingCheckin ? 'Menyimpan...' : 'Simpan Kartu Check-In'}
+              <MatIcon name="send" size={18} />
+              <span>{savingCheckin ? 'Menyimpan...' : 'Simpan Kartu Check-In'}</span>
             </button>
           </form>
 
-          {/* Riwayat Check-In */}
-          <div className="space-y-3 lg:col-span-7">
+          {/* Right: Riwayat Check-In (7 cols) */}
+          <div className="flex flex-col gap-4 lg:col-span-7">
             {checkins.length === 0 ? (
-              <div className="card-surface rounded-2xl py-12 text-center">
-                <p className="text-sm font-bold text-ink">Belum ada kartu check-in mingguan</p>
+              <div className="rounded-[20px] border border-line bg-surface px-6 py-12 text-center">
+                <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-soft text-accent">
+                  <MatIcon name="favorite" size={24} />
+                </span>
+                <p className="mt-3 text-sm font-bold text-ink">Belum ada kartu check-in mingguan</p>
                 <p className="mt-1 text-xs text-muted">
                   Mulai refleksi pertama agar kamu dan pasangan bisa saling membaca kapan saja.
                 </p>
@@ -303,78 +321,96 @@ export default function CoupleSpacePage() {
               checkins.map((item) => {
                 const isOwn = item.author_user_id === user?.user_id;
                 const acked = Boolean(item.partner_ack_at);
+                const authorName = item.author_name || 'Anggota';
+                const initial = authorName.charAt(0).toUpperCase() || 'A';
+
                 return (
-                  <div key={item.checkin_id} className="card-surface rounded-2xl p-5">
+                  <article
+                    key={item.checkin_id}
+                    className="flex flex-col gap-3.5 rounded-[20px] border border-line bg-surface p-6"
+                  >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <span className="text-xs font-bold text-ink">{item.author_name || 'Anggota'}</span>
-                        <span className="ml-2 rounded-full bg-elevated px-2 py-0.5 text-[11px] font-semibold text-muted tabular-nums">
+                      <div className="flex items-center gap-2.5">
+                        <span
+                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                            isOwn ? 'bg-income-soft text-income' : 'bg-accent-soft text-accent'
+                          }`}
+                        >
+                          {initial}
+                        </span>
+                        <span className="text-sm font-semibold text-ink">{authorName}</span>
+                        <span className="rounded-full bg-elevated px-2.5 py-0.5 text-[11px] font-medium text-muted tabular-nums">
                           {item.week_key}
                         </span>
                       </div>
-                      <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-bold text-accent tabular-nums">
+                      <span className="rounded-full bg-accent-soft px-2.5 py-1 text-[11px] font-semibold text-accent tabular-nums">
                         Skor {item.mood_score}/5 · {MOOD_LABELS[item.mood_score] || 'Stabil'}
                       </span>
                     </div>
 
-                    <div className="mt-3 space-y-2 text-xs text-ink">
+                    <div className="flex flex-col gap-2 text-sm text-ink">
                       {item.highlight_note && (
                         <p>
-                          <span className="font-bold text-income">Syukur & Baik:</span> {item.highlight_note}
+                          <span className="font-semibold text-income">Syukur &amp; Baik:</span> {item.highlight_note}
                         </p>
                       )}
                       {item.concern_note && (
                         <p>
-                          <span className="font-bold text-warning">Perhatian:</span> {item.concern_note}
+                          <span className="font-semibold text-warning">Perhatian:</span> {item.concern_note}
                         </p>
                       )}
                       {item.action_item && (
                         <p>
-                          <span className="font-bold text-accent">Langkah Minggu Depan:</span> {item.action_item}
+                          <span className="font-semibold text-accent">Langkah Minggu Depan:</span> {item.action_item}
                         </p>
                       )}
                     </div>
 
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 text-[11px] text-muted">
-                      <span>Dicatat {formatShortDate(item.created_at)}</span>
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+                      <span className="text-[11px] font-medium text-muted">
+                        Dicatat {formatShortDate(item.created_at)}
+                      </span>
                       {acked ? (
-                        <span className="inline-flex items-center gap-1 font-semibold text-income">
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          Dibaca {item.partner_ack_name || 'Pasangan'}
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-income">
+                          <MatIcon name="check_circle" size={16} />
+                          <span>Dibaca {item.partner_ack_name || 'Pasangan'}</span>
                         </span>
                       ) : !isOwn ? (
                         <button
                           type="button"
                           onClick={() => handleAckCheckin(item.checkin_id)}
-                          className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-accent-soft px-3 font-bold text-accent hover:opacity-90"
+                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-accent-soft px-3.5 text-xs font-semibold text-accent transition hover:opacity-90"
                         >
-                          <CheckCircle2 className="h-3.5 w-3.5" /> Tandai Sudah Dibaca
+                          <MatIcon name="check_circle" size={16} />
+                          <span>Tandai Sudah Dibaca</span>
                         </button>
                       ) : (
-                        <span>Menunggu pasangan membaca</span>
+                        <span className="text-xs font-medium text-muted">Menunggu pasangan membaca</span>
                       )}
                     </div>
-                  </div>
+                  </article>
                 );
               })
             )}
           </div>
-        </div>
+        </section>
       ) : (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          {/* Panel Putar Date-Night Roulette */}
-          <div className="card-surface space-y-4 rounded-2xl p-5 lg:col-span-5">
-            <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-accent" />
-              <h2 className="text-sm font-bold text-ink">Date-Night Budget Roulette</h2>
+        <section className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+          {/* Left: Panel Putar Date-Night Roulette (5 cols) */}
+          <div className="flex flex-col gap-4 rounded-[20px] border border-line bg-surface p-6 lg:col-span-5">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                <MatIcon name="auto_awesome" size={20} />
+              </span>
+              <h2 className="text-base font-semibold text-ink">Date-Night Budget Roulette</h2>
             </div>
-            <p className="text-xs text-muted">
-              Undian diproses deterministik di server dan disimpan ke Google Sheets agar hasil yang kamu dan
-              pasangan lihat 100% sama.
+            <p className="text-xs leading-relaxed text-muted">
+              Undian diproses deterministik di server dan disimpan ke Google Sheets agar hasil yang kamu dan pasangan
+              lihat 100% sama.
             </p>
 
-            <div>
-              <label htmlFor="rlt-budget" className="mb-1 block text-xs font-semibold text-muted">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="rlt-budget" className="text-xs font-semibold text-muted">
                 Batas Anggaran Kencan (IDR)
               </label>
               <input
@@ -383,34 +419,32 @@ export default function CoupleSpacePage() {
                 inputMode="numeric"
                 value={budgetCap}
                 onChange={(e) => setBudgetCap(e.target.value)}
-                className="w-full min-h-[42px] rounded-xl border border-line bg-canvas px-3 text-sm font-bold tabular-nums text-ink"
+                className="min-h-[44px] w-full rounded-xl border border-line bg-canvas px-3 text-base font-semibold text-ink tabular-nums"
               />
             </div>
 
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-muted">
-                Daftar Pilihan ({candidates.length}/12)
-              </label>
-              <div className="space-y-1.5">
+            <div className="flex flex-col gap-2">
+              <span className="text-xs font-semibold text-muted">Daftar Pilihan ({candidates.length}/12)</span>
+              <div className="flex flex-col gap-1.5">
                 {candidates.map((cand, idx) => (
                   <div
                     key={`${cand}-${idx}`}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-line bg-canvas px-3 py-2 text-xs text-ink"
+                    className="flex items-center justify-between gap-2 rounded-xl border border-line bg-canvas px-3 py-2.5 text-sm text-ink"
                   >
-                    <span>{cand}</span>
+                    <span className="min-w-0 truncate">{cand}</span>
                     <button
                       type="button"
                       onClick={() => handleRemoveCandidate(idx)}
                       aria-label={`Hapus ${cand}`}
-                      className="text-muted hover:text-expense"
+                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-expense-soft hover:text-expense"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <MatIcon name="delete" size={18} />
                     </button>
                   </div>
                 ))}
               </div>
 
-              <div className="mt-2 flex gap-2">
+              <div className="flex gap-2 pt-1">
                 <input
                   type="text"
                   value={newCandidate}
@@ -422,14 +456,15 @@ export default function CoupleSpacePage() {
                     }
                   }}
                   placeholder="Tambah ide kencan hemat..."
-                  className="flex-1 min-h-[40px] rounded-xl border border-line bg-canvas px-3 text-xs text-ink"
+                  className="min-h-[44px] flex-1 rounded-xl border border-line bg-canvas px-3 text-sm text-ink placeholder:text-muted/70"
                 />
                 <button
                   type="button"
                   onClick={handleAddCandidate}
-                  className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-line bg-surface px-3 text-xs font-bold text-ink hover:bg-elevated"
+                  className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-line bg-elevated px-3.5 text-xs font-semibold text-ink transition hover:bg-accent-soft hover:text-accent"
                 >
-                  <Plus className="h-3.5 w-3.5" /> Tambah
+                  <MatIcon name="add" size={18} />
+                  <span>Tambah</span>
                 </button>
               </div>
             </div>
@@ -438,58 +473,64 @@ export default function CoupleSpacePage() {
               type="button"
               disabled={spinning || candidates.length < 2}
               onClick={handleSpinRoulette}
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 text-xs font-bold text-accent-on disabled:opacity-60"
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-accent-on transition hover:opacity-95 disabled:opacity-60"
             >
-              <Dices className={`h-4 w-4 ${spinning ? 'animate-spin' : ''}`} />
-              {spinning ? 'Mengundi di Server...' : 'Putar Undian Berdua'}
+              <MatIcon name="casino" size={18} className={spinning ? 'animate-spin' : ''} />
+              <span>{spinning ? 'Mengundi di Server...' : 'Putar Undian Berdua'}</span>
             </button>
           </div>
 
-          {/* Hasil & Riwayat Undian */}
-          <div className="space-y-4 lg:col-span-7">
-            {(latestRound || rounds[0]) && (
-              <div className="card-surface rounded-2xl border-2 border-accent/40 bg-accent-soft/30 p-5">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-accent">
+          {/* Right: Hasil & Riwayat Undian (7 cols) */}
+          <div className="flex flex-col gap-4 lg:col-span-7">
+            {highlightedRound && (
+              <div className="flex flex-col gap-1.5 rounded-[20px] border border-accent/30 bg-accent-soft p-6">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-accent">
                   Hasil Terpilih Terbaru
                 </span>
-                <h3 className="mt-1 text-lg font-extrabold text-ink">
-                  {(latestRound || rounds[0]).selected_option}
-                </h3>
-                <p className="mt-1 text-xs text-muted">
+                <h3 className="text-xl font-bold text-ink sm:text-[22px]">{highlightedRound.selected_option}</h3>
+                <p className="text-xs text-muted">
                   Batas anggaran:{' '}
-                  <MoneyText amount={(latestRound || rounds[0]).budget_cap} className="font-bold text-ink" /> ·
-                  Diputar oleh {(latestRound || rounds[0]).spun_by_name || 'Anggota'}
+                  <MoneyText amount={highlightedRound.budget_cap} className="font-semibold text-ink" /> · Diputar oleh{' '}
+                  {highlightedRound.spun_by_name || 'Anggota'}
                 </p>
               </div>
             )}
 
-            <div className="space-y-2.5">
+            <div className="flex flex-col gap-2.5">
               {rounds.length === 0 ? (
-                <div className="card-surface rounded-2xl py-12 text-center">
-                  <p className="text-sm font-bold text-ink">Belum ada riwayat undian kencan</p>
+                <div className="rounded-[20px] border border-line bg-surface px-6 py-12 text-center">
+                  <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-soft text-accent">
+                    <MatIcon name="casino" size={24} />
+                  </span>
+                  <p className="mt-3 text-sm font-bold text-ink">Belum ada riwayat undian kencan</p>
                   <p className="mt-1 text-xs text-muted">
                     Tentukan batas anggaran dan putar undian pertama untuk akhir pekan ini.
                   </p>
                 </div>
               ) : (
                 rounds.map((r) => (
-                  <div key={r.round_id} className="card-surface flex items-center justify-between gap-3 rounded-2xl p-4">
-                    <div>
-                      <p className="text-sm font-bold text-ink">{r.selected_option}</p>
-                      <p className="text-[11px] text-muted">
+                  <div
+                    key={r.round_id}
+                    className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-4"
+                  >
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <span className="truncate text-sm font-semibold text-ink">{r.selected_option}</span>
+                      <span className="text-xs text-muted">
                         Diputar {r.spun_by_name || 'Anggota'} · {formatShortDate(r.created_at)}
-                      </p>
+                      </span>
                     </div>
-                    <div className="text-right">
-                      <MoneyText amount={r.budget_cap} className="text-xs font-bold text-accent" />
-                      <p className="text-[10px] text-muted tabular-nums">{r.candidates.length} opsi</p>
+                    <div className="flex shrink-0 flex-col items-end gap-0.5 text-right">
+                      <MoneyText amount={r.budget_cap} className="text-xs font-semibold text-accent" />
+                      <span className="text-[11px] font-medium text-muted tabular-nums">
+                        {r.candidates.length} opsi
+                      </span>
                     </div>
                   </div>
                 ))
               )}
             </div>
           </div>
-        </div>
+        </section>
       )}
     </div>
   );

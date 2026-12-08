@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ShieldAlert, X } from 'lucide-react';
+import { MatIcon } from '../ui/StitchGraphics';
 
 interface PinStepUpModalProps {
   open: boolean;
@@ -68,44 +68,35 @@ export function PinStepUpModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-dark-background/60 p-4 backdrop-blur-[1px]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="pin-stepup-title"
+      onClick={() => {
+        if (!busy) onClose();
+      }}
     >
-      <div className="animate-modal-pop card-surface w-full max-w-[390px] rounded-2xl p-6">
-        <div className="mb-4 flex items-start justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-accent">
-              <ShieldAlert className="h-5 w-5" aria-hidden="true" />
-            </div>
-            <div>
-              <h2 id="pin-stepup-title" className="text-base font-bold text-ink">
-                Konfirmasi PIN Admin (6 Digit)
-              </h2>
-              <p className="text-xs text-muted">{title}</p>
-            </div>
+      <div
+        className="animate-modal-pop flex w-full max-w-[380px] flex-col gap-4 rounded-2xl border border-line bg-surface p-6 shadow-lg"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Stitch 1:1 Centered Lock Icon Header */}
+        <div className="flex flex-col items-center gap-2 text-center">
+          <div className="flex h-11 w-11 items-center justify-center rounded-full bg-accent-soft text-accent">
+            <MatIcon name="lock" size={22} />
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={busy}
-            aria-label="Tutup dialog PIN"
-            className="flex h-9 w-9 items-center justify-center rounded-xl text-muted hover:bg-elevated hover:text-ink"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <h2 id="pin-stepup-title" className="text-lg font-semibold text-ink">
+            Konfirmasi PIN Admin (6 Digit)
+          </h2>
+          <p className="text-xs font-medium text-muted">{title}</p>
         </div>
 
-        <div className="mb-4 rounded-xl border border-line bg-elevated px-3.5 py-2.5 text-xs text-ink">
+        <div className="rounded-xl border border-line bg-elevated px-3.5 py-2.5 text-center text-xs text-ink">
           {impactSummary}
         </div>
 
-        <form onSubmit={handleSubmit}>
-          <label className="mb-2 block text-xs font-semibold text-muted" htmlFor="pin-digit-0">
-            Masukkan 6 digit PIN Admin
-          </label>
-          <div className="mb-4 grid grid-cols-6 gap-2">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+          <div className="grid grid-cols-6 gap-2">
             {digits.map((val, idx) => (
               <input
                 key={idx}
@@ -121,8 +112,8 @@ export function PinStepUpModal({
                 disabled={busy}
                 onChange={(e) => handleChange(idx, e.target.value)}
                 onKeyDown={(e) => handleKeyDown(idx, e)}
-                aria-label={`Digit PIN ke-${idx + 1}`}
-                className="h-12 w-full rounded-xl border border-line bg-canvas text-center text-base font-bold text-ink tabular-nums"
+                aria-label={`Digit ${idx + 1}`}
+                className="min-h-[48px] w-full rounded-xl border border-line bg-canvas text-center text-lg font-bold text-ink tabular-nums"
               />
             ))}
           </div>
@@ -130,25 +121,25 @@ export function PinStepUpModal({
           {errorMessage && (
             <div
               role="alert"
-              className="animate-pin-shake mb-4 rounded-xl bg-expense-soft px-3 py-2 text-xs font-medium text-expense"
+              className="animate-pin-shake rounded-xl bg-expense-soft px-3 py-2 text-center text-xs font-medium text-expense"
             >
               {errorMessage}
             </div>
           )}
 
-          <div className="flex justify-end gap-2">
+          <div className="grid grid-cols-2 gap-2 pt-1">
             <button
               type="button"
               onClick={onClose}
               disabled={busy}
-              className="min-h-[44px] rounded-xl border border-line bg-surface px-4 text-sm font-semibold text-ink hover:bg-elevated"
+              className="tactile min-h-[44px] rounded-xl border border-line bg-canvas text-xs font-semibold text-ink hover:bg-elevated"
             >
               Batal
             </button>
             <button
               type="submit"
               disabled={!isComplete || busy}
-              className="min-h-[44px] rounded-xl bg-accent px-4 text-sm font-semibold text-accent-on transition disabled:cursor-not-allowed disabled:opacity-50"
+              className="tactile min-h-[44px] rounded-xl bg-accent text-xs font-semibold text-accent-on transition disabled:cursor-not-allowed disabled:opacity-50"
             >
               {busy ? 'Memverifikasi...' : 'Konfirmasi Aksi'}
             </button>

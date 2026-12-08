@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react';
-import { Archive, Plus, RefreshCw } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { callGas, getCachedGas, isGasSuccess } from '../lib/gasClient';
 import { formatIdr, formatShortDate, newIdempotencyKey } from '../lib/format';
+import { getCategoryMeta, getToneClasses } from '../lib/stitchHelpers';
 import type { AppConfigData, TransactionRecord, WalletRecord } from '../types/contract';
 import { MoneyText } from '../components/ui/MoneyText';
 import { ReceiptLinkButton } from '../components/tx/ReceiptLinkButton';
 import { PinStepUpModal } from '../components/security/PinStepUpModal';
+import { MatIcon } from '../components/ui/StitchGraphics';
 
 export default function TransactionsPage() {
   const { user, monthKey, scope, refreshTick, openQuickEntry, triggerRefresh, showToast } = useApp();
@@ -16,8 +17,9 @@ export default function TransactionsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterChip, setFilterChip] = useState<string>('ALL');
   const [filterWallet, setFilterWallet] = useState('ALL');
-  const [filterType, setFilterType] = useState('ALL');
   const [includeArchived, setIncludeArchived] = useState(false);
 
   const [archiveTarget, setArchiveTarget] = useState<TransactionRecord | null>(null);
@@ -61,19 +63,57 @@ export default function TransactionsPage() {
   };
 
   useEffect(() => {
-    load();
+    void load();
   }, [monthKey, includeArchived, refreshTick]);
 
-  const walletMap = new Map(wallets.map((w) => [w.wallet_id, w]));
-  const categoryMap = new Map((config?.categories || []).map((c) => [c.category_key, c.label]));
+  const walletMap = useMemo(() => new Map(wallets.map((w) => [w.wallet_id, w])), [wallets]);
+  const categoryMap = useMemo(
+    () => new Map((config?.categories || []).map((c) => [c.category_key, c.label])),
+    [config]
+  );
 
-  const filtered = txs.filter((tx) => {
-    const w = walletMap.get(tx.wallet_id);
-    if (scope !== 'ALL' && w && w.ownership_type !== scope) return false;
-    if (filterWallet !== 'ALL' && tx.wallet_id !== filterWallet) return false;
-    if (filterType !== 'ALL' && tx.tx_type !== filterType) return false;
-    return true;
-  });
+  // Build quick Stitch category chips from active expense categories + Pemasukan
+  const categoryChips = useMemo(() => {
+    const expenseCats = (config?.categories || [])
+      .filter((c) => c.kind === 'EXPENSE' && c.is_active !== false)
+      .slice(0, 4);
+    return expenseCats.map((c) => ({
+      id: `CAT:${c.category_key}`,
+      label: c.label,
+      meta: getCategoryMeta(c.category_key, 'EXPENSE'),
+    }));
+  }, [config]);
+
+  const scopedBase = useMemo(() => {
+    return txs.filter((tx) => {
+      const w = walletMap.get(tx.wallet_id);
+      if (scope !== 'ALL' && w && w.ownership_type !== scope) return false;
+      return true;
+    });
+  }, [txs, walletMap, scope]);
+
+  const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return scopedBase.filter((tx) => {
+      if (filterWallet !== 'ALL' && tx.wallet_id !== filterWallet) return false;
+      if (filterChip === 'TYPE:INCOME' && tx.tx_type !== 'INCOME') return false;
+      if (filterChip === 'TYPE:TRANSFER' && tx.tx_type !== 'TRANSFER') return false;
+      if (filterChip.startsWith('CAT:')) {
+        const key = filterChip.slice(4);
+        if (tx.category_key !== key) return false;
+      }
+      if (q) {
+        const catLabel = (categoryMap.get(tx.category_key) || tx.category_key).toLowerCase();
+        const note = (tx.note || '').toLowerCase();
+        const creator = (tx.created_by_name || tx.created_by || '').toLowerCase();
+        const wName = (walletMap.get(tx.wallet_id)?.name || '').toLowerCase();
+        if (!catLabel.includes(q) && !note.includes(q) && !creator.includes(q) && !wName.includes(q)) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [scopedBase, filterWallet, filterChip, searchQuery, categoryMap, walletMap]);
 
   const handleConfirmArchive = async (pin: string) => {
     if (!archiveTarget) return;
@@ -95,191 +135,212 @@ export default function TransactionsPage() {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-extrabold text-ink">Transaksi</h1>
-          <p className="text-xs text-muted">Riwayat arus kas serumah dengan struk privat Google Drive</p>
+    <div className="animate-page-enter flex flex-col gap-5 md:gap-6">
+      {/* Stitch Editorial Header */}
+      <section className="flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-accent">
+            Catatan Kita
+          </span>
+          <h1 className="text-[28px] font-bold leading-[34px] tracking-tight text-ink">
+            Semua transaksi
+          </h1>
+          <p className="text-xs text-muted sm:text-sm">
+            Setiap catatan kecil bantu kita lihat pola belanja.
+          </p>
         </div>
+
         <button
           type="button"
           onClick={() => openQuickEntry({ txType: 'EXPENSE' })}
-          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-bold text-accent-on"
+          className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-semibold text-accent-on md:hidden"
         >
-          <Plus className="h-4 w-4" /> Catat Transaksi
+          <MatIcon name="add" size={18} />
+          <span>Catat Transaksi</span>
         </button>
-      </div>
+      </section>
 
-      {/* Filters */}
-      <div className="card-surface flex flex-wrap items-center gap-3 rounded-2xl p-3.5">
-        <select
-          aria-label="Filter dompet"
-          value={filterWallet}
-          onChange={(e) => setFilterWallet(e.target.value)}
-          className="min-h-[40px] rounded-xl border border-line bg-canvas px-3 text-xs font-semibold text-ink"
-        >
-          <option value="ALL">Semua Dompet</option>
-          {wallets.map((w) => (
-            <option key={w.wallet_id} value={w.wallet_id}>
-              {w.name}
-            </option>
-          ))}
-        </select>
+      {/* Search + Category Chips + Secondary Filters (Stitch 1:1) */}
+      <section className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="relative w-full max-w-md">
+            <MatIcon
+              name="search"
+              size={20}
+              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted"
+            />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Cari transaksi atau kategori..."
+              aria-label="Cari transaksi atau kategori"
+              className="min-h-[48px] w-full rounded-full border border-line bg-surface pl-11 pr-4 text-sm text-ink transition focus:border-accent"
+            />
+          </div>
 
-        <select
-          aria-label="Filter jenis transaksi"
-          value={filterType}
-          onChange={(e) => setFilterType(e.target.value)}
-          className="min-h-[40px] rounded-xl border border-line bg-canvas px-3 text-xs font-semibold text-ink"
-        >
-          <option value="ALL">Semua Jenis</option>
-          <option value="EXPENSE">Pengeluaran</option>
-          <option value="INCOME">Pemasukan</option>
-          <option value="TRANSFER">Transfer</option>
-          <option value="GOAL_CONTRIBUTION">Tabung Target</option>
-          <option value="GOAL_WITHDRAWAL">Tarik Target</option>
-        </select>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <select
+              aria-label="Filter dompet"
+              value={filterWallet}
+              onChange={(e) => setFilterWallet(e.target.value)}
+              className="min-h-[44px] rounded-full border border-line bg-surface px-4 text-xs font-semibold text-ink"
+            >
+              <option value="ALL">Semua Dompet</option>
+              {wallets.map((w) => (
+                <option key={w.wallet_id} value={w.wallet_id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
 
-        <label className="ml-auto inline-flex items-center gap-2 text-xs font-semibold text-muted cursor-pointer">
-          <input
-            type="checkbox"
-            checked={includeArchived}
-            onChange={(e) => setIncludeArchived(e.target.checked)}
-            className="h-4 w-4 rounded border-line accent-accent"
-          />
-          <span>Tampilkan arsip</span>
-        </label>
-      </div>
+            <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full border border-line bg-surface px-3.5 text-xs font-semibold text-muted hover:text-ink">
+              <input
+                type="checkbox"
+                checked={includeArchived}
+                onChange={(e) => setIncludeArchived(e.target.checked)}
+                className="h-4 w-4 rounded border-line accent-accent"
+              />
+              <span>Arsip</span>
+            </label>
+          </div>
+        </div>
 
+        {/* Category Filter Pill Chips */}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setFilterChip('ALL')}
+            className={`tactile min-h-[42px] rounded-full px-4 text-xs font-semibold transition-colors ${
+              filterChip === 'ALL'
+                ? 'bg-dark-surface text-dark-on-surface dark:bg-accent dark:text-accent-on'
+                : 'border border-line bg-surface text-ink hover:bg-elevated'
+            }`}
+          >
+            Semua
+          </button>
+
+          {categoryChips.map((chip) => {
+            const active = filterChip === chip.id;
+            const iconTone =
+              chip.meta.tone === 'warning'
+                ? 'text-warning'
+                : chip.meta.tone === 'income'
+                ? 'text-income'
+                : 'text-accent';
+            return (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={() => setFilterChip(active ? 'ALL' : chip.id)}
+                className={`tactile inline-flex min-h-[42px] items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition-colors ${
+                  active
+                    ? 'bg-dark-surface text-dark-on-surface dark:bg-accent dark:text-accent-on'
+                    : 'border border-line bg-surface text-ink hover:bg-elevated'
+                }`}
+              >
+                <MatIcon name={chip.meta.icon} size={16} className={active ? 'text-dark-primary' : iconTone} />
+                <span>{chip.label}</span>
+              </button>
+            );
+          })}
+
+          <button
+            type="button"
+            onClick={() => setFilterChip(filterChip === 'TYPE:INCOME' ? 'ALL' : 'TYPE:INCOME')}
+            className={`tactile inline-flex min-h-[42px] items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition-colors ${
+              filterChip === 'TYPE:INCOME'
+                ? 'bg-dark-surface text-dark-on-surface dark:bg-accent dark:text-accent-on'
+                : 'border border-line bg-surface text-ink hover:bg-elevated'
+            }`}
+          >
+            <MatIcon
+              name="payments"
+              size={16}
+              className={filterChip === 'TYPE:INCOME' ? 'text-dark-income' : 'text-income'}
+            />
+            <span>Pemasukan</span>
+          </button>
+        </div>
+      </section>
+
+      {/* Clean Stitch Single-Card Transaction List */}
       {loading ? (
-        <div className="card-surface h-52 animate-pulse rounded-2xl bg-elevated/60" />
+        <div className="card-surface h-56 animate-pulse rounded-2xl bg-elevated/60" />
       ) : error ? (
         <div className="card-surface rounded-2xl p-6 text-center">
           <p className="text-sm font-semibold text-expense">{error}</p>
           <button
             type="button"
             onClick={load}
-            className="mt-3 inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-bold text-accent-on"
+            className="tactile mt-3 inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-semibold text-accent-on"
           >
-            <RefreshCw className="h-3.5 w-3.5" /> Muat Ulang
+            <MatIcon name="refresh" size={16} />
+            <span>Muat Ulang</span>
           </button>
         </div>
       ) : filtered.length === 0 ? (
         <div className="card-surface rounded-2xl py-12 text-center">
           <p className="text-sm font-bold text-ink">Tidak ada transaksi yang cocok</p>
-          <p className="mt-1 text-xs text-muted">Coba ubah filter atau catat transaksi baru.</p>
+          <p className="mt-1 text-xs text-muted">Coba ubah pencarian/filter atau catat transaksi baru.</p>
         </div>
       ) : (
         <>
-          {/* Desktop Table */}
-          <div className="card-surface hidden overflow-x-auto rounded-2xl md:block">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-line text-xs font-semibold text-muted">
-                  <th className="px-4 py-3">Tanggal</th>
-                  <th className="px-4 py-3">Kategori &amp; Catatan</th>
-                  <th className="px-4 py-3">Pos &amp; Dompet</th>
-                  <th className="px-4 py-3">Struk</th>
-                  <th className="px-4 py-3 text-right">Nominal</th>
-                  {user?.role === 'ADMIN' && <th className="px-4 py-3 text-right">Aksi</th>}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {filtered.map((tx) => {
-                  const w = walletMap.get(tx.wallet_id);
-                  const isOut = tx.tx_type === 'EXPENSE' || tx.tx_type === 'GOAL_CONTRIBUTION';
-                  return (
-                    <tr key={tx.tx_id} className={tx.is_archived ? 'opacity-55' : ''}>
-                      <td className="px-4 py-3 text-xs text-muted tabular-nums">
-                        {formatShortDate(tx.occurred_at)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="font-semibold text-ink">
-                          {categoryMap.get(tx.category_key) || tx.category_key}
-                          {tx.is_archived && (
-                            <span className="ml-2 rounded-full bg-elevated px-2 py-0.5 text-[10px] font-bold text-muted">
-                              ARSIP
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-xs text-muted">
-                          {tx.note || '—'} · {tx.created_by_name || tx.created_by}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-xs">
-                        {w ? (
-                          <span className="inline-flex items-center gap-1.5">
-                            <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent">
-                              {w.ownership_type === 'SHARED' ? 'Bersama' : 'Pribadi'}
-                            </span>
-                            <span className="text-ink">{w.name}</span>
-                          </span>
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                      <td className="px-4 py-3">
-                        <ReceiptLinkButton receiptUrl={tx.receipt_url} compact />
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <MoneyText
-                          amount={isOut ? -tx.amount : tx.amount}
-                          signed
-                          className={`font-bold ${isOut ? 'text-expense' : 'text-income'}`}
-                        />
-                      </td>
-                      {user?.role === 'ADMIN' && (
-                        <td className="px-4 py-3 text-right">
-                          {!tx.is_archived && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setPinError(null);
-                                setArchiveTarget(tx);
-                              }}
-                              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-line px-2.5 text-xs font-semibold text-muted hover:bg-expense-soft hover:text-expense"
-                            >
-                              <Archive className="h-3.5 w-3.5" /> Arsipkan
-                            </button>
-                          )}
-                        </td>
-                      )}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Mobile Stacked Card View (md:hidden) */}
-          <div className="space-y-3 md:hidden">
+          <section className="card-surface divide-y divide-line overflow-hidden rounded-2xl">
             {filtered.map((tx) => {
               const w = walletMap.get(tx.wallet_id);
+              const catLabel = categoryMap.get(tx.category_key) || tx.category_key;
               const isOut = tx.tx_type === 'EXPENSE' || tx.tx_type === 'GOAL_CONTRIBUTION';
+              const meta = getCategoryMeta(tx.category_key, tx.tx_type);
+              const scopeLabel = w ? (w.ownership_type === 'SHARED' ? 'Bersama' : 'Pribadi') : null;
+
               return (
-                <article
+                <div
                   key={tx.tx_id}
-                  className={`card-surface rounded-2xl p-4 ${tx.is_archived ? 'opacity-60' : ''}`}
+                  className={`flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center sm:gap-4 ${
+                    tx.is_archived ? 'opacity-55' : ''
+                  }`}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="text-sm font-bold text-ink">
-                        {categoryMap.get(tx.category_key) || tx.category_key}
-                      </div>
-                      <div className="text-xs text-muted">{tx.note || 'Tanpa catatan'}</div>
+                  <div className="flex min-w-0 items-center gap-3.5">
+                    <div
+                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${getToneClasses(
+                        meta.tone
+                      )}`}
+                    >
+                      <MatIcon name={meta.icon} size={22} />
                     </div>
-                    <MoneyText
-                      amount={isOut ? -tx.amount : tx.amount}
-                      signed
-                      className={`text-sm font-extrabold ${isOut ? 'text-expense' : 'text-income'}`}
-                    />
+                    <div className="flex min-w-0 flex-col">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate text-sm font-semibold text-ink sm:text-base">
+                          {tx.note || catLabel}
+                        </span>
+                        {tx.is_archived && (
+                          <span className="rounded-full bg-elevated px-2 py-0.5 text-[10px] font-bold text-muted">
+                            ARSIP
+                          </span>
+                        )}
+                      </div>
+                      <span className="truncate text-xs text-muted tabular-nums">
+                        {catLabel} · {formatShortDate(tx.occurred_at)} · {tx.created_by_name || tx.created_by}
+                        {scopeLabel ? ` · ${scopeLabel}` : ''}
+                        {w ? ` (${w.name})` : ''}
+                      </span>
+                    </div>
                   </div>
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2.5 text-xs text-muted">
-                    <span className="tabular-nums">
-                      {formatShortDate(tx.occurred_at)} · {w?.name || '—'}
-                    </span>
+
+                  <div className="flex shrink-0 items-center justify-between gap-2.5 sm:justify-end">
                     <div className="flex items-center gap-2">
                       {tx.receipt_url && <ReceiptLinkButton receiptUrl={tx.receipt_url} compact />}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <MoneyText
+                        amount={isOut ? -tx.amount : tx.amount}
+                        signed
+                        className={`text-sm font-semibold tabular-nums sm:text-base ${
+                          isOut ? 'text-expense' : 'text-income'
+                        }`}
+                      />
                       {user?.role === 'ADMIN' && !tx.is_archived && (
                         <button
                           type="button"
@@ -287,17 +348,23 @@ export default function TransactionsPage() {
                             setPinError(null);
                             setArchiveTarget(tx);
                           }}
-                          className="min-h-[36px] rounded-lg border border-line px-2.5 text-xs font-semibold text-expense"
+                          aria-label={`Arsipkan transaksi ${tx.note || catLabel}`}
+                          title="Arsipkan transaksi (PIN Admin)"
+                          className="tactile flex h-9 w-9 items-center justify-center rounded-xl text-muted hover:bg-expense-soft hover:text-expense"
                         >
-                          Arsipkan
+                          <MatIcon name="archive" size={18} />
                         </button>
                       )}
                     </div>
                   </div>
-                </article>
+                </div>
               );
             })}
-          </div>
+          </section>
+
+          <p className="text-center text-xs text-muted tabular-nums">
+            Menampilkan {filtered.length} dari {scopedBase.length} transaksi
+          </p>
         </>
       )}
 

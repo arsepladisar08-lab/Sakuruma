@@ -1,11 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Eye, EyeOff, FileLock2, HeartHandshake, Lock, ShieldCheck, Sparkles } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { callGas, GOOGLE_CLIENT_ID, IS_SIMULATION_MODE, isGasSuccess } from '../lib/gasClient';
 import type { UserProfile } from '../types/contract';
 import { SakurumaLogo } from '../components/ui/SakurumaLogo';
-import { ThemeToggleButton } from '../components/ui/ThemeToggleButton';
-
+import { MatIcon, PocketWalletIllustration } from '../components/ui/StitchGraphics';
 
 interface GisCredentialResponse {
   credential?: string;
@@ -43,7 +41,7 @@ declare global {
 const GIS_SCRIPT_SRC = 'https://accounts.google.com/gsi/client';
 
 export function LoginPage() {
-  const { loginSuccess, theme } = useApp();
+  const { loginSuccess, theme, toggleTheme } = useApp();
   const [email, setEmail] = useState('');
   const [passphrase, setPassphrase] = useState('');
   const [showPass, setShowPass] = useState(false);
@@ -51,7 +49,6 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [gisError, setGisError] = useState<string | null>(null);
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
-
 
   const handleGoogleCredential = useCallback(
     async (response: GisCredentialResponse) => {
@@ -175,102 +172,141 @@ export function LoginPage() {
   };
 
   return (
-    <div className="relative min-h-screen bg-canvas text-ink lg:grid lg:grid-cols-12">
-      {/* Floating Animated Theme Switcher */}
-      <div className="fixed right-4 top-4 z-30">
-        <ThemeToggleButton />
+    <div className="relative grid min-h-screen w-full grid-cols-1 bg-canvas text-ink lg:grid-cols-12">
+      {/* Top-right Light/Dark Theme Switcher (Stitch 1:1) */}
+      <div className="fixed right-3 top-3 z-30 lg:right-4 lg:top-4">
+        <button
+          type="button"
+          onClick={(e) => toggleTheme(e)}
+          aria-label={theme === 'dark' ? 'Ganti ke mode terang' : 'Ganti ke mode gelap'}
+          className="tactile inline-flex h-[44px] w-[44px] items-center justify-center rounded-xl border border-line bg-elevated text-ink shadow-sm transition-colors hover:bg-accent-soft hover:text-accent lg:w-auto lg:px-3.5"
+        >
+          <MatIcon name={theme === 'dark' ? 'light_mode' : 'dark_mode'} size={20} />
+        </button>
       </div>
 
-      {/* Left Panel: Premium Warm Editorial Visual Showcase (100% Vector & Semantic CSS) */}
-      <section className="bg-dot-warm relative flex flex-col justify-between overflow-hidden border-b border-line bg-elevated/60 px-6 py-10 lg:col-span-7 lg:border-b-0 lg:border-r lg:px-12 lg:py-12">
-        {/* Soft Warm Ambient Glow */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -left-24 -top-24 h-80 w-80 rounded-full bg-accent-soft opacity-80 blur-3xl"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-28 right-0 h-80 w-80 rounded-full bg-income-soft opacity-70 blur-3xl"
-        />
-
-        {/* Brand Header */}
-        <div className="relative z-10 flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-accent text-accent-on shadow-sm">
-            <SakurumaLogo className="h-6 w-6" />
+      {/* Left Panel: Warm Editorial Visual Showcase (7 columns on Desktop, Compact Editorial Header on Mobile) */}
+      <section className="bg-dot-warm relative flex flex-col justify-between overflow-hidden border-b border-line bg-elevated/60 px-4 pb-4 pt-6 lg:col-span-7 lg:border-b-0 lg:border-r lg:px-12 lg:py-12">
+        {/* Brand Header (pr-12 on mobile so theme button never overlaps) */}
+        <div className="relative z-10 flex items-center gap-2.5 pr-12 lg:gap-3 lg:pr-0">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent text-accent-on shadow-sm lg:h-11 lg:w-11">
+            <SakurumaLogo className="h-5 w-5 lg:h-6 lg:w-6" />
           </div>
-          <div>
-            <span className="text-lg font-extrabold tracking-tight text-ink">Sakuruma</span>
-            <p className="text-xs font-medium text-muted">Ruang Keuangan Pribadi &amp; Keluarga Serumah</p>
+          <div className="flex flex-col">
+            <span className="text-base font-semibold tracking-tight text-ink lg:text-lg">Sakuruma</span>
+            <span className="text-[11px] font-medium text-muted lg:text-xs">
+              Ruang Keuangan Pribadi &amp; Keluarga Serumah
+            </span>
           </div>
         </div>
 
-        {/* Center Editorial Headline & Warm Bento Graphic */}
-        <div className="relative z-10 my-8 max-w-xl space-y-6 lg:my-0">
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 text-xs font-semibold text-accent">
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>100% Data Milik Keluarga di Google Sheets &amp; Drive</span>
+        {/* Center Editorial Headline & Warm Bento Cards */}
+        <div className="relative z-10 mt-3 flex max-w-xl flex-col gap-3 lg:my-0 lg:gap-6">
+          {/* Desktop Pill Badge */}
+          <div className="hidden items-center gap-1.5 self-start rounded-full border border-line bg-surface px-3.5 py-1.5 lg:inline-flex">
+            <MatIcon name="auto_awesome" size={16} className="text-accent" />
+            <span className="text-xs font-semibold text-accent">
+              100% Data Milik Keluarga di Google Sheets &amp; Drive
+            </span>
           </div>
 
-          <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-ink sm:text-4xl">
-            Tenang bareng, tercatat rapi di rumah sendiri.
-          </h1>
-          <p className="text-sm leading-relaxed text-muted sm:text-base">
-            Satu ruang hangat untuk suami dan istri memantau saldo dompet, sisa jatah anggaran bulanan, dan target tabungan bersama — bebas bentrok dan tanpa tautan struk publik.
-          </p>
+          <div className="flex items-center justify-between gap-3 lg:gap-4">
+            <div className="flex min-w-0 flex-1 flex-col gap-2 lg:gap-3">
+              <h1 className="text-[28px] font-bold leading-[36px] tracking-tight text-ink lg:text-[40px] lg:leading-[48px]">
+                Tenang bareng, tercatat rapi di rumah sendiri.
+              </h1>
+              <p className="hidden text-base leading-relaxed text-muted lg:block">
+                Satu ruang hangat untuk suami dan istri memantau saldo dompet, sisa jatah anggaran
+                bulanan, dan target tabungan bersama — bebas bentrok dan tanpa tautan struk publik.
+              </p>
+            </div>
 
-          {/* Stylish Warm Bento Illustration Cards (Zero Fabricated Metrics) */}
-          <div className="grid grid-cols-1 gap-3 pt-2 sm:grid-cols-3">
-            <div className="card-surface animate-gentle-float rounded-2xl p-4">
-              <div className="mb-2.5 flex h-9 w-9 items-center justify-center rounded-xl bg-accent-soft text-accent">
-                <HeartHandshake className="h-4 w-4" aria-hidden="true" />
+            {/* Mobile Wallet Frame */}
+            <div
+              className="flex shrink-0 items-center justify-center rounded-2xl border border-dark-outline-variant bg-dark-surface p-2 shadow-sm lg:hidden"
+              aria-hidden="true"
+            >
+              <PocketWalletIllustration width={64} height={52} />
+            </div>
+
+            {/* Desktop Wallet Frame */}
+            <div
+              className="hidden shrink-0 items-center justify-center rounded-2xl border border-dark-outline-variant bg-dark-surface p-3 shadow-sm xl:flex"
+              aria-hidden="true"
+            >
+              <PocketWalletIllustration width={108} height={88} />
+            </div>
+          </div>
+
+          {/* Mobile Compact Pill Badge */}
+          <div className="inline-flex items-center gap-1.5 self-start rounded-full border border-line bg-surface px-3 py-1 lg:hidden">
+            <MatIcon name="auto_awesome" size={14} className="text-accent" />
+            <span className="text-[11px] font-semibold text-accent">
+              100% Data Milik Keluarga di Sheets &amp; Drive
+            </span>
+          </div>
+
+          {/* 3 Warm Bento Feature Cards (Desktop) */}
+          <div className="hidden grid-cols-3 items-stretch gap-3 pt-1 sm:grid">
+            <div className="flex h-full flex-col gap-2 rounded-2xl border border-line bg-surface p-4">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                <MatIcon name="diversity_1" size={18} />
               </div>
-              <div className="text-xs font-bold text-ink">Pos Bersama &amp; Pribadi</div>
-              <p className="mt-1 text-[11px] leading-snug text-muted">
+              <span className="text-xs font-semibold text-ink">Pos Bersama &amp; Pribadi</span>
+              <p className="text-xs leading-snug text-muted">
                 Pisahkan arus kas keluarga dan dompet pribadi dalam satu klik.
               </p>
             </div>
 
-            <div className="card-surface rounded-2xl p-4">
-              <div className="mb-2.5 flex h-9 w-9 items-center justify-center rounded-xl bg-income-soft text-income">
-                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+            <div className="flex h-full flex-col gap-2 rounded-2xl border border-line bg-surface p-4">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-income-soft text-income">
+                <MatIcon name="verified_user" size={18} />
               </div>
-              <div className="text-xs font-bold text-ink">Anti-Bentrok Saldo</div>
-              <p className="mt-1 text-[11px] leading-snug text-muted">
+              <span className="text-xs font-semibold text-ink">Anti-Bentrok Saldo</span>
+              <p className="text-xs leading-snug text-muted">
                 Pengaman DELTA_LOCK_ONLY + idempotency saat input bersamaan.
               </p>
             </div>
 
-            <div className="card-surface rounded-2xl p-4">
-              <div className="mb-2.5 flex h-9 w-9 items-center justify-center rounded-xl bg-warning-soft text-warning">
-                <FileLock2 className="h-4 w-4" aria-hidden="true" />
+            <div className="flex h-full flex-col gap-2 rounded-2xl border border-line bg-surface p-4">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-warning-soft text-warning">
+                <MatIcon name="lock" size={18} />
               </div>
-              <div className="text-xs font-bold text-ink">Struk Drive Privat</div>
-              <p className="mt-1 text-[11px] leading-snug text-muted">
+              <span className="text-xs font-semibold text-ink">Struk Drive Privat</span>
+              <p className="text-xs leading-snug text-muted">
                 Berkas struk CONFIDENTIAL tanpa thumbnail &amp; link-sharing publik.
               </p>
             </div>
           </div>
         </div>
 
+        {/* Footer Access Profile */}
         <div className="relative z-10 hidden items-center gap-2 text-xs text-muted lg:flex">
-          <Lock className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+          <MatIcon name="lock" size={16} className="text-accent" />
           <span>Profil Akses P4 · Internal Keluarga (2–4 Anggota) · PIN Step-Up 6 Digit Admin</span>
         </div>
       </section>
 
-      {/* Right Panel: Focused Login Card */}
-      <section className="flex items-center justify-center px-5 py-10 lg:col-span-5 lg:px-10">
-        <div className="animate-page-enter card-surface w-full max-w-[410px] rounded-2xl p-6 sm:p-8">
-          <div className="mb-6">
-            <h2 className="text-xl font-extrabold tracking-tight text-ink">Selamat datang kembali</h2>
-            <p className="mt-1 text-xs text-muted">
-              Masuk dengan akun anggota serumah untuk melanjutkan pencatatan.
-            </p>
-          </div>
+      {/* Right Panel: Focused Login Card (5 columns) */}
+      <section className="flex items-start justify-center px-4 py-4 lg:col-span-5 lg:items-center lg:px-10 lg:py-8">
+        <main className="animate-page-enter flex w-full max-w-[410px] flex-col gap-5 rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-8">
+          <header className="flex items-start gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent-soft text-accent">
+              <MatIcon name="waving_hand" size={20} />
+            </span>
+            <div className="flex flex-col gap-1">
+              <h2 className="text-lg font-semibold text-ink sm:text-[22px] sm:leading-7">
+                Selamat datang kembali
+              </h2>
+              <p className="text-xs leading-relaxed text-muted">
+                Masuk dengan akun anggota serumah untuk melanjutkan pencatatan.
+              </p>
+            </div>
+          </header>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label htmlFor="login-email" className="mb-1.5 block text-xs font-semibold text-muted">
+          <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="login-email" className="text-xs font-semibold text-muted">
                 Email Anggota
               </label>
               <input
@@ -280,17 +316,17 @@ export function LoginPage() {
                 placeholder="nama@email.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full min-h-[46px] rounded-xl border border-line bg-canvas px-3.5 text-base text-ink transition focus:border-accent sm:text-sm"
+                className="min-h-[48px] w-full rounded-xl border border-line bg-canvas px-3.5 text-sm text-ink transition focus:border-accent"
                 required
               />
             </div>
 
-            <div>
-              <div className="mb-1.5 flex items-center justify-between">
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-center justify-between gap-2">
                 <label htmlFor="login-pass" className="text-xs font-semibold text-muted">
                   Passphrase
                 </label>
-                <span className="text-[11px] text-muted">Minimal 12 karakter</span>
+                <span className="text-[11px] font-medium text-muted">Minimal 12 karakter</span>
               </div>
               <div className="relative">
                 <input
@@ -301,22 +337,25 @@ export function LoginPage() {
                   placeholder="Masukkan passphrase rahasia"
                   value={passphrase}
                   onChange={(e) => setPassphrase(e.target.value)}
-                  className="w-full min-h-[46px] rounded-xl border border-line bg-canvas py-2.5 pl-3.5 pr-11 text-base text-ink transition focus:border-accent sm:text-sm"
+                  className="min-h-[48px] w-full rounded-xl border border-line bg-canvas py-2.5 pl-3.5 pr-11 text-sm text-ink transition focus:border-accent"
                   required
                 />
                 <button
                   type="button"
                   onClick={() => setShowPass((v) => !v)}
                   aria-label={showPass ? 'Sembunyikan passphrase' : 'Tampilkan passphrase'}
-                  className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-muted hover:text-ink"
+                  className="absolute right-1.5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-muted hover:text-ink"
                 >
-                  {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  <MatIcon name={showPass ? 'visibility_off' : 'visibility'} size={20} />
                 </button>
               </div>
             </div>
 
             {error && (
-              <div role="alert" className="animate-pin-shake rounded-xl bg-expense-soft px-3.5 py-2.5 text-xs font-semibold text-expense">
+              <div
+                role="alert"
+                className="animate-pin-shake rounded-xl bg-expense-soft px-3.5 py-2.5 text-xs font-semibold text-expense"
+              >
                 {error}
               </div>
             )}
@@ -324,17 +363,17 @@ export function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="tactile w-full min-h-[46px] rounded-xl bg-accent px-4 text-sm font-bold text-accent-on hover:opacity-95 disabled:opacity-50"
+              className="tactile inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-accent-on transition-opacity hover:opacity-95 disabled:opacity-50"
             >
               {loading ? 'Memverifikasi sesi...' : 'Masuk ke Sakuruma'}
             </button>
           </form>
 
           {GOOGLE_CLIENT_ID.length > 0 && (
-            <div className="mt-5">
-              <div className="relative mb-4 flex items-center justify-center">
+            <div className="flex flex-col gap-3">
+              <div className="relative flex items-center justify-center">
                 <div className="w-full border-t border-line" />
-                <span className="bg-surface px-3 text-xs text-muted">atau</span>
+                <span className="shrink-0 bg-surface px-3 text-[11px] font-medium text-muted">atau</span>
                 <div className="w-full border-t border-line" />
               </div>
               <div className="flex flex-col items-center justify-center gap-2">
@@ -351,16 +390,16 @@ export function LoginPage() {
 
           {/* Gate W-09: Demo shortcuts STRICTLY hidden when production VITE_GAS_API_URL is set */}
           {IS_SIMULATION_MODE && (
-            <div className="mt-5 rounded-xl border border-line bg-elevated p-3.5">
-              <p className="mb-2 text-[11px] font-semibold text-muted">
+            <div className="flex flex-col gap-2 rounded-xl border border-line bg-elevated p-3.5">
+              <span className="text-[11px] font-medium text-muted">
                 Simulasi Lokal (otomatis disembunyikan di produksi):
-              </p>
+              </span>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => handleSimQuickLogin('admin@sakuruma.local')}
                   disabled={loading}
-                  className="tactile min-h-[38px] rounded-lg border border-line bg-surface px-2.5 text-xs font-semibold text-ink hover:bg-accent-soft hover:text-accent"
+                  className="tactile min-h-[44px] rounded-lg border border-line bg-surface px-2.5 text-xs font-semibold text-ink transition-colors hover:bg-accent-soft hover:text-accent"
                 >
                   Masuk Admin
                 </button>
@@ -368,7 +407,7 @@ export function LoginPage() {
                   type="button"
                   onClick={() => handleSimQuickLogin('pasangan@sakuruma.local')}
                   disabled={loading}
-                  className="tactile min-h-[38px] rounded-lg border border-line bg-surface px-2.5 text-xs font-semibold text-ink hover:bg-accent-soft hover:text-accent"
+                  className="tactile min-h-[44px] rounded-lg border border-line bg-surface px-2.5 text-xs font-semibold text-ink transition-colors hover:bg-accent-soft hover:text-accent"
                 >
                   Masuk Anggota
                 </button>
@@ -376,10 +415,10 @@ export function LoginPage() {
             </div>
           )}
 
-          <p className="mt-6 text-center text-[11px] text-muted">
+          <p className="text-center text-[11px] font-medium text-muted">
             Akses khusus anggota keluarga. Hubungi Admin jika memerlukan akun baru.
           </p>
-        </div>
+        </main>
       </section>
     </div>
   );

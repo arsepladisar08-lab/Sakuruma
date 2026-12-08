@@ -1,0 +1,338 @@
+<!DOCTYPE html><html lang="id" data-theme="light"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Semua Transaksi — Sakuruma</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#AE421F',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#FBEAE3',
+        'light-on-primary-container': '#AE421F',
+        'light-background': '#FAF7F2',
+        'light-on-background': '#231F1C',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#231F1C',
+        'light-surface-variant': '#F3EDE4',
+        'light-on-surface-variant': '#5C544D',
+        'light-outline': '#5C544D',
+        'light-outline-variant': '#E2D9CE',
+        'light-income': '#1E6F50',
+        'light-income-container': '#E6F4EE',
+        'light-on-income-container': '#1E6F50',
+        'light-expense': '#B42318',
+        'light-expense-container': '#FDECEB',
+        'light-on-expense-container': '#B42318',
+        'light-warning': '#9A5B00',
+        'light-warning-container': '#FEF3DF',
+        'light-on-warning-container': '#9A5B00',
+        'dark-primary': '#E57A54',
+        'dark-on-primary': '#191715',
+        'dark-primary-container': '#3A261F',
+        'dark-on-primary-container': '#E57A54',
+        'dark-background': '#191715',
+        'dark-on-background': '#F5EFE8',
+        'dark-surface': '#221F1D',
+        'dark-on-surface': '#F5EFE8',
+        'dark-surface-variant': '#2C2825',
+        'dark-on-surface-variant': '#BFB5AA',
+        'dark-outline': '#BFB5AA',
+        'dark-outline-variant': '#3A342F',
+        'dark-income': '#5CD6A3',
+        'dark-income-container': '#1B332A',
+        'dark-on-income-container': '#5CD6A3',
+        'dark-expense': '#FF8075',
+        'dark-expense-container': '#3B1E1C',
+        'dark-on-expense-container': '#FF8075',
+        'dark-warning': '#F5B951',
+        'dark-warning-container': '#382A14',
+        'dark-on-warning-container': '#F5B951',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '48px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body antialiased transition-colors duration-state-change ease-state-change">
+  <div class="min-h-[1024px] w-full flex bg-light-background dark:bg-dark-background" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Fixed 240px Left Sidebar -->
+    <aside class="w-[240px] shrink-0 min-h-[1024px] bg-light-surface dark:bg-dark-surface border-r border-light-outline-variant dark:border-dark-outline-variant flex flex-col justify-between p-gutter-md sticky top-0 self-start" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col gap-gutter-lg">
+        <div class="flex items-center gap-3 px-2 pt-1">
+          <div class="w-9 h-9 rounded-md bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center shrink-0">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M3 10.5L12 3.5L21 10.5V19.5C21 20.3284 20.3284 21 19.5 21H4.5C3.67157 21 3 20.3284 3 19.5V10.5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"></path>
+              <rect x="7" y="11" width="10" height="6.5" rx="1.5" stroke="currentColor" stroke-width="1.7"></rect>
+              <circle cx="14.5" cy="14.25" r="1" fill="currentColor"></circle>
+            </svg>
+          </div>
+          <div class="flex flex-col">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Sakuruma</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Keuangan Serumah</span>
+          </div>
+        </div>
+
+        <nav aria-label="Navigasi utama" class="flex flex-col gap-1">
+          <a href="#dasbor" class="flex items-center gap-3 min-h-[44px] px-3 py-2 rounded-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">home</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Dasbor</span>
+          </a>
+          <a href="#transaksi" aria-current="page" class="flex items-center gap-3 min-h-[44px] px-3 py-2 rounded-md bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container">
+            <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">receipt_long</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Transaksi</span>
+          </a>
+          <a href="#dompet" class="flex items-center gap-3 min-h-[44px] px-3 py-2 rounded-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">account_balance_wallet</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Dompet</span>
+          </a>
+          <a href="#anggaran" class="flex items-center gap-3 min-h-[44px] px-3 py-2 rounded-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">pie_chart</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Anggaran</span>
+          </a>
+          <a href="#target" class="flex items-center gap-3 min-h-[44px] px-3 py-2 rounded-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">savings</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Target</span>
+          </a>
+          <a href="#berdua" class="flex items-center gap-3 min-h-[44px] px-3 py-2 rounded-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">favorite</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Berdua</span>
+          </a>
+          <a href="#keluarga" class="flex items-center gap-3 min-h-[44px] px-3 py-2 rounded-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">diversity_3</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Keluarga</span>
+          </a>
+          <a href="#pengaturan" class="flex items-center gap-3 min-h-[44px] px-3 py-2 rounded-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">settings</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Pengaturan</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="flex flex-col gap-gutter-sm pt-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant">
+        <div class="flex items-center gap-2">
+          <button id="theme-toggle" data-component-id="button-icon-theme" data-component-type="button" data-component-variant="icon" type="button" aria-label="Ganti ke mode gelap" class="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-md bg-light-surface-variant dark:bg-dark-surface-variant text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant">
+            <span id="theme-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">dark_mode</span>
+            <span id="theme-label" data-design-text-token="label-md" class="font-label text-label-md">Gelap</span>
+          </button>
+          <a href="#keluar" aria-label="Keluar dari Sakuruma" class="inline-flex items-center justify-center min-w-[44px] min-h-[44px] px-3 rounded-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">logout</span>
+          </a>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Column -->
+    <div class="flex-1 min-w-0 flex flex-col">
+      <header class="min-h-[64px] bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant px-gutter-lg py-2.5 flex items-center justify-between gap-gutter-md sticky top-0 z-20">
+        <div class="flex items-center gap-3">
+          <div class="inline-flex items-center rounded-full bg-light-surface-variant dark:bg-dark-surface-variant border border-light-outline-variant dark:border-dark-outline-variant p-1 gap-1">
+            <button type="button" aria-label="Bulan sebelumnya" class="w-8 h-8 rounded-full flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_left</span></button>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface px-2">Desember 2026</span>
+            <button type="button" aria-label="Bulan berikutnya" class="w-8 h-8 rounded-full flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_right</span></button>
+          </div>
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-light-income-container dark:bg-dark-income-container px-2.5 py-1 text-light-on-income-container dark:text-dark-on-income-container">
+            <span class="w-2 h-2 rounded-full bg-light-income dark:bg-dark-income"></span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Tersinkron</span>
+          </span>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <div role="tablist" aria-label="Filter cakupan dompet" class="inline-flex items-center p-1 rounded-full bg-light-surface-variant dark:bg-dark-surface-variant border border-light-outline-variant dark:border-dark-outline-variant gap-1">
+            <button role="tab" aria-selected="true" class="min-h-9 px-3.5 py-1 rounded-full bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface shadow-sm"><span data-design-text-token="label-md" class="font-label text-label-md">Semua</span></button>
+            <button role="tab" aria-selected="false" class="min-h-9 px-3.5 py-1 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant"><span data-design-text-token="label-md" class="font-label text-label-md">Bersama</span></button>
+            <button role="tab" aria-selected="false" class="min-h-9 px-3.5 py-1 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant"><span data-design-text-token="label-md" class="font-label text-label-md">Pribadi</span></button>
+          </div>
+          <button id="privacy-toggle" type="button" aria-label="Sembunyikan nominal Rp" class="inline-flex items-center justify-center gap-2 min-w-[44px] min-h-[44px] px-3 rounded-md bg-light-surface-variant dark:bg-dark-surface-variant text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant">
+            <span id="privacy-icon" class="material-symbols-outlined text-[20px]" aria-hidden="true">visibility</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Rp •••</span>
+          </button>
+          <button type="button" class="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-md bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">add</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Catat Transaksi</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="flex-1 w-full max-w-[1200px] mx-auto px-gutter-lg py-gutter-lg flex flex-col gap-gutter-lg">
+        <!-- Editorial Header -->
+        <section class="flex flex-col gap-1">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase tracking-wider text-light-primary dark:text-dark-primary">Catatan Kita</span>
+          <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-background dark:text-dark-on-background">Semua transaksi</h1>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Setiap catatan kecil bantu kita lihat pola belanja.</p>
+        </section>
+
+        <!-- Search + Category Chips -->
+        <section class="flex flex-col gap-3">
+          <div class="relative max-w-md">
+            <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-3.5 top-1/2 -translate-y-1/2" aria-hidden="true">search</span>
+            <input type="search" placeholder="Cari transaksi atau kategori..." class="w-full min-h-12 pl-11 pr-4 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-body-md text-light-on-surface dark:text-dark-on-surface">
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" class="min-h-[44px] px-4 rounded-full bg-dark-surface text-dark-on-surface font-label text-label-md">Semua</button>
+            <button type="button" class="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-label text-label-md">
+              <span class="material-symbols-outlined text-[16px] text-light-primary dark:text-dark-primary" aria-hidden="true">shopping_basket</span> Belanja Dapur
+            </button>
+            <button type="button" class="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-label text-label-md">
+              <span class="material-symbols-outlined text-[16px] text-light-warning dark:text-dark-warning" aria-hidden="true">bolt</span> Listrik &amp; Tagihan
+            </button>
+            <button type="button" class="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-label text-label-md">
+              <span class="material-symbols-outlined text-[16px] text-light-income dark:text-dark-income" aria-hidden="true">payments</span> Pemasukan
+            </button>
+          </div>
+        </section>
+
+        <!-- Clean DuitDuo-Style Transaction Cards Table -->
+        <section class="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-xl divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
+          <div class="p-gutter-md flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3.5 min-w-0">
+              <div class="w-11 h-11 rounded-lg bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[22px]" aria-hidden="true">shopping_basket</span>
+              </div>
+              <div class="flex flex-col min-w-0">
+                <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Belanja Sayur &amp; Lauk</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Belanja Dapur · 7 Des 2026 · Istri · Bersama</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-2.5 shrink-0">
+              <button type="button" class="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-background dark:bg-dark-background text-light-on-surface dark:text-dark-on-surface">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">receipt</span>
+                <span data-design-text-token="label-md" class="font-label text-label-md">Buka struk</span>
+              </button>
+              <span data-amount="-Rp 245.000" data-design-text-token="title-md" class="money-text font-title text-title-md text-light-expense dark:text-dark-expense tabular-nums">-Rp 245.000</span>
+              <button type="button" aria-label="Edit transaksi" class="w-9 h-9 rounded-md text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-center">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="p-gutter-md flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3.5 min-w-0">
+              <div class="w-11 h-11 rounded-lg bg-light-income-container dark:bg-dark-income-container text-light-on-income-container dark:text-dark-on-income-container flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[22px]" aria-hidden="true">payments</span>
+              </div>
+              <div class="flex flex-col min-w-0">
+                <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Gaji Bulanan</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Pemasukan · 1 Des 2026 · Suami · Bersama</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-2.5 shrink-0">
+              <span data-amount="+Rp 12.000.000" data-design-text-token="title-md" class="money-text font-title text-title-md text-light-income dark:text-dark-income tabular-nums">+Rp 12.000.000</span>
+              <button type="button" aria-label="Edit transaksi" class="w-9 h-9 rounded-md text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-center">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="p-gutter-md flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3.5 min-w-0">
+              <div class="w-11 h-11 rounded-lg bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[22px]" aria-hidden="true">bolt</span>
+              </div>
+              <div class="flex flex-col min-w-0">
+                <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Token Listrik Rumah</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Listrik &amp; Tagihan · 3 Des 2026 · Suami · Bersama</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-2.5 shrink-0">
+              <button type="button" class="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-background dark:bg-dark-background text-light-on-surface dark:text-dark-on-surface">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">receipt</span>
+                <span data-design-text-token="label-md" class="font-label text-label-md">Buka struk</span>
+              </button>
+              <span data-amount="-Rp 502.500" data-design-text-token="title-md" class="money-text font-title text-title-md text-light-expense dark:text-dark-expense tabular-nums">-Rp 502.500</span>
+              <button type="button" aria-label="Edit transaksi" class="w-9 h-9 rounded-md text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-center">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <p data-design-text-token="body-sm" class="font-body text-body-sm text-center text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">Menampilkan 3 dari 3 transaksi</p>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var html = document.documentElement;
+      document.getElementById('theme-toggle').addEventListener('click', function () {
+        var isDark = html.classList.toggle('dark');
+        html.setAttribute('data-theme', isDark ? 'dark' : 'light');
+        document.getElementById('theme-icon').textContent = isDark ? 'light_mode' : 'dark_mode';
+        document.getElementById('theme-label').textContent = isDark ? 'Terang' : 'Gelap';
+      });
+      var isMasked = false;
+      document.getElementById('privacy-toggle').addEventListener('click', function () {
+        isMasked = !isMasked;
+        document.getElementById('privacy-icon').textContent = isMasked ? 'visibility_off' : 'visibility';
+        document.querySelectorAll('.money-text').forEach(function (el) {
+          el.textContent = isMasked ? 'Rp ••••••' : el.getAttribute('data-amount');
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>

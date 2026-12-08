@@ -1,0 +1,266 @@
+<!DOCTYPE html><html lang="id" data-theme="light"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Masuk — Sakuruma</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#AE421F',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#FBEAE3',
+        'light-on-primary-container': '#AE421F',
+        'light-background': '#FAF7F2',
+        'light-on-background': '#231F1C',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#231F1C',
+        'light-surface-variant': '#F3EDE4',
+        'light-on-surface-variant': '#5C544D',
+        'light-outline': '#5C544D',
+        'light-outline-variant': '#E2D9CE',
+        'light-income': '#1E6F50',
+        'light-income-container': '#E6F4EE',
+        'light-on-income-container': '#1E6F50',
+        'light-expense': '#B42318',
+        'light-expense-container': '#FDECEB',
+        'light-on-expense-container': '#B42318',
+        'light-warning': '#9A5B00',
+        'light-warning-container': '#FEF3DF',
+        'light-on-warning-container': '#9A5B00',
+        'dark-primary': '#E57A54',
+        'dark-on-primary': '#191715',
+        'dark-primary-container': '#3A261F',
+        'dark-on-primary-container': '#E57A54',
+        'dark-background': '#191715',
+        'dark-on-background': '#F5EFE8',
+        'dark-surface': '#221F1D',
+        'dark-on-surface': '#F5EFE8',
+        'dark-surface-variant': '#2C2825',
+        'dark-on-surface-variant': '#BFB5AA',
+        'dark-outline': '#BFB5AA',
+        'dark-outline-variant': '#3A342F',
+        'dark-income': '#5CD6A3',
+        'dark-income-container': '#1B332A',
+        'dark-on-income-container': '#5CD6A3',
+        'dark-expense': '#FF8075',
+        'dark-expense-container': '#3B1E1C',
+        'dark-on-expense-container': '#FF8075',
+        'dark-warning': '#F5B951',
+        'dark-warning-container': '#382A14',
+        'dark-on-warning-container': '#F5B951',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '48px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .bg-dot-warm {
+      background-image: radial-gradient(rgba(174, 66, 31, 0.14) 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+    [data-theme="dark"] .bg-dot-warm {
+      background-image: radial-gradient(rgba(229, 122, 84, 0.16) 1px, transparent 1px);
+    }
+  </style>
+</head>
+<body class="bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body antialiased transition-colors duration-state-change ease-state-change">
+  <div class="relative min-h-[884px] w-full flex flex-col bg-light-background dark:bg-dark-background" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Top-right Light/Dark Theme Switcher -->
+    <div class="fixed right-3 top-3 z-30">
+      <button id="theme-toggle" data-component-id="button-icon-theme" data-component-type="button" data-component-variant="icon" type="button" aria-label="Ganti ke mode gelap" class="inline-flex items-center justify-center w-[44px] h-[44px] rounded-md bg-light-surface-variant dark:bg-dark-surface-variant text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant shadow-sm transition-colors duration-state-change ease-state-change">
+        <span id="theme-icon" class="material-symbols-outlined text-[20px]" aria-hidden="true">dark_mode</span>
+      </button>
+    </div>
+
+    <!-- Compact Mobile Editorial Header -->
+    <section class="bg-dot-warm border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-variant/60 dark:bg-dark-surface-variant/40 px-gutter-md pt-gutter-lg pb-gutter-md flex flex-col gap-3">
+      <div class="flex items-center gap-2.5 pr-12">
+        <div class="w-10 h-10 rounded-lg bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center shrink-0">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M3 10.5L12 3.5L21 10.5V19.5C21 20.3284 20.3284 21 19.5 21H4.5C3.67157 21 3 20.3284 3 19.5V10.5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"></path>
+            <rect x="7" y="11" width="10" height="6.5" rx="1.5" stroke="currentColor" stroke-width="1.7"></rect>
+            <circle cx="14.5" cy="14.25" r="1" fill="currentColor"></circle>
+          </svg>
+        </div>
+        <div class="flex flex-col">
+          <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Sakuruma</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Ruang Keuangan Keluarga Serumah</span>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between gap-3">
+        <h1 data-design-text-token="display-lg-mobile" class="font-display text-display-lg-mobile text-light-on-background dark:text-dark-on-background text-balance flex-1 min-w-0">
+          Tenang bareng, tercatat rapi di rumah sendiri.
+        </h1>
+        <div class="flex items-center justify-center shrink-0 p-2 rounded-xl bg-dark-surface border border-dark-outline-variant shadow-sm" aria-hidden="true">
+          <svg width="64" height="52" viewBox="0 0 108 88" fill="none">
+            <rect x="8" y="20" width="84" height="58" rx="14" fill="#6BA368" fill-opacity="0.28" stroke="#8FBF8C" stroke-width="2"></rect>
+            <rect x="16" y="12" width="76" height="56" rx="12" fill="#E07A5F"></rect>
+            <rect x="58" y="30" width="38" height="20" rx="10" fill="#F4F1DE"></rect>
+            <circle cx="68" cy="40" r="4" fill="#2A2420"></circle>
+            <circle cx="34" cy="36" r="3" fill="#2A2420"></circle>
+            <circle cx="48" cy="36" r="3" fill="#2A2420"></circle>
+            <path d="M37 44C39 46.5 43 46.5 45 44" stroke="#2A2420" stroke-width="2.2" stroke-linecap="round"></path>
+            <circle cx="84" cy="18" r="10" fill="#F2CC8F"></circle>
+            <text x="84" y="22" text-anchor="middle" font-size="11" font-weight="700" fill="#2A2420">Rp</text>
+          </svg>
+        </div>
+      </div>
+
+      <div class="inline-flex self-start items-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-3 py-1">
+        <span class="material-symbols-outlined text-[14px] text-light-primary dark:text-dark-primary" aria-hidden="true">auto_awesome</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-primary dark:text-dark-primary">100% Data Milik Keluarga di Sheets &amp; Drive</span>
+      </div>
+    </section>
+
+    <!-- Mobile Login Card -->
+    <main class="flex-1 px-gutter-md py-gutter-md flex flex-col gap-gutter-md">
+      <div class="w-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-xl p-gutter-md flex flex-col gap-gutter-md">
+        <header class="flex items-start gap-2.5">
+          <span class="w-9 h-9 rounded-lg bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">waving_hand</span>
+          </span>
+          <div class="flex flex-col gap-0.5">
+            <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">Selamat datang kembali</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Masuk dengan akun anggota serumah untuk melanjutkan pencatatan.
+            </p>
+          </div>
+        </header>
+
+        <form id="login-form" class="flex flex-col gap-3.5" novalidate>
+          <div class="flex flex-col gap-1">
+            <label for="login-email" data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Email Anggota
+            </label>
+            <input id="login-email" type="email" autocomplete="email" placeholder="nama@email.com" value="suami@keluarga.id" class="w-full min-h-12 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-background dark:bg-dark-background px-3.5 text-body-md text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:ring-2 focus:ring-light-primary dark:focus:ring-dark-primary" required>
+          </div>
+
+          <div class="flex flex-col gap-1">
+            <div class="flex items-center justify-between gap-2">
+              <label for="login-pass" data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Passphrase
+              </label>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Min. 12 karakter</span>
+            </div>
+            <div class="relative">
+              <input id="login-pass" type="password" autocomplete="current-password" minlength="12" placeholder="Masukkan passphrase rahasia" value="rumah-tenang-bersama" class="w-full min-h-12 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-background dark:bg-dark-background py-2.5 pl-3.5 pr-11 text-body-md text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:ring-2 focus:ring-light-primary dark:focus:ring-dark-primary" required>
+              <button id="toggle-pass" type="button" aria-label="Tampilkan passphrase" class="absolute right-1 top-1/2 -translate-y-1/2 w-[40px] h-[40px] flex items-center justify-center rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                <span id="pass-eye" class="material-symbols-outlined text-[20px]" aria-hidden="true">visibility</span>
+              </button>
+            </div>
+          </div>
+
+          <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="submit" class="w-full min-h-12 rounded-md bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 inline-flex items-center justify-center gap-2">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Masuk ke Sakuruma</span>
+          </button>
+        </form>
+
+        <div class="relative flex items-center justify-center">
+          <div class="w-full border-t border-light-outline-variant dark:border-dark-outline-variant"></div>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm bg-light-surface dark:bg-dark-surface px-3 text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">atau</span>
+          <div class="w-full border-t border-light-outline-variant dark:border-dark-outline-variant"></div>
+        </div>
+
+        <button type="button" class="w-full min-h-[44px] rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-background dark:bg-dark-background text-light-on-surface dark:text-dark-on-surface px-4 inline-flex items-center justify-center gap-2">
+          <span class="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">passkey</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Masuk dengan Google (Allowlist)</span>
+        </button>
+
+        <div class="rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-variant dark:bg-dark-surface-variant p-3 flex flex-col gap-2">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Simulasi Lokal:</span>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" class="min-h-[44px] rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-2 text-light-on-surface dark:text-dark-on-surface">
+              <span data-design-text-token="label-md" class="font-label text-label-md">Masuk Admin</span>
+            </button>
+            <button type="button" class="min-h-[44px] rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-2 text-light-on-surface dark:text-dark-on-surface">
+              <span data-design-text-token="label-md" class="font-label text-label-md">Masuk Anggota</span>
+            </button>
+          </div>
+        </div>
+
+        <p data-design-text-token="label-sm" class="font-label text-label-sm text-center text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          Akses khusus anggota keluarga. Hubungi Admin jika memerlukan akun baru.
+        </p>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const htmlEl = document.documentElement;
+    document.getElementById('theme-toggle').addEventListener('click', () => {
+      const isDark = htmlEl.classList.toggle('dark');
+      htmlEl.setAttribute('data-theme', isDark ? 'dark' : 'light');
+      document.getElementById('theme-icon').textContent = isDark ? 'light_mode' : 'dark_mode';
+    });
+    const passInput = document.getElementById('login-pass');
+    document.getElementById('toggle-pass').addEventListener('click', () => {
+      const hidden = passInput.type === 'password';
+      passInput.type = hidden ? 'text' : 'password';
+      document.getElementById('pass-eye').textContent = hidden ? 'visibility_off' : 'visibility';
+    });
+  </script>
+
+
+</body></html>

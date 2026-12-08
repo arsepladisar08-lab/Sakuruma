@@ -14,6 +14,7 @@ import type { AppBootstrapData, ScopeFilter, UserProfile } from '../types/contra
 
 export type ThemeMode = 'light' | 'dark';
 export type NavTab = 'dashboard' | 'transactions' | 'wallets' | 'budgets' | 'goals' | 'couple' | 'family' | 'settings';
+export type BudgetSubTab = 'bujet' | 'masuk' | 'tabung';
 
 interface ToastMessage {
   id: string;
@@ -26,6 +27,10 @@ interface AppContextValue {
   authLoading: boolean;
   activeTab: NavTab;
   setActiveTab: (tab: NavTab) => void;
+  budgetsSubTab: BudgetSubTab;
+  setBudgetsSubTab: (tab: BudgetSubTab) => void;
+  reportModalOpen: boolean;
+  setReportModalOpen: (open: boolean) => void;
   monthKey: string;
   setMonthKey: (mk: string) => void;
   scope: ScopeFilter;
@@ -62,6 +67,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
+  const [budgetsSubTab, setBudgetsSubTab] = useState<BudgetSubTab>('bujet');
+  const [reportModalOpen, setReportModalOpen] = useState(false);
   const [monthKey, setMonthKey] = useState<string>(getCurrentMonthKey);
   const [scope, setScope] = useState<ScopeFilter>('ALL');
   const [refreshTick, setRefreshTick] = useState(0);
@@ -82,14 +89,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   });
 
-  // Default sidebar minimized (Icon Rail 72px) per user preference
+  // Default Stitch expanded 240px desktop sidebar; users can still toggle via Ctrl+B or '['
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem(SIDEBAR_PREF_KEY);
-      if (saved === '0') return false;
-      return true;
+      if (saved === '1') return true;
+      return false;
     } catch {
-      return true;
+      return false;
     }
   });
 
@@ -103,6 +110,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
+    document.documentElement.classList.toggle('dark', theme === 'dark');
     try {
       localStorage.setItem(THEME_PREF_KEY, theme);
     } catch {
@@ -168,6 +176,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       document.documentElement.style.setProperty('--theme-r', `${Math.ceil(maxRadius)}px`);
       docWithVT.startViewTransition(() => {
         document.documentElement.setAttribute('data-theme', nextTheme);
+        document.documentElement.classList.toggle('dark', nextTheme === 'dark');
         setTheme(nextTheme);
       });
       return;
@@ -298,6 +307,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         authLoading,
         activeTab,
         setActiveTab,
+        budgetsSubTab,
+        setBudgetsSubTab,
+        reportModalOpen,
+        setReportModalOpen,
         monthKey,
         setMonthKey,
         scope,

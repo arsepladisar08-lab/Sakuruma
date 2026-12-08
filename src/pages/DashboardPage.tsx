@@ -1,72 +1,57 @@
-import { useEffect, useMemo, useState } from 'react';
-import {
-  AlertCircle,
-  ArrowRight,
-  BellRing,
-  Plus,
-  RefreshCw,
-  Sparkles,
-  Target,
-  X,
-} from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { callGas, getCachedGas, isGasSuccess } from '../lib/gasClient';
-import { formatShortDate } from '../lib/format';
-import type { DashboardSummaryData } from '../types/contract';
+import { formatMonthLabel, formatShortDate } from '../lib/format';
+import {
+  buildMonthlyReport,
+  cycleDeckIndex,
+  formatCompactIdr,
+  formatFullIndonesianDate,
+  formatMonthNameOnly,
+  getCategoryMeta,
+  getGoalVisual,
+  getToneClasses,
+} from '../lib/stitchHelpers';
+import type { DashboardSummaryData, TransactionRecord } from '../types/contract';
 import { MoneyText } from '../components/ui/MoneyText';
 import { ReceiptLinkButton } from '../components/tx/ReceiptLinkButton';
-
-const DISMISS_KEY = 'sakuruma_dismissed_reminders';
-
-function getWarmGreeting(): { title: string; subtitle: string } {
-  const hour = new Date().getHours();
-  if (hour >= 4 && hour < 11) {
-    return {
-      title: 'Selamat pagi',
-      subtitle: 'Semoga hari ini lancar. Yuk cek singkat kondisi dompet & jatah belanja keluarga.',
-    };
-  }
-  if (hour >= 11 && hour < 15) {
-    return {
-      title: 'Selamat siang',
-      subtitle: 'Ada belanja atau transfer siang ini? Catat cepat biar tidak lupa nanti malam.',
-    };
-  }
-  if (hour >= 15 && hour < 19) {
-    return {
-      title: 'Selamat sore',
-      subtitle: 'Waktunya rehat sejenak. Semua catatan berdua tetap rapi di rumah sendiri.',
-    };
-  }
-  return {
-    title: 'Selamat malam',
-    subtitle: 'Sebelum istirahat, pastikan struk belanja hari ini sudah tersimpan aman.',
-  };
-}
-
-interface SmartReminder {
-  id: string;
-  tone: 'warning' | 'accent' | 'income';
-  text: string;
-  ctaLabel: string;
-  onAction: () => void;
-}
+import {
+  DottedJourneyIllustration,
+  MatIcon,
+  PocketWalletIllustration,
+} from '../components/ui/StitchGraphics';
 
 export function DashboardPage() {
-  const { user, monthKey, scope, refreshTick, setActiveTab, openQuickEntry } = useApp();
+  const {
+    user,
+    monthKey,
+    scope,
+    refreshTick,
+    setActiveTab,
+    setBudgetsSubTab,
+    reportModalOpen,
+    setReportModalOpen,
+    openQuickEntry,
+    maskAmounts,
+  } = useApp();
+
   const [data, setData] = useState<DashboardSummaryData | null>(() =>
     getCachedGas<DashboardSummaryData>('dashboard.summary', { month_key: monthKey })
   );
-  const [loading, setLoading] = useState(() => !getCachedGas('dashboard.summary', { month_key: monthKey }));
-  const [error, setError] = useState<string | null>(null);
-  const [dismissedIds, setDismissedIds] = useState<string[]>(() => {
-    try {
-      const raw = sessionStorage.getItem(DISMISS_KEY);
-      return raw ? (JSON.parse(raw) as string[]) : [];
-    } catch {
-      return [];
-    }
+  const [monthTxs, setMonthTxs] = useState<TransactionRecord[]>(() => {
+    const cached = getCachedGas<{ transactions: TransactionRecord[] }>('tx.list', {
+      month_key: monthKey,
+      include_archived: false,
+    });
+    return cached?.transactions || [];
   });
+  const [loading, setLoading] = useState(
+    () => !getCachedGas('dashboard.summary', { month_key: monthKey })
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [goalIdx, setGoalIdx] = useState(0);
+  const [copied, setCopied] = useState(false);
+  const touchStartX = useRef<number | null>(null);
 
   const load = async () => {
     const cached = getCachedGas<DashboardSummaryData>('dashboard.summary', { month_key: monthKey });
@@ -77,85 +62,66 @@ export function DashboardPage() {
       setLoading(true);
     }
     setError(null);
-    const res = await callGas<DashboardSummaryData>('dashboard.summary', { month_key: monthKey });
+
+    const [sumRes, txRes] = await Promise.all([
+      callGas<DashboardSummaryData>('dashboard.summary', { month_key: monthKey }),
+      callGas<{ transactions: TransactionRecord[] }>('tx.list', {
+        month_key: monthKey,
+        include_archived: false,
+      }),
+    ]);
+
     setLoading(false);
-    if (isGasSuccess(res) && res.data) {
-      setData(res.data);
+    if (isGasSuccess(sumRes) && sumRes.data) {
+      setData(sumRes.data);
     } else if (!cached) {
-      setError(res.message || 'Gagal memuat ringkasan dasbor.');
+      setError(sumRes.message || 'Gagal memuat ringkasan dasbor.');
+    }
+    if (isGasSuccess(txRes) && txRes.data?.transactions) {
+      setMonthTxs(txRes.data.transactions);
     }
   };
 
   useEffect(() => {
-    load();
+    void load();
   }, [monthKey, refreshTick]);
 
-  const dismissReminder = (id: string) => {
-    setDismissedIds((prev) => {
-      const next = [...prev, id];
-      try {
-        sessionStorage.setItem(DISMISS_KEY, JSON.stringify(next));
-      } catch {
-        // Ignore storage error
-      }
-      return next;
-    });
-  };
+  useEffect(() => {
+    if (!reportModalOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setReportModalOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [reportModalOpen, setReportModalOpen]);
 
-  const greeting = useMemo(() => getWarmGreeting(), []);
+  const fullTodayDate = useMemo(() => formatFullIndonesianDate(), []);
+  const monthName = useMemo(() => formatMonthNameOnly(monthKey), [monthKey]);
+  const monthLabel = useMemo(() => formatMonthLabel(monthKey), [monthKey]);
 
-  const reminders = useMemo<SmartReminder[]>(() => {
-    if (!data) return [];
-    const list: SmartReminder[] = [];
+  const allTransactions = useMemo(() => {
+    if (monthTxs.length > 0) return monthTxs;
+    return data?.recent_transactions || [];
+  }, [monthTxs, data?.recent_transactions]);
 
-    const riskyBudget = data.budgets.find((b) => b.usage_percent >= 80);
-    if (riskyBudget) {
-      list.push({
-        id: `budget-${riskyBudget.category_key}`,
-        tone: 'warning',
-        text: `Pos ${riskyBudget.label} sudah terpakai ${riskyBudget.usage_percent}% bulan ini — yuk cek bareng.`,
-        ctaLabel: 'Lihat Anggaran',
-        onAction: () => setActiveTab('budgets'),
-      });
-    }
-
-    const todayPrefix = new Date().toISOString().slice(0, 10);
-    const hasTodayTx = data.recent_transactions.some((t) =>
-      String(t.occurred_at).startsWith(todayPrefix)
-    );
-    if (!hasTodayTx) {
-      list.push({
-        id: `no-tx-${todayPrefix}`,
-        tone: 'accent',
-        text: 'Belum ada catatan transaksi hari ini — ada pengeluaran yang perlu disimpan?',
-        ctaLabel: 'Catat Sekarang',
-        onAction: () => openQuickEntry({ txType: 'EXPENSE' }),
-      });
-    }
-
-    const activeGoal = data.goals.find((g) => g.status === 'ACTIVE' && g.target_amount > 0);
-    if (activeGoal) {
-      const pct = Math.min(100, Math.round((activeGoal.current_amount / activeGoal.target_amount) * 100));
-      list.push({
-        id: `goal-${activeGoal.goal_id}`,
-        tone: 'income',
-        text: `Target "${activeGoal.title}" sudah mencapai ${pct}% — mau sisihkan tabungan hari ini?`,
-        ctaLabel: 'Sisihkan Tabungan',
-        onAction: () => openQuickEntry({ txType: 'GOAL_CONTRIBUTION', goalId: activeGoal.goal_id }),
-      });
-    }
-
-    return list.filter((r) => !dismissedIds.includes(r.id)).slice(0, 2);
-  }, [data, dismissedIds, openQuickEntry, setActiveTab]);
+  const report = useMemo(() => {
+    if (!data) return null;
+    return buildMonthlyReport(data, allTransactions, monthKey);
+  }, [data, allTransactions, monthKey]);
 
   if (loading) {
     return (
-      <div className="space-y-5">
-        <div className="card-surface h-28 animate-pulse rounded-2xl bg-elevated/60" />
-        <div className="card-surface h-44 animate-pulse rounded-2xl bg-elevated/60" />
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-          <div className="card-surface h-64 animate-pulse rounded-2xl bg-elevated/60" />
-          <div className="card-surface h-64 animate-pulse rounded-2xl bg-elevated/60" />
+      <div className="flex flex-col gap-6">
+        <div className="card-surface h-24 animate-pulse rounded-2xl bg-elevated/60" />
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <div className="h-64 animate-pulse rounded-2xl bg-dark-surface/80 lg:col-span-7" />
+          <div className="card-surface h-64 animate-pulse rounded-2xl bg-elevated/60 lg:col-span-5" />
+        </div>
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <div className="card-surface h-28 animate-pulse rounded-2xl bg-elevated/60" />
+          <div className="card-surface h-28 animate-pulse rounded-2xl bg-elevated/60" />
+          <div className="card-surface h-28 animate-pulse rounded-2xl bg-elevated/60" />
+          <div className="card-surface h-28 animate-pulse rounded-2xl bg-elevated/60" />
         </div>
       </div>
     );
@@ -168,20 +134,21 @@ export function DashboardPage() {
         <button
           type="button"
           onClick={load}
-          className="tactile mt-3 inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-bold text-accent-on"
+          className="tactile mt-3 inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-bold text-accent-on"
         >
-          <RefreshCw className="h-3.5 w-3.5" /> Muat Ulang
+          <MatIcon name="refresh" size={16} />
+          <span>Muat Ulang</span>
         </button>
       </div>
     );
   }
 
-  const scopedWallets = data.wallets.filter(
+  const scopedWallets = (data.wallets || []).filter(
     (w) => scope === 'ALL' || w.ownership_type === scope
   );
   const scopedWalletIds = new Set(scopedWallets.map((w) => w.wallet_id));
   const scopedBalance = scopedWallets.reduce((s, w) => s + w.current_balance, 0);
-  const scopedTxs = data.recent_transactions.filter(
+  const scopedTxs = (data.recent_transactions || []).filter(
     (t) => scope === 'ALL' || scopedWalletIds.has(t.wallet_id)
   );
 
@@ -189,183 +156,436 @@ export function DashboardPage() {
     data.total_budget_limit > 0
       ? Math.round((data.total_budget_spent / data.total_budget_limit) * 100)
       : 0;
+  const clampedBudgetPct = Math.min(100, Math.max(0, budgetPct));
 
-  const firstName = (user?.display_name || 'Keluarga').split(' ')[0];
+  const monthlySaved = allTransactions
+    .filter((t) => !t.is_archived && t.tx_type === 'GOAL_CONTRIBUTION')
+    .reduce((sum, t) => sum + t.amount, 0);
+
+  const goals = data.goals || [];
+  const totalGoalsSaved = goals.reduce((sum, g) => sum + g.current_amount, 0);
+  const safeGoalIdx = goals.length > 0 ? goalIdx % goals.length : 0;
+  const activeGoal = goals[safeGoalIdx] ?? null;
+  const activeGoalPct =
+    activeGoal && activeGoal.target_amount > 0
+      ? Math.min(100, Math.round((activeGoal.current_amount / activeGoal.target_amount) * 100))
+      : 0;
+  const activeGoalRem = activeGoal
+    ? Math.max(0, activeGoal.target_amount - activeGoal.current_amount)
+    : 0;
+  const activeGoalVisual = activeGoal ? getGoalVisual(activeGoal.title, safeGoalIdx) : { icon: 'shield', tone: 'primary' as const };
+
+  const handleGoalTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    touchStartX.current = e.touches[0]?.clientX ?? null;
+  };
+
+  const handleGoalTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (touchStartX.current === null || goals.length <= 1) return;
+    const delta = (e.changedTouches[0]?.clientX ?? touchStartX.current) - touchStartX.current;
+    touchStartX.current = null;
+    if (Math.abs(delta) > 36) {
+      setGoalIdx((prev) => cycleDeckIndex(prev, delta < 0 ? 1 : -1, goals.length));
+    }
+  };
+
+  const handleCopyReport = async () => {
+    if (!report) return;
+    try {
+      await navigator.clipboard.writeText(report.copyText);
+    } catch {
+      // Ignore clipboard unavailability in restricted iframes
+    }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1800);
+  };
+
+  const heroStatus =
+    budgetPct > 100
+      ? { label: `melebihi · ${budgetPct}%`, pill: 'bg-expense-soft text-expense', icon: 'warning' }
+      : budgetPct >= 80
+      ? { label: `waspada · ${budgetPct}%`, pill: 'bg-warning-soft text-warning', icon: 'schedule' }
+      : { label: `aman · ${budgetPct}%`, pill: 'bg-dark-income-container text-dark-income', icon: 'favorite' };
+
+  const greetingName = user?.display_name || 'Suami & Istri';
 
   return (
-    <div className="space-y-5">
-      {/* Warm Family Greeting & Interactive Smart Reminders */}
-      <section className="card-surface relative overflow-hidden rounded-2xl p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-accent">
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Ruang Keluarga Sakuruma</span>
-            </div>
-            <h1 className="mt-1 text-xl font-extrabold tracking-tight text-ink sm:text-2xl">
-              {greeting.title}, {firstName}
-            </h1>
-            <p className="mt-0.5 text-xs text-muted sm:text-sm">{greeting.subtitle}</p>
-          </div>
+    <div className="animate-page-enter flex flex-col gap-5 md:gap-6">
+      {/* Warm Editorial Greeting + Quick Action Pills (Stitch 1:1) */}
+      <section className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <span className="text-[11px] font-medium uppercase tracking-wider text-muted">
+            {fullTodayDate}
+          </span>
+          <h1 className="text-[28px] font-bold leading-[34px] tracking-tight text-ink">
+            Hai, {greetingName}!
+          </h1>
+          <p className="text-xs text-muted sm:text-sm">
+            Uang kita, cerita kita. Ini rangkuman bulan {monthName}.
+          </p>
+        </div>
+
+        <div className="hidden flex-wrap items-center gap-2 sm:flex">
           <button
             type="button"
-            onClick={() => openQuickEntry({ txType: 'EXPENSE' })}
-            className="tactile inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-accent-soft px-3.5 text-xs font-bold text-accent hover:opacity-90"
+            onClick={() => {
+              setBudgetsSubTab('masuk');
+              setActiveTab('budgets');
+            }}
+            className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 text-xs font-semibold text-ink hover:bg-elevated"
           >
-            <Plus className="h-4 w-4" /> Catat Cepat
+            <MatIcon name="trending_up" size={16} className="text-income" />
+            <span>Pemasukan</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('goals')}
+            className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 text-xs font-semibold text-ink hover:bg-elevated"
+          >
+            <MatIcon name="savings" size={16} className="text-accent" />
+            <span>Tabungan</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('couple')}
+            className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 text-xs font-semibold text-ink hover:bg-elevated"
+          >
+            <MatIcon name="favorite" size={16} className="text-accent" />
+            <span>Ruang Berdua</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setReportModalOpen(true)}
+            className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-accent/25 bg-accent-soft px-3.5 text-xs font-semibold text-accent hover:opacity-95"
+          >
+            <MatIcon name="bar_chart" size={16} />
+            <span>Laporan Bulanan</span>
           </button>
         </div>
+      </section>
 
-        {reminders.length > 0 && (
-          <div className="mt-4 grid grid-cols-1 gap-2.5 md:grid-cols-2">
-            {reminders.map((rem) => (
-              <div
-                key={rem.id}
-                className={`flex items-center justify-between gap-3 rounded-xl border border-line px-3.5 py-2.5 text-xs ${
-                  rem.tone === 'warning'
-                    ? 'bg-warning-soft/70 text-ink'
-                    : rem.tone === 'income'
-                    ? 'bg-income-soft/70 text-ink'
-                    : 'bg-elevated/80 text-ink'
-                }`}
+      {/* Top Row: Dark-Surface Hero Summary Card (7 cols) + Interactive 3-Layer Stacked Goal Deck (5 cols) */}
+      <section className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12 lg:gap-6">
+        {/* Dark-Surface Hero Card (Stitch Signature Contrast Card + Pocket Wallet SVG) */}
+        <div className="relative flex h-full flex-col justify-between gap-4 overflow-hidden rounded-2xl border border-dark-outline-variant bg-dark-surface p-4 text-dark-on-surface shadow-sm sm:p-6 lg:col-span-7">
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-dark-surface-variant px-3 py-1 text-dark-on-surface">
+              <MatIcon name="account_balance_wallet" size={16} className="text-dark-primary" />
+              <span className="text-[11px] font-medium uppercase tracking-wider">
+                Sisa Jatah Bulan Ini
+              </span>
+            </span>
+            <div className="flex items-center gap-2">
+              <span className="hidden text-[11px] font-medium text-dark-on-surface-variant sm:inline">
+                {monthLabel}
+              </span>
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold tabular-nums ${heroStatus.pill}`}
               >
-                <div className="flex items-start gap-2.5">
-                  {rem.tone === 'warning' ? (
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
-                  ) : rem.tone === 'income' ? (
-                    <Target className="mt-0.5 h-4 w-4 shrink-0 text-income" />
-                  ) : (
-                    <BellRing className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
-                  )}
-                  <div className="space-y-1">
-                    <p className="font-medium leading-snug text-ink">{rem.text}</p>
-                    <button
-                      type="button"
-                      onClick={rem.onAction}
-                      className="inline-flex items-center gap-1 font-bold text-accent hover:underline"
-                    >
-                      <span>{rem.ctaLabel}</span>
-                      <ArrowRight className="h-3 w-3" />
-                    </button>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => dismissReminder(rem.id)}
-                  aria-label="Tutup pengingat ini"
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-surface hover:text-ink"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
+                <MatIcon name={heroStatus.icon} size={14} />
+                <span>{heroStatus.label}</span>
+              </span>
+            </div>
+          </div>
+
+          <div className="relative z-10 flex items-center justify-between gap-4">
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
+              <p className="text-[28px] font-bold leading-[36px] tracking-tight text-dark-on-surface tabular-nums sm:text-[40px] sm:leading-[48px]">
+                <MoneyText amount={data.total_budget_remaining} />
+              </p>
+              <div className="h-2.5 w-full overflow-hidden rounded-full bg-dark-surface-variant">
+                <div
+                  className={`h-full rounded-full transition-[width] duration-500 ease-out ${
+                    budgetPct > 100
+                      ? 'bg-dark-expense'
+                      : budgetPct >= 80
+                      ? 'bg-dark-warning'
+                      : 'bg-dark-primary'
+                  }`}
+                  style={{ width: `${clampedBudgetPct}%` }}
+                />
               </div>
-            ))}
-          </div>
-        )}
-      </section>
+              <p className="text-xs text-dark-on-surface-variant">
+                Dari total batas anggaran bulanan{' '}
+                <MoneyText amount={data.total_budget_limit} className="font-semibold text-dark-on-surface" />
+              </p>
+            </div>
 
-      {/* Hero Card: Sisa Jatah Anggaran Bulan Ini + 3-Stat Strip */}
-      <section className="card-surface grid grid-cols-1 gap-5 rounded-2xl p-5 lg:grid-cols-12">
-        <div className="lg:col-span-7">
-          <p className="text-xs font-semibold text-muted">Sisa Jatah Anggaran Bulan Ini</p>
-          <div className="mt-1 text-3xl font-extrabold tracking-tight text-ink">
-            <MoneyText amount={data.total_budget_remaining} />
+            <PocketWalletIllustration width={64} height={52} showCoin={false} className="sm:hidden" />
+            <PocketWalletIllustration width={108} height={88} className="hidden sm:block" />
           </div>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span
-              className={`rounded-full px-2.5 py-0.5 font-semibold ${
-                budgetPct > 100
-                  ? 'bg-expense-soft text-expense'
-                  : budgetPct >= 80
-                  ? 'bg-warning-soft text-warning'
-                  : 'bg-income-soft text-income'
-              }`}
-            >
-              {budgetPct > 100 ? 'Melebihi batas' : budgetPct >= 80 ? 'Mendekati batas' : 'Aman'} ·{' '}
-              <span className="tabular-nums">{budgetPct}%</span> terpakai
-            </span>
-            <span className="text-muted">
-              Terpakai <MoneyText amount={data.total_budget_spent} className="font-semibold text-ink" /> dari{' '}
-              <MoneyText amount={data.total_budget_limit} className="font-semibold text-ink" />
-            </span>
-          </div>
-          <div className="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-elevated">
-            <div
-              className={`h-full rounded-full transition-[width] duration-500 ease-out ${
-                budgetPct > 100 ? 'bg-expense' : budgetPct >= 80 ? 'bg-warning' : 'bg-accent'
-              }`}
-              style={{ width: `${Math.min(100, Math.max(0, budgetPct))}%` }}
-            />
+
+          <div className="relative z-10 grid grid-cols-3 gap-2 border-t border-dark-outline-variant pt-4 sm:gap-3">
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-dark-on-surface-variant">
+                <MatIcon name="south_west" size={14} className="text-dark-income" />
+                <span>Pemasukan</span>
+              </span>
+              <span className="truncate whitespace-nowrap text-xs font-semibold text-dark-income tabular-nums sm:text-base">
+                <MoneyText amount={data.total_income} signed />
+              </span>
+            </div>
+
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-dark-on-surface-variant">
+                <MatIcon name="savings" size={14} className="text-dark-primary" />
+                <span>Ditabung</span>
+              </span>
+              <span className="truncate whitespace-nowrap text-xs font-semibold text-dark-on-surface tabular-nums sm:text-base">
+                <MoneyText amount={monthlySaved} />
+              </span>
+            </div>
+
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-dark-on-surface-variant">
+                <MatIcon name="north_east" size={14} className="text-dark-expense" />
+                <span>Terpakai</span>
+              </span>
+              <span className="truncate whitespace-nowrap text-xs font-semibold text-dark-expense tabular-nums sm:text-base">
+                <MoneyText amount={-Math.abs(data.total_expense)} signed />
+              </span>
+            </div>
           </div>
         </div>
 
-        <div className="flex flex-col justify-center space-y-2.5 border-t border-line pt-4 lg:col-span-5 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
-          <div className="flex items-center justify-between text-sm">
-            <span className="text-muted">
-              Total Saldo ({scope === 'ALL' ? 'Semua' : scope === 'SHARED' ? 'Bersama' : 'Pribadi'})
-            </span>
-            <MoneyText amount={scopedBalance} className="font-bold text-ink" />
-          </div>
-          <div className="flex items-center justify-between text-sm">
-            <span className="text-muted">Pemasukan Bulan Ini</span>
-            <MoneyText amount={data.total_income} className="font-bold text-income" />
-          </div>
-          <div className="flex items-center justify-between text-sm">
-            <span className="text-muted">Pengeluaran Bulan Ini</span>
-            <MoneyText amount={data.total_expense} className="font-bold text-expense" />
-          </div>
-          <div className="flex items-center justify-between border-t border-line pt-2 text-sm">
-            <span className="font-semibold text-ink">Arus Kas Bersih</span>
-            <MoneyText
-              amount={data.net_cashflow}
-              signed
-              className={`font-extrabold ${data.net_cashflow >= 0 ? 'text-income' : 'text-expense'}`}
-            />
-          </div>
+        {/* Interactive 3-Layer Stacked Target Tabungan Deck (No projected completion dates!) */}
+        <div
+          className="relative select-none pb-3 pr-2.5 sm:pr-3 lg:col-span-5"
+          onTouchStart={handleGoalTouchStart}
+          onTouchEnd={handleGoalTouchEnd}
+        >
+          {/* Layer 3 Back Peek */}
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 translate-x-2.5 translate-y-2.5 rounded-2xl border border-warning/25 bg-warning-soft opacity-85 sm:translate-x-3 sm:translate-y-3"
+          />
+          {/* Layer 2 Middle Peek */}
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 translate-x-1 translate-y-1 rounded-2xl border border-income/25 bg-income-soft opacity-95 sm:translate-x-1.5 sm:translate-y-1.5"
+          />
+
+          {/* Layer 1 Active Front Card */}
+          {activeGoal ? (
+            <div className="relative z-10 flex h-full flex-col justify-between gap-4 rounded-2xl border border-accent/25 bg-accent-soft p-4 shadow-sm sm:p-6">
+              <div className="flex items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-2">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface text-accent">
+                    <MatIcon name={activeGoalVisual.icon} size={20} />
+                  </span>
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-accent">
+                    Rencana Kita · {safeGoalIdx + 1}/{goals.length}
+                  </span>
+                </div>
+                <span className="rounded-full bg-surface px-2.5 py-0.5 text-[11px] font-medium text-ink">
+                  {activeGoal.status === 'COMPLETED' ? 'Tercapai' : 'Aktif · Bersama'}
+                </span>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <h2 className="text-lg font-semibold text-ink sm:text-[22px] sm:leading-7">
+                  {activeGoal.title}
+                </h2>
+                <p className="text-xs text-muted tabular-nums">
+                  <MoneyText amount={activeGoal.current_amount} /> dari{' '}
+                  <MoneyText amount={activeGoal.target_amount} />
+                </p>
+              </div>
+
+              {/* Percentage + Dotted Journey Path Illustration */}
+              <div className="flex items-end justify-between gap-3">
+                <div className="flex flex-col">
+                  <span className="text-[28px] font-bold leading-[36px] text-ink tabular-nums sm:text-[40px] sm:leading-[48px]">
+                    {activeGoalPct}%
+                  </span>
+                  <span className="text-xs font-semibold text-muted tabular-nums">
+                    Sisa <MoneyText amount={activeGoalRem} />
+                  </span>
+                </div>
+
+                <div className="flex flex-col items-end gap-1" aria-hidden="true">
+                  <DottedJourneyIllustration width={84} height={36} />
+                  <span className="text-[11px] font-medium text-accent">Pelan-pelan sampai</span>
+                </div>
+              </div>
+
+              <div className="h-2.5 w-full overflow-hidden rounded-full bg-surface/80">
+                <div
+                  className="h-full rounded-full bg-accent transition-[width] duration-500 ease-out"
+                  style={{ width: `${activeGoalPct}%` }}
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <div className="flex items-center gap-1.5">
+                  {goals.slice(0, 5).map((g, i) => (
+                    <button
+                      key={g.goal_id}
+                      type="button"
+                      onClick={() => setGoalIdx(i)}
+                      aria-label={`Target ${i + 1}: ${g.title}`}
+                      className={`h-2 rounded-full transition-all ${
+                        i === safeGoalIdx ? 'w-6 bg-accent' : 'w-2 bg-line'
+                      }`}
+                    />
+                  ))}
+                </div>
+                <div className="flex items-center gap-1">
+                  {goals.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setGoalIdx((p) => cycleDeckIndex(p, -1, goals.length))}
+                        aria-label="Target sebelumnya"
+                        className="tactile flex h-8 w-8 items-center justify-center rounded-full bg-surface/80 text-ink"
+                      >
+                        <MatIcon name="chevron_left" size={18} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setGoalIdx((p) => cycleDeckIndex(p, 1, goals.length))}
+                        aria-label="Target berikutnya"
+                        className="tactile inline-flex h-8 items-center gap-1 rounded-full bg-surface/80 px-2.5 text-[11px] font-semibold text-ink"
+                      >
+                        <span>Geser</span>
+                        <MatIcon name="chevron_right" size={16} />
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="relative z-10 flex h-full flex-col items-center justify-center gap-3 rounded-2xl border border-accent/25 bg-accent-soft p-6 text-center">
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-surface text-accent">
+                <MatIcon name="savings" size={22} />
+              </span>
+              <div>
+                <h2 className="text-base font-semibold text-ink">Belum ada target tabungan</h2>
+                <p className="mt-1 text-xs text-muted">
+                  Mulai rencana tabungan pertama bersama pasangan.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('goals')}
+                className="tactile inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-semibold text-accent-on"
+              >
+                <MatIcon name="add" size={16} />
+                <span>Buat Target</span>
+              </button>
+            </div>
+          )}
         </div>
       </section>
 
-      {/* Bento Middle Row */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <section className="card-surface rounded-2xl p-5 lg:col-span-7">
-          <div className="mb-4 flex items-center justify-between gap-2">
-            <h2 className="text-base font-bold text-ink">Pos Anggaran Prioritas</h2>
+      {/* 4-Column Compact Metric Bento Grid (2x2 on Mobile, 4 cols on Desktop) */}
+      <section className="grid grid-cols-2 items-stretch gap-3 sm:gap-4 lg:grid-cols-4">
+        <div className="card-surface flex h-full flex-col justify-between gap-2.5 rounded-2xl p-3.5 sm:p-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-muted">
+              Total Saldo Aktif
+            </span>
+            <span className="hidden h-8 w-8 items-center justify-center rounded-xl bg-elevated text-ink sm:flex">
+              <MatIcon name="account_balance" size={18} />
+            </span>
+          </div>
+          <span className="text-lg font-semibold text-ink tabular-nums sm:text-[22px] sm:leading-7">
+            <MoneyText amount={scopedBalance} />
+          </span>
+          <span className="text-[11px] font-medium text-muted">
+            {scopedWallets.length} dompet aktif
+          </span>
+        </div>
+
+        <div className="card-surface flex h-full flex-col justify-between gap-2.5 rounded-2xl p-3.5 sm:p-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-muted">
+              Pemasukan
+            </span>
+            <span className="hidden h-8 w-8 items-center justify-center rounded-xl bg-income-soft text-income sm:flex">
+              <MatIcon name="arrow_downward" size={18} />
+            </span>
+          </div>
+          <span className="text-lg font-semibold text-income tabular-nums sm:text-[22px] sm:leading-7">
+            <MoneyText amount={data.total_income} />
+          </span>
+          <span className="text-[11px] font-medium text-muted">{monthLabel}</span>
+        </div>
+
+        <div className="card-surface flex h-full flex-col justify-between gap-2.5 rounded-2xl p-3.5 sm:p-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-muted">
+              Pengeluaran
+            </span>
+            <span className="hidden h-8 w-8 items-center justify-center rounded-xl bg-expense-soft text-expense sm:flex">
+              <MatIcon name="arrow_upward" size={18} />
+            </span>
+          </div>
+          <span className="text-lg font-semibold text-expense tabular-nums sm:text-[22px] sm:leading-7">
+            <MoneyText amount={data.total_expense} />
+          </span>
+          <span className="text-[11px] font-medium text-muted tabular-nums">
+            {budgetPct}% dari anggaran
+          </span>
+        </div>
+
+        <div className="card-surface flex h-full flex-col justify-between gap-2.5 rounded-2xl p-3.5 sm:p-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-muted">
+              Total Tabungan
+            </span>
+            <span className="hidden h-8 w-8 items-center justify-center rounded-xl bg-accent-soft text-accent sm:flex">
+              <MatIcon name="savings" size={18} />
+            </span>
+          </div>
+          <span className="text-lg font-semibold text-ink tabular-nums sm:text-[22px] sm:leading-7">
+            <MoneyText amount={totalGoalsSaved} />
+          </span>
+          <span className="text-[11px] font-medium text-muted">
+            {data.goals.length} target aktif
+          </span>
+        </div>
+      </section>
+
+      {/* Bottom Bento Row: Pos Anggaran Prioritas + Jejak Terakhir */}
+      <section className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12 lg:gap-6">
+        {/* Pos Anggaran Prioritas */}
+        <div className="card-surface flex h-full flex-col gap-4 rounded-2xl p-4 sm:p-6 lg:col-span-6">
+          <header className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-semibold text-ink sm:text-lg">Pos Anggaran Prioritas</h2>
             <button
               type="button"
               onClick={() => setActiveTab('budgets')}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline"
+              className="text-xs font-semibold text-accent hover:underline"
             >
-              <span>Lihat semua</span>
-              <ArrowRight className="h-3.5 w-3.5" />
+              Lihat semua
             </button>
-          </div>
+          </header>
 
           {data.budgets.length === 0 ? (
-            <p className="text-sm text-muted">Belum ada pos anggaran diatur untuk bulan ini.</p>
+            <p className="text-xs text-muted">Belum ada pos anggaran diatur untuk bulan ini.</p>
           ) : (
-            <div className="space-y-4">
+            <div className="flex flex-col gap-3.5">
               {data.budgets.slice(0, 4).map((b) => {
-                const barColor =
-                  b.usage_percent > 100
-                    ? 'bg-expense'
-                    : b.usage_percent >= 80
-                    ? 'bg-warning'
-                    : 'bg-income';
+                const isOver = b.remaining_amount < 0 || b.usage_percent > 100;
+                const isWarn = !isOver && b.usage_percent >= 80;
+                const barClass = isOver ? 'bg-expense' : isWarn ? 'bg-warning' : 'bg-income';
+                const textClass = isOver ? 'text-expense' : isWarn ? 'text-warning' : 'text-muted';
                 return (
-                  <div key={b.category_key}>
-                    <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1 text-xs">
-                      <span className="font-semibold text-ink">{b.label}</span>
-                      <span className="text-muted">
-                        {b.remaining_amount >= 0 ? 'Sisa ' : 'Melebihi '}
-                        <MoneyText
-                          amount={Math.abs(b.remaining_amount)}
-                          className={`font-bold ${b.remaining_amount < 0 ? 'text-expense' : 'text-ink'}`}
-                        />{' '}
-                        (<span className="tabular-nums">{b.usage_percent}%</span>)
+                  <div key={b.category_key} className="flex flex-col gap-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-sm font-semibold text-ink">{b.label}</span>
+                      <span className={`shrink-0 text-xs font-semibold tabular-nums ${textClass}`}>
+                        {isOver ? 'Melebihi ' : 'Sisa '}
+                        <MoneyText amount={Math.abs(b.remaining_amount)} />
                       </span>
                     </div>
                     <div className="h-2 w-full overflow-hidden rounded-full bg-elevated">
                       <div
-                        className={`h-full rounded-full transition-[width] duration-500 ease-out ${barColor}`}
+                        className={`h-full rounded-full transition-[width] duration-500 ease-out ${barClass}`}
                         style={{ width: `${Math.min(100, Math.max(0, b.usage_percent))}%` }}
                       />
                     </div>
@@ -374,132 +594,238 @@ export function DashboardPage() {
               })}
             </div>
           )}
-        </section>
+        </div>
 
-        <section className="card-surface rounded-2xl p-5 lg:col-span-5">
-          <div className="mb-4 flex items-center justify-between gap-2">
-            <h2 className="text-base font-bold text-ink">Target Tabungan Bersama</h2>
+        {/* Jejak Terakhir */}
+        <div className="card-surface flex h-full flex-col gap-4 rounded-2xl p-4 sm:p-6 lg:col-span-6">
+          <header className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-semibold text-ink sm:text-lg">Jejak Terakhir</h2>
             <button
               type="button"
-              onClick={() => setActiveTab('goals')}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline"
+              onClick={() => setActiveTab('transactions')}
+              className="text-xs font-semibold text-accent hover:underline"
             >
-              <span>Kelola</span>
-              <ArrowRight className="h-3.5 w-3.5" />
+              Lihat semua
             </button>
-          </div>
+          </header>
 
-          {data.goals.length === 0 ? (
-            <p className="text-sm text-muted">Belum ada target tabungan aktif.</p>
+          {scopedTxs.length === 0 ? (
+            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-line py-8 text-center">
+              <p className="text-sm font-semibold text-ink">Belum ada catatan di bulan ini</p>
+              <p className="mt-1 text-xs text-muted">
+                Catat transaksi pertama agar ringkasan bulanan terisi.
+              </p>
+              <button
+                type="button"
+                onClick={() => openQuickEntry({ txType: 'EXPENSE' })}
+                className="tactile mt-3 inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-semibold text-accent-on"
+              >
+                <MatIcon name="add" size={16} />
+                <span>Catat Transaksi</span>
+              </button>
+            </div>
           ) : (
-            <div className="space-y-4">
-              {data.goals.slice(0, 3).map((g) => {
-                const pct =
-                  g.target_amount > 0
-                    ? Math.min(100, Math.round((g.current_amount / g.target_amount) * 100))
-                    : 0;
+            <div className="flex flex-col divide-y divide-line">
+              {scopedTxs.slice(0, 4).map((tx) => {
+                const wallet = data.wallets.find((w) => w.wallet_id === tx.wallet_id);
+                const isOut = tx.tx_type === 'EXPENSE' || tx.tx_type === 'GOAL_CONTRIBUTION';
+                const catMeta = getCategoryMeta(tx.category_key, tx.tx_type);
                 return (
-                  <div key={g.goal_id} className="rounded-xl border border-line bg-canvas/60 p-3.5">
-                    <div className="mb-1.5 flex items-center justify-between gap-2">
-                      <span className="text-sm font-bold text-ink">{g.title}</span>
-                      <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs font-bold text-accent tabular-nums">
-                        {pct}%
-                      </span>
-                    </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-elevated">
+                  <div
+                    key={tx.tx_id}
+                    className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
                       <div
-                        className="h-full rounded-full bg-accent transition-[width] duration-500 ease-out"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                    <div className="mt-2 flex items-center justify-between text-xs text-muted">
-                      <span>
-                        <MoneyText amount={g.current_amount} className="font-semibold text-ink" /> /{' '}
-                        <MoneyText amount={g.target_amount} />
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          openQuickEntry({ txType: 'GOAL_CONTRIBUTION', goalId: g.goal_id })
-                        }
-                        className="font-semibold text-accent hover:underline"
+                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                          tx.tx_type === 'INCOME'
+                            ? 'bg-income-soft text-income'
+                            : 'bg-elevated text-accent'
+                        }`}
                       >
-                        + Tabung
-                      </button>
+                        <MatIcon name={catMeta.icon} size={20} />
+                      </div>
+                      <div className="flex min-w-0 flex-col">
+                        <span className="truncate text-sm font-semibold text-ink">
+                          {tx.note || tx.category_key}
+                        </span>
+                        <span className="truncate text-xs text-muted">
+                          {formatShortDate(tx.occurred_at)} · {tx.created_by_name || tx.created_by}
+                          {wallet ? ` · ${wallet.ownership_type === 'SHARED' ? 'Bersama' : 'Pribadi'}` : ''}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-2">
+                      {tx.receipt_url && <ReceiptLinkButton receiptUrl={tx.receipt_url} compact />}
+                      <MoneyText
+                        amount={isOut ? -tx.amount : tx.amount}
+                        signed
+                        className={`text-sm font-semibold tabular-nums ${
+                          isOut ? 'text-expense' : 'text-income'
+                        }`}
+                      />
                     </div>
                   </div>
                 );
               })}
             </div>
           )}
-        </section>
-      </div>
-
-      {/* Recent Household Activity */}
-      <section className="card-surface rounded-2xl p-5">
-        <div className="mb-4 flex items-center justify-between gap-2">
-          <h2 className="text-base font-bold text-ink">Aktivitas Serumah Terbaru</h2>
-          <button
-            type="button"
-            onClick={() => setActiveTab('transactions')}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline"
-          >
-            <span>Semua transaksi</span>
-            <ArrowRight className="h-3.5 w-3.5" />
-          </button>
         </div>
-
-        {scopedTxs.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-line py-8 text-center">
-            <p className="text-sm font-semibold text-ink">Belum ada catatan di bulan ini</p>
-            <p className="mt-1 text-xs text-muted">
-              Mulai catat pengeluaran atau pemasukan keluarga agar ringkasan bulanan terisi.
-            </p>
-            <button
-              type="button"
-              onClick={() => openQuickEntry({ txType: 'EXPENSE' })}
-              className="tactile mt-4 inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-bold text-accent-on"
-            >
-              <Plus className="h-4 w-4" /> Catat Transaksi Pertama
-            </button>
-          </div>
-        ) : (
-          <div className="divide-y divide-line">
-            {scopedTxs.slice(0, 5).map((tx) => {
-              const wallet = data.wallets.find((w) => w.wallet_id === tx.wallet_id);
-              const isOut = tx.tx_type === 'EXPENSE' || tx.tx_type === 'GOAL_CONTRIBUTION';
-              return (
-                <div
-                  key={tx.tx_id}
-                  className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-semibold text-ink">{tx.note || tx.category_key}</span>
-                      {wallet && (
-                        <span className="rounded-full bg-elevated px-2 py-0.5 text-[11px] font-medium text-muted">
-                          {wallet.ownership_type === 'SHARED' ? 'Bersama' : 'Pribadi'} · {wallet.name}
-                        </span>
-                      )}
-                    </div>
-                    <div className="mt-0.5 text-xs text-muted tabular-nums">
-                      {formatShortDate(tx.occurred_at)} · {tx.created_by_name || tx.created_by}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    {tx.receipt_url && <ReceiptLinkButton receiptUrl={tx.receipt_url} compact />}
-                    <MoneyText
-                      amount={isOut ? -tx.amount : tx.amount}
-                      signed
-                      className={`text-sm font-bold ${isOut ? 'text-expense' : 'text-income'}`}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
       </section>
+
+      {/* Interactive Laporan Bulanan Modal (Stitch 1:1) */}
+      {reportModalOpen && report && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="report-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
+          onClick={() => setReportModalOpen(false)}
+        >
+          <div
+            className="animate-modal-pop flex w-full max-w-[460px] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Dark-Surface Top Summary Banner */}
+            <div className="flex flex-col gap-3 border-b border-dark-outline-variant bg-dark-surface p-5 text-dark-on-surface">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-dark-primary">
+                    Laporan Bulanan · Sakuruma
+                  </span>
+                  <h2 id="report-modal-title" className="text-lg font-bold text-dark-on-surface sm:text-xl">
+                    Laporan {report.monthName}
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setReportModalOpen(false)}
+                  aria-label="Tutup laporan bulanan"
+                  className="flex h-[44px] w-[44px] items-center justify-center rounded-full bg-dark-surface-variant text-dark-on-surface hover:opacity-90"
+                >
+                  <MatIcon name="close" size={20} />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <div className="flex flex-col gap-0.5 rounded-xl bg-dark-surface-variant p-2.5">
+                  <span className="text-[11px] text-dark-on-surface-variant">Masuk</span>
+                  <span className="text-xs font-semibold text-dark-income tabular-nums sm:text-sm">
+                    {maskAmounts ? 'Rp ••••••' : formatCompactIdr(report.totalIncome)}
+                  </span>
+                </div>
+                <div className="flex flex-col gap-0.5 rounded-xl bg-dark-surface-variant p-2.5">
+                  <span className="text-[11px] text-dark-on-surface-variant">Keluar</span>
+                  <span className="text-xs font-semibold text-dark-expense tabular-nums sm:text-sm">
+                    {maskAmounts ? 'Rp ••••••' : formatCompactIdr(report.totalExpense)}
+                  </span>
+                </div>
+                <div className="flex flex-col gap-0.5 rounded-xl border border-dark-primary/40 bg-dark-primary-container/40 p-2.5">
+                  <span className="text-[11px] font-medium text-dark-primary">Tersisa</span>
+                  <span className="text-xs font-semibold text-dark-on-surface tabular-nums sm:text-sm">
+                    {maskAmounts
+                      ? 'Rp ••••••'
+                      : `${report.netAmount >= 0 ? '+' : ''}${formatCompactIdr(report.netAmount)}`}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Modal Body */}
+            <div className="flex flex-col gap-4 p-5">
+              {/* Top 3 Categories */}
+              <div className="flex flex-col gap-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-semibold text-ink">Ke mana perginya?</span>
+                  <span className="text-[11px] font-medium text-muted">Top 3</span>
+                </div>
+
+                {report.topCategories.length === 0 ? (
+                  <p className="text-xs text-muted">Belum ada pengeluaran tercatat di bulan ini.</p>
+                ) : (
+                  <div className="flex flex-col gap-2.5">
+                    {report.topCategories.map((cat, idx) => {
+                      const barTone =
+                        idx === 0 ? 'bg-accent' : idx === 1 ? 'bg-income' : 'bg-warning';
+                      return (
+                        <div key={cat.categoryKey} className="flex flex-col gap-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate text-xs font-semibold text-ink">
+                              {cat.label}
+                            </span>
+                            <span className="shrink-0 text-[11px] font-medium text-muted tabular-nums">
+                              {maskAmounts ? 'Rp ••••••' : formatCompactIdr(cat.amount)} ({cat.percent}%)
+                            </span>
+                          </div>
+                          <div className="h-2 overflow-hidden rounded-full bg-elevated">
+                            <div
+                              className={`h-full rounded-full ${barTone}`}
+                              style={{ width: `${cat.percent}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Member Split */}
+              {report.memberSplits.length > 0 && (
+                <div className="grid grid-cols-2 gap-2.5">
+                  {report.memberSplits.slice(0, 2).map((mem, idx) => (
+                    <div
+                      key={mem.name}
+                      className="flex flex-col gap-1 rounded-xl border border-line bg-elevated/60 p-3"
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="truncate text-xs font-semibold text-ink">{mem.name}</span>
+                        <span
+                          className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+                            idx === 0 ? getToneClasses('primary') : getToneClasses('income')
+                          }`}
+                        >
+                          {mem.percent}%
+                        </span>
+                      </div>
+                      <MoneyText
+                        amount={mem.amount}
+                        className="text-sm font-semibold text-ink tabular-nums"
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Footer Actions */}
+              <div className="flex flex-col gap-3 border-t border-line pt-3">
+                <div className="flex items-center gap-1.5 text-muted">
+                  <MatIcon name="favorite" size={16} className="text-accent" />
+                  <span className="text-xs italic">Pelan-pelan, pasti sampai.</span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setReportModalOpen(false)}
+                    className="tactile min-h-[44px] rounded-full border border-line text-sm font-semibold text-ink hover:bg-elevated"
+                  >
+                    Tutup
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCopyReport}
+                    className="tactile inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-accent text-sm font-semibold text-accent-on hover:opacity-95"
+                  >
+                    <MatIcon name={copied ? 'check' : 'content_copy'} size={18} />
+                    <span>{copied ? 'Tersalin!' : 'Salin Ringkasan'}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
