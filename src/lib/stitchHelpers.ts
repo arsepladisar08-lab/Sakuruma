@@ -25,16 +25,16 @@ export function cycleDeckIndex(current: number, delta: number, length: number): 
 export function getToneClasses(tone: StitchTone): string {
   switch (tone) {
     case 'income':
-      return 'bg-income-soft text-income';
+      return 'bg-pastel-sage text-pastel-sage-ink';
     case 'warning':
-      return 'bg-warning-soft text-warning';
+      return 'bg-pastel-butter text-pastel-butter-ink';
     case 'expense':
-      return 'bg-expense-soft text-expense';
+      return 'bg-pastel-blush text-pastel-blush-ink';
     case 'neutral':
-      return 'bg-elevated text-ink';
+      return 'bg-pastel-sky text-pastel-sky-ink';
     case 'primary':
     default:
-      return 'bg-accent-soft text-accent';
+      return 'bg-pastel-peach text-pastel-peach-ink';
   }
 }
 

@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { type NavTab, useApp } from '../../context/AppContext';
 import { formatMonthLabel, shiftMonthKey } from '../../lib/format';
 import { IS_SIMULATION_MODE } from '../../lib/gasClient';
 import type { ScopeFilter } from '../../types/contract';
 import { SakurumaLogo } from '../ui/SakurumaLogo';
 import { MatIcon } from '../ui/StitchGraphics';
+import { EASE_PREMIUM, SPRING_SNAPPY } from '../ui/MotionPrimitives';
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -127,12 +129,22 @@ export function AppShell({ children }: AppShellProps) {
                     sidebarCollapsed ? 'justify-center px-0' : 'gap-3 px-3'
                   } ${
                     isActive
-                      ? 'bg-accent-soft text-accent'
-                      : 'text-muted hover:bg-elevated hover:text-ink'
+                      ? 'text-pastel-peach-ink'
+                      : 'text-muted hover:bg-elevated/80 hover:text-ink'
                   }`}
                 >
-                  <MatIcon name={item.icon} size={20} filled={isActive} />
-                  {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                  {isActive && (
+                    <motion.span
+                      layoutId="desktop-nav-active-pill"
+                      transition={SPRING_SNAPPY}
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-xl border border-pastel-peach-line/80 bg-pastel-peach"
+                    />
+                  )}
+                  <span className="relative z-10 inline-flex items-center">
+                    <MatIcon name={item.icon} size={20} filled={isActive} />
+                  </span>
+                  {!sidebarCollapsed && <span className="relative z-10 truncate">{item.label}</span>}
                   {sidebarCollapsed && (
                     <span className="pointer-events-none absolute left-full z-40 ml-3 whitespace-nowrap rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-semibold text-ink opacity-0 shadow-md transition-opacity group-hover:opacity-100">
                       {item.label}
@@ -227,8 +239,8 @@ export function AppShell({ children }: AppShellProps) {
               </button>
             </div>
 
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-income-soft px-2.5 py-1 text-[11px] font-medium text-income">
-              <span className="h-2 w-2 rounded-full bg-income" />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-pastel-sage-line bg-pastel-sage px-2.5 py-1 text-[11px] font-medium text-pastel-sage-ink">
+              <span className="h-2 w-2 rounded-full bg-pastel-sage-ink" />
               <span>Tersinkron</span>
             </span>
           </div>
@@ -240,22 +252,31 @@ export function AppShell({ children }: AppShellProps) {
               aria-label="Filter cakupan dompet"
               className="hidden items-center gap-1 rounded-full border border-line bg-elevated p-1 lg:inline-flex"
             >
-              {SCOPE_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  role="tab"
-                  aria-selected={scope === opt.value}
-                  onClick={() => setScope(opt.value)}
-                  className={`tactile min-h-[36px] rounded-full px-3.5 py-1 text-xs font-semibold transition-colors ${
-                    scope === opt.value
-                      ? 'bg-surface text-ink shadow-sm'
-                      : 'text-muted hover:text-ink'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
+              {SCOPE_OPTIONS.map((opt) => {
+                const active = scope === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setScope(opt.value)}
+                    className={`relative min-h-[36px] rounded-full px-3.5 py-1 text-xs font-semibold transition-colors ${
+                      active ? 'text-ink' : 'text-muted hover:text-ink'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="desktop-scope-pill"
+                        transition={SPRING_SNAPPY}
+                        aria-hidden="true"
+                        className="absolute inset-0 rounded-full bg-surface shadow-sm"
+                      />
+                    )}
+                    <span className="relative z-10">{opt.label}</span>
+                  </button>
+                );
+              })}
             </div>
 
             <button
@@ -352,8 +373,8 @@ export function AppShell({ children }: AppShellProps) {
               </button>
             </div>
 
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-income-soft px-2.5 py-1 text-[11px] font-medium text-income">
-              <span className="h-2 w-2 rounded-full bg-income" />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-pastel-sage-line bg-pastel-sage px-2.5 py-1 text-[11px] font-medium text-pastel-sage-ink">
+              <span className="h-2 w-2 rounded-full bg-pastel-sage-ink" />
               <span>Tersinkron</span>
             </span>
           </div>
@@ -364,22 +385,31 @@ export function AppShell({ children }: AppShellProps) {
               aria-label="Filter cakupan dompet"
               className="grid w-full grid-cols-3 gap-1 rounded-full border border-line bg-elevated p-1"
             >
-              {SCOPE_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  role="tab"
-                  aria-selected={scope === opt.value}
-                  onClick={() => setScope(opt.value)}
-                  className={`tactile min-h-[38px] rounded-full px-2 text-xs font-semibold transition-colors ${
-                    scope === opt.value
-                      ? 'bg-surface text-ink shadow-sm'
-                      : 'text-muted'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
+              {SCOPE_OPTIONS.map((opt) => {
+                const active = scope === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setScope(opt.value)}
+                    className={`relative min-h-[38px] rounded-full px-2 text-xs font-semibold transition-colors ${
+                      active ? 'text-ink' : 'text-muted'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="mobile-scope-pill"
+                        transition={SPRING_SNAPPY}
+                        aria-hidden="true"
+                        className="absolute inset-0 rounded-full bg-surface shadow-sm"
+                      />
+                    )}
+                    <span className="relative z-10">{opt.label}</span>
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>
@@ -390,118 +420,147 @@ export function AppShell({ children }: AppShellProps) {
         </main>
       </div>
 
-      {/* Mobile "Mau ke mana?" Lainnya Bottom Sheet (Stitch 1:1) */}
-      {moreOpen && (
-        <div
-          className="fixed inset-0 z-40 flex items-end justify-center bg-dark-background/60 md:hidden"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="more-sheet-title"
-          onClick={() => setMoreOpen(false)}
-        >
-          <div
-            className="animate-modal-pop flex w-full flex-col gap-4 rounded-t-2xl border-t border-line bg-surface p-4 pb-6"
-            onClick={(e) => e.stopPropagation()}
+      {/* Mobile "Mau ke mana?" Lainnya Bottom Sheet */}
+      <AnimatePresence>
+        {moreOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18, ease: EASE_PREMIUM }}
+            className="fixed inset-0 z-40 flex items-end justify-center bg-dark-background/55 backdrop-blur-[2px] md:hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="more-sheet-title"
+            onClick={() => setMoreOpen(false)}
           >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex flex-col">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-accent">
-                  Ruang Lainnya
-                </span>
-                <h2 id="more-sheet-title" className="text-lg font-semibold text-ink">
-                  Mau ke mana?
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setMoreOpen(false)}
-                aria-label="Tutup menu lainnya"
-                className="flex h-[44px] w-[44px] items-center justify-center rounded-full bg-elevated text-ink"
-              >
-                <MatIcon name="close" size={20} />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => navigateFromMore('goals')}
-                className={`tactile flex flex-col items-start gap-1.5 rounded-2xl border p-3.5 text-left ${
-                  activeTab === 'goals' ? 'border-accent/40 bg-accent-soft/50' : 'border-line bg-canvas'
-                }`}
-              >
-                <MatIcon name="savings" size={22} className="text-accent" />
-                <span className="text-sm font-semibold text-ink">Target</span>
-                <span className="text-xs text-muted">Rencana &amp; mimpi kita</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => navigateFromMore('wallets')}
-                className={`tactile flex flex-col items-start gap-1.5 rounded-2xl border p-3.5 text-left ${
-                  activeTab === 'wallets' ? 'border-accent/40 bg-accent-soft/50' : 'border-line bg-canvas'
-                }`}
-              >
-                <MatIcon name="account_balance_wallet" size={22} className="text-accent" />
-                <span className="text-sm font-semibold text-ink">Dompet</span>
-                <span className="text-xs text-muted">Saldo bersama &amp; pribadi</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => navigateFromMore('couple')}
-                className={`tactile flex flex-col items-start gap-1.5 rounded-2xl border p-3.5 text-left ${
-                  activeTab === 'couple' ? 'border-accent/40 bg-accent-soft/50' : 'border-line bg-canvas'
-                }`}
-              >
-                <MatIcon name="favorite" size={22} className="text-accent" />
-                <span className="text-sm font-semibold text-ink">Berdua</span>
-                <span className="text-xs text-muted">Check-in &amp; roulette</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => navigateFromMore('family')}
-                className={`tactile flex flex-col items-start gap-1.5 rounded-2xl border p-3.5 text-left ${
-                  activeTab === 'family' ? 'border-accent/40 bg-accent-soft/50' : 'border-line bg-canvas'
-                }`}
-              >
-                <MatIcon name="diversity_3" size={22} className="text-accent" />
-                <span className="text-sm font-semibold text-ink">Keluarga</span>
-                <span className="text-xs text-muted">Pertanyaan &amp; deck kartu</span>
-              </button>
-            </div>
-
-            {user?.role === 'ADMIN' && (
-              <button
-                type="button"
-                onClick={() => navigateFromMore('settings')}
-                className={`tactile flex items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-left ${
-                  activeTab === 'settings' ? 'border-accent/40 bg-accent-soft/50' : 'border-line bg-canvas'
-                }`}
-              >
-                <div className="flex flex-col">
-                  <span className="text-sm font-semibold text-ink">Pengaturan</span>
-                  <span className="text-xs text-muted">Anggota, privasi, dan koneksi Google Sheets</span>
-                </div>
-                <MatIcon name="arrow_forward" size={20} className="text-muted" />
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => {
-                setMoreOpen(false);
-                void logout();
-              }}
-              className="tactile flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-line bg-canvas px-4 text-xs font-semibold text-expense hover:bg-expense-soft"
+            <motion.div
+              initial={{ y: 44, opacity: 0.6 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 44, opacity: 0 }}
+              transition={SPRING_SNAPPY}
+              className="flex w-full flex-col gap-4 rounded-t-[26px] border-t border-line bg-surface p-4 pb-6 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
             >
-              <MatIcon name="logout" size={18} />
-              <span>Keluar dari Sakuruma</span>
-            </button>
-          </div>
-        </div>
-      )}
+              <div className="mx-auto h-1 w-10 rounded-full bg-line" aria-hidden="true" />
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-col">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-accent">
+                    Ruang Lainnya
+                  </span>
+                  <h2 id="more-sheet-title" className="text-lg font-semibold text-ink">
+                    Mau ke mana?
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMoreOpen(false)}
+                  aria-label="Tutup menu lainnya"
+                  className="flex h-[44px] w-[44px] items-center justify-center rounded-full bg-elevated text-ink"
+                >
+                  <MatIcon name="close" size={20} />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => navigateFromMore('goals')}
+                  className={`tactile flex flex-col items-start gap-2 rounded-2xl border p-3.5 text-left ${
+                    activeTab === 'goals'
+                      ? 'border-pastel-lavender-line bg-pastel-lavender'
+                      : 'border-pastel-lavender-line/70 bg-pastel-lavender/65'
+                  }`}
+                >
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-surface text-pastel-lavender-ink shadow-sm">
+                    <MatIcon name="savings" size={20} />
+                  </span>
+                  <span className="text-sm font-semibold text-ink">Target</span>
+                  <span className="text-xs text-muted">Rencana &amp; mimpi kita</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => navigateFromMore('wallets')}
+                  className={`tactile flex flex-col items-start gap-2 rounded-2xl border p-3.5 text-left ${
+                    activeTab === 'wallets'
+                      ? 'border-pastel-sky-line bg-pastel-sky'
+                      : 'border-pastel-sky-line/70 bg-pastel-sky/65'
+                  }`}
+                >
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-surface text-pastel-sky-ink shadow-sm">
+                    <MatIcon name="account_balance_wallet" size={20} />
+                  </span>
+                  <span className="text-sm font-semibold text-ink">Dompet</span>
+                  <span className="text-xs text-muted">Saldo bersama &amp; pribadi</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => navigateFromMore('couple')}
+                  className={`tactile flex flex-col items-start gap-2 rounded-2xl border p-3.5 text-left ${
+                    activeTab === 'couple'
+                      ? 'border-pastel-blush-line bg-pastel-blush'
+                      : 'border-pastel-blush-line/70 bg-pastel-blush/65'
+                  }`}
+                >
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-surface text-pastel-blush-ink shadow-sm">
+                    <MatIcon name="favorite" size={20} />
+                  </span>
+                  <span className="text-sm font-semibold text-ink">Berdua</span>
+                  <span className="text-xs text-muted">Check-in &amp; roulette</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => navigateFromMore('family')}
+                  className={`tactile flex flex-col items-start gap-2 rounded-2xl border p-3.5 text-left ${
+                    activeTab === 'family'
+                      ? 'border-pastel-sage-line bg-pastel-sage'
+                      : 'border-pastel-sage-line/70 bg-pastel-sage/65'
+                  }`}
+                >
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-surface text-pastel-sage-ink shadow-sm">
+                    <MatIcon name="diversity_3" size={20} />
+                  </span>
+                  <span className="text-sm font-semibold text-ink">Keluarga</span>
+                  <span className="text-xs text-muted">Pertanyaan &amp; deck kartu</span>
+                </button>
+              </div>
+
+              {user?.role === 'ADMIN' && (
+                <button
+                  type="button"
+                  onClick={() => navigateFromMore('settings')}
+                  className={`tactile flex items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-left ${
+                    activeTab === 'settings'
+                      ? 'border-pastel-peach-line bg-pastel-peach'
+                      : 'border-line bg-canvas'
+                  }`}
+                >
+                  <div className="flex flex-col">
+                    <span className="text-sm font-semibold text-ink">Pengaturan</span>
+                    <span className="text-xs text-muted">Anggota, privasi, dan koneksi Google Sheets</span>
+                  </div>
+                  <MatIcon name="arrow_forward" size={20} className="text-muted" />
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreOpen(false);
+                  void logout();
+                }}
+                className="tactile flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-line bg-canvas px-4 text-xs font-semibold text-expense hover:bg-expense-soft"
+              >
+                <MatIcon name="logout" size={18} />
+                <span>Keluar dari Sakuruma</span>
+              </button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Fixed 5-Slot Mobile Bottom Navigation Bar (Stitch 1:1) */}
       <nav
@@ -569,21 +628,28 @@ export function AppShell({ children }: AppShellProps) {
       </nav>
 
       {/* Toast Notification */}
-      {toast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className={`animate-modal-pop fixed bottom-20 right-4 z-50 max-w-sm rounded-xl border px-4 py-3 text-xs font-semibold shadow-lg md:bottom-6 ${
-            toast.tone === 'error'
-              ? 'border-expense/30 bg-expense-soft text-expense'
-              : toast.tone === 'info'
-              ? 'border-line bg-surface text-ink'
-              : 'border-income/30 bg-income-soft text-income'
-          }`}
-        >
-          {toast.text}
-        </div>
-      )}
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            key={toast.id}
+            role="status"
+            aria-live="polite"
+            initial={{ opacity: 0, y: 16, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.96 }}
+            transition={SPRING_SNAPPY}
+            className={`fixed bottom-20 right-4 z-50 max-w-sm rounded-2xl border px-4 py-3 text-xs font-semibold shadow-lg md:bottom-6 ${
+              toast.tone === 'error'
+                ? 'border-pastel-blush-line bg-pastel-blush text-pastel-blush-ink'
+                : toast.tone === 'info'
+                ? 'border-pastel-sky-line bg-pastel-sky text-pastel-sky-ink'
+                : 'border-pastel-sage-line bg-pastel-sage text-pastel-sage-ink'
+            }`}
+          >
+            {toast.text}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

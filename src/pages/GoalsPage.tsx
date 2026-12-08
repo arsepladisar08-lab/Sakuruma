@@ -1,11 +1,19 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { useApp } from '../context/AppContext';
 import { callGas, getCachedGas, isGasSuccess } from '../lib/gasClient';
-import { cycleDeckIndex, getGoalVisual, getToneClasses } from '../lib/stitchHelpers';
+import { getGoalVisual, getToneClasses } from '../lib/stitchHelpers';
 import type { GoalMilestoneSummary, GoalRecord, WalletRecord } from '../types/contract';
 import { MoneyText } from '../components/ui/MoneyText';
 import { PinStepUpModal } from '../components/security/PinStepUpModal';
 import { DottedJourneyIllustration, MatIcon } from '../components/ui/StitchGraphics';
+import { SwipeableCardStack } from '../components/ui/SwipeableCardStack';
+import {
+  EASE_PREMIUM,
+  SPRING_SNAPPY,
+  StaggerContainer,
+  StaggerItem,
+} from '../components/ui/MotionPrimitives';
 
 /**
  * Gate U-12 / Stitch 1:1:
@@ -18,7 +26,6 @@ export default function GoalsPage() {
   const [milestonesByGoal, setMilestonesByGoal] = useState<Record<string, GoalMilestoneSummary>>({});
   const [loading, setLoading] = useState(true);
   const [selectedIdx, setSelectedIdx] = useState(0);
-  const touchStartX = useRef<number | null>(null);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<GoalRecord | null>(null);
@@ -128,45 +135,9 @@ export default function GoalsPage() {
   };
 
   const safeIdx = goals.length > 0 ? selectedIdx % goals.length : 0;
-  const activeGoal = goals[safeIdx] ?? null;
-  const activePct =
-    activeGoal && activeGoal.target_amount > 0
-      ? Math.min(100, Math.round((activeGoal.current_amount / activeGoal.target_amount) * 100))
-      : 0;
-  const activeRem = activeGoal ? Math.max(0, activeGoal.target_amount - activeGoal.current_amount) : 0;
-  const activeWalletName =
-    wallets.find((w) => w.wallet_id === activeGoal?.default_wallet_id)?.name || 'Dompet Bersama';
-  const activeVisual = activeGoal
-    ? getGoalVisual(activeGoal.title, safeIdx)
-    : { icon: 'shield', tone: 'primary' as const };
-
-  const activeMilestones = activeGoal
-    ? milestonesByGoal[activeGoal.goal_id]?.milestones ||
-      [25, 50, 75, 100].map((tp) => ({
-        milestone_id: `${activeGoal.goal_id}_${tp}`,
-        goal_id: activeGoal.goal_id,
-        title: `${tp}%`,
-        target_percent: tp,
-        achieved_at: activePct >= tp ? activeGoal.updated_at : null,
-        badge_key: tp === 100 ? 'trophy' : 'award',
-      }))
-    : [];
-
-  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    touchStartX.current = e.touches[0]?.clientX ?? null;
-  };
-
-  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (touchStartX.current === null || goals.length <= 1) return;
-    const delta = (e.changedTouches[0]?.clientX ?? touchStartX.current) - touchStartX.current;
-    touchStartX.current = null;
-    if (Math.abs(delta) > 36) {
-      setSelectedIdx((prev) => cycleDeckIndex(prev, delta < 0 ? 1 : -1, goals.length));
-    }
-  };
 
   return (
-    <div className="animate-page-enter flex flex-col gap-5 md:gap-6">
+    <div className="flex flex-col gap-5 md:gap-6">
       {/* Stitch Editorial Header */}
       <section className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1">
@@ -220,160 +191,187 @@ export default function GoalsPage() {
         </div>
       ) : (
         <section className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12 lg:gap-6">
-          {/* Interactive 3-Layer Stacked Goal Deck (7 cols) */}
-          <div
-            className="relative select-none pb-3 pr-2.5 sm:pr-3 lg:col-span-7"
-            onTouchStart={handleTouchStart}
-            onTouchEnd={handleTouchEnd}
-          >
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 translate-x-2.5 translate-y-2.5 rounded-2xl border border-warning/25 bg-warning-soft opacity-85 sm:translate-x-3 sm:translate-y-3"
-            />
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 translate-x-1 translate-y-1 rounded-2xl border border-income/25 bg-income-soft opacity-95 sm:translate-x-1.5 sm:translate-y-1.5"
-            />
+          {/* Physics-Driven Swipeable 3-Layer Goal Stack (7 cols) */}
+          <div className="lg:col-span-7">
+            <SwipeableCardStack
+              items={goals}
+              activeIndex={safeIdx}
+              onIndexChange={setSelectedIdx}
+              getKey={(g) => g.goal_id}
+              layerThemes={['lavender', 'peach', 'sage']}
+              minHeightClass="min-h-[320px]"
+              ariaLabel="Tumpukan kartu target tabungan bersama"
+              testId="goals-card-stack"
+              renderCard={(goal, idx, { goNext, goPrev }) => {
+                const pct =
+                  goal.target_amount > 0
+                    ? Math.min(100, Math.round((goal.current_amount / goal.target_amount) * 100))
+                    : 0;
+                const rem = Math.max(0, goal.target_amount - goal.current_amount);
+                const wName =
+                  wallets.find((w) => w.wallet_id === goal.default_wallet_id)?.name || 'Dompet Bersama';
+                const visual = getGoalVisual(goal.title, idx);
+                const milestones =
+                  milestonesByGoal[goal.goal_id]?.milestones ||
+                  [25, 50, 75, 100].map((tp) => ({
+                    milestone_id: `${goal.goal_id}_${tp}`,
+                    goal_id: goal.goal_id,
+                    title: `${tp}%`,
+                    target_percent: tp,
+                    achieved_at: pct >= tp ? goal.updated_at : null,
+                    badge_key: tp === 100 ? 'trophy' : 'award',
+                  }));
 
-            {activeGoal && (
-              <article className="relative z-10 flex h-full flex-col justify-between gap-4 rounded-2xl border border-accent/25 bg-accent-soft p-5 shadow-sm sm:p-6">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="inline-flex items-center gap-2">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface text-accent">
-                      <MatIcon name={activeVisual.icon} size={20} />
-                    </span>
-                    <span className="rounded-full bg-surface px-3 py-1 text-[11px] font-semibold text-ink">
-                      {activeGoal.status === 'COMPLETED' ? 'Tercapai' : 'Aktif · Bersama'}
-                    </span>
-                  </div>
-                  <span className="text-[11px] font-medium text-accent">
-                    Dompet: {activeWalletName}
-                  </span>
-                </div>
-
-                <div className="flex flex-col gap-1">
-                  <h2 className="text-lg font-semibold text-ink sm:text-[22px] sm:leading-7">
-                    {activeGoal.title}
-                  </h2>
-                  <p className="text-xs text-muted tabular-nums">
-                    <MoneyText amount={activeGoal.current_amount} /> dari{' '}
-                    <MoneyText amount={activeGoal.target_amount} />
-                  </p>
-                </div>
-
-                {/* Percentage + Dotted Journey Path Illustration */}
-                <div className="flex items-end justify-between gap-3">
-                  <div className="flex flex-col">
-                    <span className="text-[28px] font-bold leading-[36px] text-ink tabular-nums sm:text-[40px] sm:leading-[48px]">
-                      {activePct}%
-                    </span>
-                    <span className="text-xs font-semibold text-muted tabular-nums">
-                      Sisa <MoneyText amount={activeRem} />
-                    </span>
-                  </div>
-
-                  <div className="flex flex-col items-end gap-1" aria-hidden="true">
-                    <DottedJourneyIllustration width={96} height={42} />
-                    <span className="text-[11px] font-medium text-accent">Pelan-pelan sampai</span>
-                  </div>
-                </div>
-
-                <div className="h-2.5 w-full overflow-hidden rounded-full bg-surface/80">
-                  <div
-                    className="h-full rounded-full bg-accent transition-[width] duration-500 ease-out"
-                    style={{ width: `${activePct}%` }}
-                  />
-                </div>
-
-                {/* Milestone Quest Chips (25/50/75/100%) */}
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {activeMilestones.map((ms) => {
-                    const done = Boolean(ms.achieved_at) || activePct >= ms.target_percent;
-                    return (
-                      <span
-                        key={ms.milestone_id}
-                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums ${
-                          done ? 'bg-income-soft text-income' : 'bg-surface/75 text-muted'
-                        }`}
-                      >
-                        <MatIcon
-                          name={ms.target_percent === 100 ? 'emoji_events' : 'military_tech'}
-                          size={13}
-                        />
-                        <span>{ms.target_percent}%</span>
+                return (
+                  <article className="flex h-full min-h-[320px] flex-col justify-between gap-4 p-5 sm:p-6">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="inline-flex items-center gap-2">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface text-pastel-lavender-ink shadow-sm">
+                          <MatIcon name={visual.icon} size={20} />
+                        </span>
+                        <span className="rounded-full bg-surface/90 px-3 py-1 text-[11px] font-semibold text-ink">
+                          {goal.status === 'COMPLETED' ? 'Tercapai' : 'Aktif · Bersama'}
+                        </span>
+                      </div>
+                      <span className="text-[11px] font-semibold text-pastel-lavender-ink">
+                        Dompet: {wName}
                       </span>
-                    );
-                  })}
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        openQuickEntry({ txType: 'GOAL_CONTRIBUTION', goalId: activeGoal.goal_id })
-                      }
-                      className="tactile min-h-[44px] rounded-xl bg-accent px-4 text-xs font-semibold text-accent-on hover:opacity-95"
-                    >
-                      + Tabung
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        openQuickEntry({ txType: 'GOAL_WITHDRAWAL', goalId: activeGoal.goal_id })
-                      }
-                      className="tactile min-h-[44px] rounded-xl border border-line bg-surface px-4 text-xs font-semibold text-ink hover:bg-elevated"
-                    >
-                      Tarik
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openEdit(activeGoal)}
-                      className="tactile min-h-[44px] rounded-xl px-3 text-xs font-semibold text-muted hover:text-ink"
-                    >
-                      Edit
-                    </button>
-                    {user?.role === 'ADMIN' && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPinError(null);
-                          setArchiveTarget(activeGoal);
-                        }}
-                        aria-label={`Arsipkan target ${activeGoal.title}`}
-                        className="tactile inline-flex min-h-[44px] items-center justify-center rounded-xl px-2.5 text-muted hover:bg-expense-soft hover:text-expense"
-                      >
-                        <MatIcon name="archive" size={18} />
-                      </button>
-                    )}
-                  </div>
-
-                  {goals.length > 1 && (
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedIdx((p) => cycleDeckIndex(p, -1, goals.length))}
-                        aria-label="Target sebelumnya"
-                        className="tactile flex h-9 w-9 items-center justify-center rounded-full bg-surface/80 text-ink"
-                      >
-                        <MatIcon name="chevron_left" size={18} />
-                      </button>
-                      <span className="px-1 text-xs font-semibold text-ink tabular-nums">
-                        {safeIdx + 1} / {goals.length}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedIdx((p) => cycleDeckIndex(p, 1, goals.length))}
-                        aria-label="Target berikutnya"
-                        className="tactile flex h-9 w-9 items-center justify-center rounded-full bg-surface/80 text-ink"
-                      >
-                        <MatIcon name="chevron_right" size={18} />
-                      </button>
                     </div>
-                  )}
-                </div>
-              </article>
-            )}
+
+                    <div className="flex flex-col gap-1">
+                      <h2 className="text-lg font-semibold text-ink sm:text-[22px] sm:leading-7">
+                        {goal.title}
+                      </h2>
+                      <p className="text-xs text-muted tabular-nums">
+                        <MoneyText amount={goal.current_amount} /> dari{' '}
+                        <MoneyText amount={goal.target_amount} />
+                      </p>
+                    </div>
+
+                    {/* Percentage + Dotted Journey Path Illustration (Gate U-12: no projected completion dates) */}
+                    <div className="flex items-end justify-between gap-3">
+                      <div className="flex flex-col">
+                        <span className="text-[28px] font-bold leading-[36px] text-ink tabular-nums sm:text-[40px] sm:leading-[48px]">
+                          {pct}%
+                        </span>
+                        <span className="text-xs font-semibold text-muted tabular-nums">
+                          Sisa <MoneyText amount={rem} />
+                        </span>
+                      </div>
+
+                      <div className="flex flex-col items-end gap-1" aria-hidden="true">
+                        <DottedJourneyIllustration width={96} height={42} />
+                        <span className="text-[11px] font-medium text-pastel-lavender-ink">
+                          Pelan-pelan sampai
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-surface/80">
+                      <motion.div
+                        className="h-full rounded-full bg-pastel-lavender-ink"
+                        initial={{ width: 0 }}
+                        animate={{ width: `${pct}%` }}
+                        transition={{ duration: 0.55, ease: EASE_PREMIUM }}
+                      />
+                    </div>
+
+                    {/* Milestone Quest Chips (25/50/75/100%) */}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {milestones.map((ms) => {
+                        const done = Boolean(ms.achieved_at) || pct >= ms.target_percent;
+                        return (
+                          <span
+                            key={ms.milestone_id}
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+                              done
+                                ? 'border border-pastel-sage-line bg-pastel-sage text-pastel-sage-ink'
+                                : 'bg-surface/80 text-muted'
+                            }`}
+                          >
+                            <MatIcon
+                              name={ms.target_percent === 100 ? 'emoji_events' : 'military_tech'}
+                              size={13}
+                            />
+                            <span>{ms.target_percent}%</span>
+                          </span>
+                        );
+                      })}
+                    </div>
+
+                    <div
+                      className="flex flex-wrap items-center justify-between gap-2 pt-2"
+                      onPointerDown={(e) => e.stopPropagation()}
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openQuickEntry({ txType: 'GOAL_CONTRIBUTION', goalId: goal.goal_id })
+                          }
+                          className="tactile min-h-[44px] rounded-xl bg-accent px-4 text-xs font-semibold text-accent-on hover:opacity-95"
+                        >
+                          + Tabung
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openQuickEntry({ txType: 'GOAL_WITHDRAWAL', goalId: goal.goal_id })
+                          }
+                          className="tactile min-h-[44px] rounded-xl border border-line bg-surface px-4 text-xs font-semibold text-ink hover:bg-elevated"
+                        >
+                          Tarik
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEdit(goal)}
+                          className="tactile min-h-[44px] rounded-xl px-3 text-xs font-semibold text-muted hover:text-ink"
+                        >
+                          Edit
+                        </button>
+                        {user?.role === 'ADMIN' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPinError(null);
+                              setArchiveTarget(goal);
+                            }}
+                            aria-label={`Arsipkan target ${goal.title}`}
+                            className="tactile inline-flex min-h-[44px] items-center justify-center rounded-xl px-2.5 text-muted hover:bg-pastel-blush hover:text-pastel-blush-ink"
+                          >
+                            <MatIcon name="archive" size={18} />
+                          </button>
+                        )}
+                      </div>
+
+                      {goals.length > 1 && (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={goPrev}
+                            aria-label="Target sebelumnya"
+                            className="tactile flex h-9 w-9 items-center justify-center rounded-full bg-surface/90 text-ink shadow-sm"
+                          >
+                            <MatIcon name="chevron_left" size={18} />
+                          </button>
+                          <span className="px-1 text-xs font-semibold text-ink tabular-nums">
+                            {idx + 1} / {goals.length}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={goNext}
+                            aria-label="Target berikutnya"
+                            className="tactile flex h-9 w-9 items-center justify-center rounded-full bg-surface/90 text-ink shadow-sm"
+                          >
+                            <MatIcon name="chevron_right" size={18} />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </article>
+                );
+              }}
+            />
           </div>
 
           {/* Quick-Select Daftar Target List (5 cols) */}
@@ -383,7 +381,7 @@ export default function GoalsPage() {
               <span className="text-[11px] font-medium text-muted">Ketuk untuk pilih</span>
             </div>
 
-            <div className="flex flex-1 flex-col gap-2">
+            <StaggerContainer className="flex flex-1 flex-col gap-2">
               {goals.map((g, idx) => {
                 const pct =
                   g.target_amount > 0
@@ -395,134 +393,153 @@ export default function GoalsPage() {
                 const selected = idx === safeIdx;
 
                 return (
-                  <button
-                    key={g.goal_id}
-                    type="button"
-                    onClick={() => setSelectedIdx(idx)}
-                    className={`tactile flex w-full items-center justify-between gap-3 rounded-xl border p-3 text-left transition-colors ${
-                      selected
-                        ? 'border-accent/35 bg-accent-soft/65'
-                        : 'border-line bg-canvas hover:bg-elevated/60'
-                    }`}
-                  >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <span
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
-                          selected ? 'bg-surface text-accent' : getToneClasses(vis.tone)
-                        }`}
-                      >
-                        <MatIcon name={vis.icon} size={18} />
-                      </span>
-                      <div className="flex min-w-0 flex-col">
-                        <span className="truncate text-sm font-semibold text-ink">{g.title}</span>
-                        <span className="truncate text-xs text-muted tabular-nums">
-                          {wName} · <MoneyText amount={g.current_amount} />
-                        </span>
-                      </div>
-                    </div>
-                    <span
-                      className={`shrink-0 text-base font-semibold tabular-nums ${
-                        selected ? 'text-accent' : pct >= 70 ? 'text-income' : 'text-muted'
+                  <StaggerItem key={g.goal_id} interactive>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedIdx(idx)}
+                      className={`tactile flex w-full items-center justify-between gap-3 rounded-xl border p-3 text-left transition-colors ${
+                        selected
+                          ? 'border-pastel-lavender-line bg-pastel-lavender/70'
+                          : 'border-line bg-canvas hover:bg-elevated/60'
                       }`}
                     >
-                      {pct}%
-                    </span>
-                  </button>
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                            selected
+                              ? 'bg-surface text-pastel-lavender-ink shadow-sm'
+                              : getToneClasses(vis.tone)
+                          }`}
+                        >
+                          <MatIcon name={vis.icon} size={18} />
+                        </span>
+                        <div className="flex min-w-0 flex-col">
+                          <span className="truncate text-sm font-semibold text-ink">{g.title}</span>
+                          <span className="truncate text-xs text-muted tabular-nums">
+                            {wName} · <MoneyText amount={g.current_amount} />
+                          </span>
+                        </div>
+                      </div>
+                      <span
+                        className={`shrink-0 text-base font-semibold tabular-nums ${
+                          selected
+                            ? 'text-pastel-lavender-ink'
+                            : pct >= 70
+                            ? 'text-pastel-sage-ink'
+                            : 'text-muted'
+                        }`}
+                      >
+                        {pct}%
+                      </span>
+                    </button>
+                  </StaggerItem>
                 );
               })}
-            </div>
+            </StaggerContainer>
           </div>
         </section>
       )}
 
       {/* Create/Edit Goal Modal */}
-      {modalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setModalOpen(false)}
-        >
-          <div
-            className="animate-modal-pop card-surface w-full max-w-md rounded-2xl p-6"
-            onClick={(e) => e.stopPropagation()}
+      <AnimatePresence>
+        {modalOpen && (
+          <motion.div
+            key="goal-modal-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18, ease: EASE_PREMIUM }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
+            role="dialog"
+            aria-modal="true"
+            onClick={() => setModalOpen(false)}
           >
-            <h2 className="text-base font-bold text-ink">
-              {editing ? 'Edit Target Tabungan' : 'Tambah Target Tabungan'}
-            </h2>
-            <form onSubmit={handleSave} className="mt-4 space-y-4">
-              <div>
-                <label htmlFor="goal-title" className="mb-1 block text-xs font-semibold text-muted">
-                  Nama Target
-                </label>
-                <input
-                  id="goal-title"
-                  type="text"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Mis. Dana Darurat Keluarga"
-                  className="min-h-[44px] w-full rounded-xl border border-line bg-canvas px-3 text-sm text-ink"
-                  required
-                />
-              </div>
-
-              <div>
-                <label htmlFor="goal-target" className="mb-1 block text-xs font-semibold text-muted">
-                  Nominal Target (IDR)
-                </label>
-                <input
-                  id="goal-target"
-                  type="text"
-                  inputMode="numeric"
-                  value={targetAmount}
-                  onChange={(e) => setTargetAmount(e.target.value)}
-                  placeholder="25000000"
-                  className="min-h-[44px] w-full rounded-xl border border-line bg-canvas px-3 text-sm text-ink tabular-nums"
-                  required
-                />
-              </div>
-
-              {!editing && (
+            <motion.div
+              key="goal-modal-card"
+              initial={{ opacity: 0, y: 18, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 12, scale: 0.96 }}
+              transition={SPRING_SNAPPY}
+              className="card-surface w-full max-w-md rounded-2xl p-6 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <h2 className="text-base font-bold text-ink">
+                {editing ? 'Edit Target Tabungan' : 'Tambah Target Tabungan'}
+              </h2>
+              <form onSubmit={handleSave} className="mt-4 space-y-4">
                 <div>
-                  <label htmlFor="goal-wal" className="mb-1 block text-xs font-semibold text-muted">
-                    Dompet Sumber Utama (Opsional)
+                  <label htmlFor="goal-title" className="mb-1 block text-xs font-semibold text-muted">
+                    Nama Target
                   </label>
-                  <select
-                    id="goal-wal"
-                    value={defaultWalletId}
-                    onChange={(e) => setDefaultWalletId(e.target.value)}
+                  <input
+                    id="goal-title"
+                    type="text"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="Mis. Dana Darurat Keluarga"
                     className="min-h-[44px] w-full rounded-xl border border-line bg-canvas px-3 text-sm text-ink"
-                  >
-                    <option value="">— Pilih nanti —</option>
-                    {wallets.map((w) => (
-                      <option key={w.wallet_id} value={w.wallet_id}>
-                        {w.name}
-                      </option>
-                    ))}
-                  </select>
+                    required
+                  />
                 </div>
-              )}
 
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="min-h-[44px] rounded-xl border border-line px-4 text-xs font-semibold text-ink"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="min-h-[44px] rounded-xl bg-accent px-4 text-xs font-semibold text-accent-on"
-                >
-                  {saving ? 'Menyimpan...' : 'Simpan'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+                <div>
+                  <label htmlFor="goal-target" className="mb-1 block text-xs font-semibold text-muted">
+                    Nominal Target (IDR)
+                  </label>
+                  <input
+                    id="goal-target"
+                    type="text"
+                    inputMode="numeric"
+                    value={targetAmount}
+                    onChange={(e) => setTargetAmount(e.target.value)}
+                    placeholder="25000000"
+                    className="min-h-[44px] w-full rounded-xl border border-line bg-canvas px-3 text-sm text-ink tabular-nums"
+                    required
+                  />
+                </div>
+
+                {!editing && (
+                  <div>
+                    <label htmlFor="goal-wal" className="mb-1 block text-xs font-semibold text-muted">
+                      Dompet Sumber Utama (Opsional)
+                    </label>
+                    <select
+                      id="goal-wal"
+                      value={defaultWalletId}
+                      onChange={(e) => setDefaultWalletId(e.target.value)}
+                      className="min-h-[44px] w-full rounded-xl border border-line bg-canvas px-3 text-sm text-ink"
+                    >
+                      <option value="">— Pilih nanti —</option>
+                      {wallets.map((w) => (
+                        <option key={w.wallet_id} value={w.wallet_id}>
+                          {w.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setModalOpen(false)}
+                    className="min-h-[44px] rounded-xl border border-line px-4 text-xs font-semibold text-ink"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="min-h-[44px] rounded-xl bg-accent px-4 text-xs font-semibold text-accent-on"
+                  >
+                    {saving ? 'Menyimpan...' : 'Simpan'}
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <PinStepUpModal
         open={Boolean(archiveTarget)}

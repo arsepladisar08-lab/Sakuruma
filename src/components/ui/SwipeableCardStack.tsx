@@ -79,8 +79,9 @@ const SwipeableFrontCard = forwardRef<HTMLDivElement, FrontCardProps>(function S
   const handleDragEnd = (_event: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
     setIsDragging(false);
     if (!canSwipe) return;
-    const swipedLeft = info.offset.x < -64 || info.velocity.x < -420;
-    const swipedRight = info.offset.x > 64 || info.velocity.x > 420;
+    const currentX = localX.get();
+    const swipedLeft = info.offset.x < -56 || currentX < -56 || info.velocity.x < -380;
+    const swipedRight = info.offset.x > 56 || currentX > 56 || info.velocity.x > 380;
     if (swipedLeft) {
       onGoNext();
     } else if (swipedRight) {
@@ -128,7 +129,6 @@ const SwipeableFrontCard = forwardRef<HTMLDivElement, FrontCardProps>(function S
       initial="enter"
       animate="center"
       exit="exit"
-      whileHover={canSwipe ? { y: -2 } : undefined}
       className={`relative z-[3] h-full w-full rounded-[22px] border ${frontTheme} ${
         canSwipe ? 'cursor-grab active:cursor-grabbing' : ''
       }`}

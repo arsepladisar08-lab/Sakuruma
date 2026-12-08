@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { useApp } from '../context/AppContext';
 import { callGas, getCachedGas, isGasSuccess } from '../lib/gasClient';
 import { formatMonthLabel, formatShortDate } from '../lib/format';
@@ -9,14 +10,23 @@ import {
   getGoalVisual,
   getToneClasses,
 } from '../lib/stitchHelpers';
+import { buildCategoryDonutSegments } from '../lib/chartData';
 import type { DashboardSummaryData, TransactionRecord } from '../types/contract';
 import { MoneyText } from '../components/ui/MoneyText';
 import { MatIcon } from '../components/ui/StitchGraphics';
+import { CategoryDonutChart } from '../components/charts/FinanceCharts';
+import {
+  EASE_PREMIUM,
+  SegmentedTabs,
+  StaggerContainer,
+  StaggerItem,
+} from '../components/ui/MotionPrimitives';
 
 export default function BudgetsPage() {
   const {
     user,
     monthKey,
+    maskAmounts,
     budgetsSubTab,
     setBudgetsSubTab,
     setActiveTab,
@@ -102,6 +112,11 @@ export default function BudgetsPage() {
     return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
   }, [incomeTxs]);
 
+  const budgetDonutSegments = useMemo(
+    () => buildCategoryDonutSegments(summary?.budgets || [], txs, 5),
+    [summary?.budgets, txs]
+  );
+
   if (loading) {
     return (
       <div className="flex flex-col gap-5">
@@ -139,14 +154,26 @@ export default function BudgetsPage() {
 
   const heroStatus =
     budgetPct > 100
-      ? { label: `Melebihi · ${budgetPct}% terpakai`, pill: 'bg-expense-soft text-expense', bar: 'bg-expense' }
-      : budgetPct >= 80
-      ? { label: `Waspada · ${budgetPct}% terpakai`, pill: 'bg-warning-soft text-warning', bar: 'bg-warning' }
-      : { label: `Aman · ${budgetPct}% terpakai`, pill: 'bg-income-soft text-income', bar: 'bg-accent' };
+      ? {
+          label: `Melebihi · ${budgetPct}% terpakai`,
+          pill: 'border border-pastel-blush-line bg-pastel-blush text-pastel-blush-ink',
+          bar: 'bg-pastel-blush-ink',
+        }
+      : budgetPct >= 75
+      ? {
+          label: `Hati-hati · ${budgetPct}% terpakai`,
+          pill: 'border border-pastel-butter-line bg-pastel-butter text-pastel-butter-ink',
+          bar: 'bg-pastel-butter-ink',
+        }
+      : {
+          label: `Aman · ${budgetPct}% terpakai`,
+          pill: 'border border-pastel-sage-line bg-pastel-sage text-pastel-sage-ink',
+          bar: 'bg-pastel-sage-ink',
+        };
 
   return (
-    <div className="animate-page-enter flex flex-col gap-5 md:gap-6">
-      {/* Stitch Editorial Header + 3-Tab Segmented Switcher */}
+    <div className="flex flex-col gap-5 md:gap-6">
+      {/* Editorial Header + Spring Segmented Switcher */}
       <section className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-accent">
@@ -160,222 +187,240 @@ export default function BudgetsPage() {
           </p>
         </div>
 
-        <div
-          role="tablist"
-          aria-label="Mode tampilan anggaran"
-          className="inline-flex w-full items-center gap-1 rounded-full border border-line bg-surface p-1 sm:w-auto"
-        >
-          {[
-            { id: 'bujet' as const, label: 'Bujet' },
-            { id: 'masuk' as const, label: 'Pemasukan' },
-            { id: 'tabung' as const, label: 'Tabungan' },
-          ].map((tabItem) => {
-            const active = budgetsSubTab === tabItem.id;
-            return (
-              <button
-                key={tabItem.id}
-                role="tab"
-                type="button"
-                aria-selected={active}
-                onClick={() => setBudgetsSubTab(tabItem.id)}
-                className={`tactile min-h-[40px] flex-1 rounded-full px-4 text-xs font-semibold transition-colors sm:flex-none ${
-                  active
-                    ? 'bg-dark-surface text-dark-on-surface dark:bg-accent dark:text-accent-on'
-                    : 'text-muted hover:text-ink'
-                }`}
-              >
-                {tabItem.label}
-              </button>
-            );
-          })}
-        </div>
+        <SegmentedTabs
+          value={budgetsSubTab}
+          onChange={setBudgetsSubTab}
+          layoutId="budgets-subtab-pill"
+          ariaLabel="Mode tampilan anggaran"
+          className="w-full sm:w-auto"
+          options={[
+            { id: 'bujet', label: 'Bujet' },
+            { id: 'masuk', label: 'Pemasukan' },
+            { id: 'tabung', label: 'Tabungan' },
+          ]}
+        />
       </section>
 
-      {/* PANEL 1: BUJET */}
-      {budgetsSubTab === 'bujet' && (
-        <div className="flex flex-col gap-5 md:gap-6">
-          {/* Summary Hero Card (Stitch 1:1) */}
-          <section className="card-surface flex flex-col gap-4 rounded-2xl p-5 sm:p-6">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-                Sisa Jatah {monthName}
-              </span>
-              <span
-                className={`rounded-full px-3 py-1 text-[11px] font-semibold tabular-nums ${heroStatus.pill}`}
-              >
-                {heroStatus.label}
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-baseline gap-3">
-              <span className="text-[28px] font-bold leading-[36px] text-ink tabular-nums sm:text-[40px] sm:leading-[48px]">
-                <MoneyText amount={summary.total_budget_remaining} />
-              </span>
-              <span className="text-sm text-muted tabular-nums">
-                tersisa dari <MoneyText amount={summary.total_budget_limit} />
-              </span>
-            </div>
-
-            <div className="h-2.5 w-full overflow-hidden rounded-full bg-elevated">
-              <div
-                className={`h-full rounded-full transition-[width] duration-500 ease-out ${heroStatus.bar}`}
-                style={{ width: `${Math.min(100, Math.max(0, budgetPct))}%` }}
-              />
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 pt-2 sm:grid-cols-3">
-              <div className="flex flex-col gap-0.5 rounded-xl bg-elevated p-3.5">
-                <span className="text-[11px] font-medium text-muted">Total Batas Anggaran</span>
-                <span className="text-base font-semibold text-ink tabular-nums">
-                  <MoneyText amount={summary.total_budget_limit} />
-                </span>
-              </div>
-              <div className="flex flex-col gap-0.5 rounded-xl bg-elevated p-3.5">
-                <span className="text-[11px] font-medium text-muted">Total Terpakai</span>
-                <span className="text-base font-semibold text-expense tabular-nums">
-                  <MoneyText amount={summary.total_budget_spent} />
-                </span>
-              </div>
-              <div className="flex flex-col gap-0.5 rounded-xl bg-elevated p-3.5">
-                <span className="text-[11px] font-medium text-muted">Rata-rata per Hari</span>
-                <span className="text-base font-semibold text-ink tabular-nums">
-                  <MoneyText amount={dailyAvg} />
-                </span>
-              </div>
-            </div>
-          </section>
-
-          {/* 2-Column Category Budget Cards with Icon Badges */}
-          {summary.budgets.length === 0 ? (
-            <div className="card-surface rounded-2xl py-10 text-center text-sm text-muted">
-              Admin belum mengatur pos anggaran untuk bulan ini.
-            </div>
-          ) : (
-            <section className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-2">
-              {summary.budgets.map((b) => {
-                const isOver = b.remaining_amount < 0 || b.usage_percent > 100;
-                const isWarn = !isOver && b.usage_percent >= 80;
-                const statusTone = isOver
-                  ? {
-                      pill: 'bg-expense-soft text-expense',
-                      iconBox: 'bg-expense-soft text-expense',
-                      bar: 'bg-expense',
-                      headline: 'text-expense',
-                      label: 'Melebihi Batas',
-                    }
-                  : isWarn
-                  ? {
-                      pill: 'bg-warning-soft text-warning',
-                      iconBox: 'bg-warning-soft text-warning',
-                      bar: 'bg-warning',
-                      headline: 'text-warning',
-                      label: 'Mendekati Batas',
-                    }
-                  : {
-                      pill: 'bg-income-soft text-income',
-                      iconBox: 'bg-income-soft text-income',
-                      bar: 'bg-income',
-                      headline: 'text-ink',
-                      label: 'Aman',
-                    };
-
-                const catMeta = getCategoryMeta(b.category_key, 'EXPENSE');
-                const isEditing = editingKey === b.category_key;
-
-                return (
-                  <article
-                    key={b.category_key}
-                    className="card-surface flex h-full flex-col justify-between gap-3 rounded-2xl p-5 sm:p-6"
+      <AnimatePresence mode="wait">
+        {/* PANEL 1: BUJET */}
+        {budgetsSubTab === 'bujet' && (
+          <motion.div
+            key="budgets-panel-bujet"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2, ease: EASE_PREMIUM }}
+            className="flex flex-col gap-5 md:gap-6"
+          >
+            {/* Top Row: Pastel Summary Hero (7 cols) + Category Donut Chart (5 cols) */}
+            <section className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12 lg:gap-6">
+              <div className="card-surface flex flex-col justify-between gap-4 rounded-2xl p-5 sm:p-6 lg:col-span-7">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                    Sisa Jatah {monthName}
+                  </span>
+                  <span
+                    className={`rounded-full px-3 py-1 text-[11px] font-semibold tabular-nums ${heroStatus.pill}`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <span
-                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${statusTone.iconBox}`}
-                        >
-                          <MatIcon name={catMeta.icon} size={20} />
-                        </span>
-                        <span className="truncate text-base font-semibold text-ink">{b.label}</span>
-                      </div>
-                      <span
-                        className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${statusTone.pill}`}
-                      >
-                        {statusTone.label}
-                      </span>
-                    </div>
+                    {heroStatus.label}
+                  </span>
+                </div>
 
-                    <p
-                      className={`text-[22px] font-semibold leading-7 tabular-nums ${statusTone.headline}`}
-                    >
-                      {isOver ? 'Melebihi ' : 'Sisa '}
-                      <MoneyText amount={Math.abs(b.remaining_amount)} />
-                    </p>
+                <div className="flex flex-wrap items-baseline gap-3">
+                  <span className="text-[28px] font-bold leading-[36px] text-ink tabular-nums sm:text-[38px] sm:leading-[44px]">
+                    <MoneyText amount={summary.total_budget_remaining} />
+                  </span>
+                  <span className="text-sm text-muted tabular-nums">
+                    tersisa dari <MoneyText amount={summary.total_budget_limit} />
+                  </span>
+                </div>
 
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-elevated">
-                      <div
-                        className={`h-full rounded-full transition-[width] duration-500 ease-out ${statusTone.bar}`}
-                        style={{ width: `${Math.min(100, Math.max(0, b.usage_percent))}%` }}
-                      />
-                    </div>
+                <div className="h-2.5 w-full overflow-hidden rounded-full bg-elevated">
+                  <motion.div
+                    className={`h-full rounded-full ${heroStatus.bar}`}
+                    initial={{ width: 0 }}
+                    animate={{ width: `${Math.min(100, Math.max(0, budgetPct))}%` }}
+                    transition={{ duration: 0.55, ease: EASE_PREMIUM }}
+                  />
+                </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs text-muted tabular-nums">
-                        Terpakai <MoneyText amount={b.spent_amount} /> /{' '}
-                        <MoneyText amount={b.monthly_limit} />
-                      </span>
-                      {user?.role === 'ADMIN' && !isEditing && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingKey(b.category_key);
-                            setLimitInput(String(b.monthly_limit));
-                          }}
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline"
-                        >
-                          <MatIcon name="edit" size={16} />
-                          <span>Ubah batas</span>
-                        </button>
-                      )}
-                    </div>
+                <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-3">
+                  <div className="flex flex-col gap-0.5 rounded-xl border border-pastel-sky-line bg-pastel-sky/70 p-3.5">
+                    <span className="text-[11px] font-semibold text-pastel-sky-ink">Total Batas</span>
+                    <span className="text-base font-bold text-ink tabular-nums">
+                      <MoneyText amount={summary.total_budget_limit} />
+                    </span>
+                  </div>
+                  <div className="flex flex-col gap-0.5 rounded-xl border border-pastel-blush-line bg-pastel-blush/70 p-3.5">
+                    <span className="text-[11px] font-semibold text-pastel-blush-ink">Terpakai</span>
+                    <span className="text-base font-bold text-pastel-blush-ink tabular-nums">
+                      <MoneyText amount={summary.total_budget_spent} />
+                    </span>
+                  </div>
+                  <div className="flex flex-col gap-0.5 rounded-xl border border-pastel-butter-line bg-pastel-butter/70 p-3.5">
+                    <span className="text-[11px] font-semibold text-pastel-butter-ink">Rata-rata / Hari</span>
+                    <span className="text-base font-bold text-ink tabular-nums">
+                      <MoneyText amount={dailyAvg} />
+                    </span>
+                  </div>
+                </div>
+              </div>
 
-                    {isEditing && (
-                      <div className="mt-1 flex items-center gap-2 border-t border-line pt-3">
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          aria-label={`Batas bulanan ${b.label}`}
-                          value={limitInput}
-                          onChange={(e) => setLimitInput(e.target.value)}
-                          className="min-h-[42px] flex-1 rounded-xl border border-line bg-canvas px-3 text-sm font-bold text-ink tabular-nums"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => handleSaveLimit(b.category_key)}
-                          disabled={saving}
-                          className="tactile inline-flex min-h-[42px] items-center gap-1 rounded-xl bg-accent px-3.5 text-xs font-semibold text-accent-on"
-                        >
-                          <MatIcon name="check" size={16} />
-                          <span>Simpan</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setEditingKey(null)}
-                          className="min-h-[42px] rounded-xl border border-line px-3 text-xs font-semibold text-muted"
-                        >
-                          Batal
-                        </button>
-                      </div>
-                    )}
-                  </article>
-                );
-              })}
+              <div className="lg:col-span-5">
+                <CategoryDonutChart
+                  segments={budgetDonutSegments}
+                  maskAmounts={maskAmounts}
+                  title="Distribusi Pemakaian"
+                  subtitle="Proporsi pengeluaran per pos anggaran"
+                  totalLabel="Terpakai"
+                />
+              </div>
             </section>
-          )}
-        </div>
-      )}
 
-      {/* PANEL 2: PEMASUKAN (Stitch Member Split Style) */}
-      {budgetsSubTab === 'masuk' && (
-        <section className="flex flex-col gap-4 rounded-2xl border border-income/20 bg-income-soft/45 p-5 sm:p-6">
+            {/* 2-Column Contextual Status Pastel Budget Cards */}
+            {summary.budgets.length === 0 ? (
+              <div className="card-surface rounded-2xl py-10 text-center text-sm text-muted">
+                Admin belum mengatur pos anggaran untuk bulan ini.
+              </div>
+            ) : (
+              <StaggerContainer className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-2">
+                {summary.budgets.map((b) => {
+                  const isOver = b.remaining_amount < 0 || b.usage_percent > 100;
+                  const isWarn = !isOver && b.usage_percent >= 75;
+                  const statusTone = isOver
+                    ? {
+                        card: 'border-pastel-blush-line/85 bg-pastel-blush/45',
+                        pill: 'border border-pastel-blush-line bg-pastel-blush text-pastel-blush-ink',
+                        iconBox: 'bg-surface text-pastel-blush-ink shadow-sm',
+                        bar: 'bg-pastel-blush-ink',
+                        headline: 'text-pastel-blush-ink',
+                        label: 'Melebihi Batas',
+                      }
+                    : isWarn
+                    ? {
+                        card: 'border-pastel-butter-line/85 bg-pastel-butter/45',
+                        pill: 'border border-pastel-butter-line bg-pastel-butter text-pastel-butter-ink',
+                        iconBox: 'bg-surface text-pastel-butter-ink shadow-sm',
+                        bar: 'bg-pastel-butter-ink',
+                        headline: 'text-pastel-butter-ink',
+                        label: 'Mendekati Batas',
+                      }
+                    : {
+                        card: 'border-pastel-sage-line/80 bg-pastel-sage/35',
+                        pill: 'border border-pastel-sage-line bg-pastel-sage text-pastel-sage-ink',
+                        iconBox: 'bg-surface text-pastel-sage-ink shadow-sm',
+                        bar: 'bg-pastel-sage-ink',
+                        headline: 'text-ink',
+                        label: 'Aman',
+                      };
+
+                  const catMeta = getCategoryMeta(b.category_key, 'EXPENSE');
+                  const isEditing = editingKey === b.category_key;
+
+                  return (
+                    <StaggerItem key={b.category_key} interactive className="h-full">
+                      <article
+                        className={`flex h-full flex-col justify-between gap-3 rounded-2xl border p-5 shadow-sm transition-colors sm:p-6 ${statusTone.card}`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <span
+                              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${statusTone.iconBox}`}
+                            >
+                              <MatIcon name={catMeta.icon} size={20} />
+                            </span>
+                            <span className="truncate text-base font-semibold text-ink">{b.label}</span>
+                          </div>
+                          <span
+                            className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${statusTone.pill}`}
+                          >
+                            {statusTone.label}
+                          </span>
+                        </div>
+
+                        <p
+                          className={`text-[22px] font-bold leading-7 tabular-nums ${statusTone.headline}`}
+                        >
+                          {isOver ? 'Melebihi ' : 'Sisa '}
+                          <MoneyText amount={Math.abs(b.remaining_amount)} />
+                        </p>
+
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-surface/80">
+                          <motion.div
+                            className={`h-full rounded-full ${statusTone.bar}`}
+                            initial={{ width: 0 }}
+                            animate={{ width: `${Math.min(100, Math.max(0, b.usage_percent))}%` }}
+                            transition={{ duration: 0.5, ease: EASE_PREMIUM }}
+                          />
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs text-muted tabular-nums">
+                            Terpakai <MoneyText amount={b.spent_amount} /> /{' '}
+                            <MoneyText amount={b.monthly_limit} />
+                          </span>
+                          {user?.role === 'ADMIN' && !isEditing && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingKey(b.category_key);
+                                setLimitInput(String(b.monthly_limit));
+                              }}
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline"
+                            >
+                              <MatIcon name="edit" size={16} />
+                              <span>Ubah batas</span>
+                            </button>
+                          )}
+                        </div>
+
+                        {isEditing && (
+                          <div className="mt-1 flex items-center gap-2 border-t border-line pt-3">
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              aria-label={`Batas bulanan ${b.label}`}
+                              value={limitInput}
+                              onChange={(e) => setLimitInput(e.target.value)}
+                              className="min-h-[42px] flex-1 rounded-xl border border-line bg-surface px-3 text-sm font-bold text-ink tabular-nums"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleSaveLimit(b.category_key)}
+                              disabled={saving}
+                              className="tactile inline-flex min-h-[42px] items-center gap-1 rounded-xl bg-accent px-3.5 text-xs font-semibold text-accent-on"
+                            >
+                              <MatIcon name="check" size={16} />
+                              <span>Simpan</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingKey(null)}
+                              className="min-h-[42px] rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-muted"
+                            >
+                              Batal
+                            </button>
+                          </div>
+                        )}
+                      </article>
+                    </StaggerItem>
+                  );
+                })}
+              </StaggerContainer>
+            )}
+          </motion.div>
+        )}
+
+        {/* PANEL 2: PEMASUKAN */}
+        {budgetsSubTab === 'masuk' && (
+          <motion.section
+            key="budgets-panel-masuk"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2, ease: EASE_PREMIUM }}
+            className="flex flex-col gap-4 rounded-2xl border border-pastel-sage-line bg-pastel-sage/45 p-5 sm:p-6"
+          >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-col gap-0.5">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
@@ -468,18 +513,25 @@ export default function BudgetsPage() {
             )}
           </div>
 
-          <div className="flex items-center gap-2.5 rounded-xl bg-warning-soft/75 p-3 text-warning">
-            <MatIcon name="lightbulb" size={18} />
-            <span className="text-xs">
-              Semua pemasukan tercatat otomatis ke Google Sheets keluarga agar saldo tetap sinkron.
-            </span>
-          </div>
-        </section>
-      )}
+            <div className="flex items-center gap-2.5 rounded-xl border border-pastel-butter-line bg-pastel-butter/85 p-3 text-pastel-butter-ink">
+              <MatIcon name="lightbulb" size={18} />
+              <span className="text-xs">
+                Semua pemasukan tercatat otomatis ke Google Sheets keluarga agar saldo tetap sinkron.
+              </span>
+            </div>
+          </motion.section>
+        )}
 
-      {/* PANEL 3: TABUNGAN SUMMARY */}
-      {budgetsSubTab === 'tabung' && (
-        <section className="card-surface flex flex-col gap-4 rounded-2xl p-5 sm:p-6">
+        {/* PANEL 3: TABUNGAN SUMMARY */}
+        {budgetsSubTab === 'tabung' && (
+          <motion.section
+            key="budgets-panel-tabung"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2, ease: EASE_PREMIUM }}
+            className="card-surface flex flex-col gap-4 rounded-2xl p-5 sm:p-6"
+          >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-lg font-semibold text-ink">Target Tabungan Aktif</h2>
@@ -516,12 +568,12 @@ export default function BudgetsPage() {
                 return (
                   <div
                     key={g.goal_id}
-                    className="flex flex-col gap-3 rounded-2xl border border-line bg-canvas p-4"
+                    className="flex flex-col gap-3 rounded-2xl border border-pastel-lavender-line/80 bg-pastel-lavender/40 p-4"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-2.5">
                         <span
-                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${getToneClasses(
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface shadow-sm ${getToneClasses(
                             vis.tone
                           )}`}
                         >
@@ -529,10 +581,10 @@ export default function BudgetsPage() {
                         </span>
                         <span className="truncate text-sm font-semibold text-ink">{g.title}</span>
                       </div>
-                      <span className="text-sm font-bold text-accent tabular-nums">{pct}%</span>
+                      <span className="text-sm font-bold text-pastel-lavender-ink tabular-nums">{pct}%</span>
                     </div>
-                    <div className="h-2 overflow-hidden rounded-full bg-elevated">
-                      <div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
+                    <div className="h-2 overflow-hidden rounded-full bg-surface/85">
+                      <div className="h-full rounded-full bg-pastel-lavender-ink" style={{ width: `${pct}%` }} />
                     </div>
                     <div className="flex items-center justify-between gap-2 text-xs text-muted">
                       <span className="tabular-nums">
@@ -543,7 +595,7 @@ export default function BudgetsPage() {
                         onClick={() =>
                           openQuickEntry({ txType: 'GOAL_CONTRIBUTION', goalId: g.goal_id })
                         }
-                        className="font-semibold text-accent hover:underline"
+                        className="font-semibold text-pastel-lavender-ink hover:underline"
                       >
                         + Tabung
                       </button>
@@ -553,8 +605,9 @@ export default function BudgetsPage() {
               })}
             </div>
           )}
-        </section>
-      )}
+          </motion.section>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

@@ -1,10 +1,18 @@
 import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { useApp } from '../context/AppContext';
 import { callGas, getCachedGas, isGasSuccess } from '../lib/gasClient';
 import { formatShortDate, newIdempotencyKey } from '../lib/format';
 import type { CheckinRecord, RouletteRoundRecord } from '../types/contract';
 import { MoneyText } from '../components/ui/MoneyText';
 import { MatIcon } from '../components/ui/StitchGraphics';
+import {
+  EASE_PREMIUM,
+  SPRING_SNAPPY,
+  SegmentedTabs,
+  StaggerContainer,
+  StaggerItem,
+} from '../components/ui/MotionPrimitives';
 
 type SpaceSubTab = 'checkins' | 'roulette';
 
@@ -168,45 +176,30 @@ export default function CoupleSpacePage() {
           </p>
         </div>
 
-        <div
-          role="tablist"
-          aria-label="Menu Ruang Berdua"
-          className="inline-flex w-full items-center gap-1 rounded-full border border-line bg-surface p-1 sm:w-auto"
-        >
-          <button
-            role="tab"
-            type="button"
-            aria-selected={subTab === 'checkins'}
-            onClick={() => setSubTab('checkins')}
-            className={`inline-flex min-h-[40px] flex-1 items-center justify-center gap-2 rounded-full px-4 text-xs font-semibold transition sm:flex-none ${
-              subTab === 'checkins'
-                ? 'bg-dark-surface text-dark-on-surface dark:bg-accent dark:text-accent-on'
-                : 'text-muted hover:text-ink'
-            }`}
-          >
-            <MatIcon name="sentiment_satisfied" size={18} />
-            <span>Check-In Mingguan</span>
-          </button>
-          <button
-            role="tab"
-            type="button"
-            aria-selected={subTab === 'roulette'}
-            onClick={() => setSubTab('roulette')}
-            className={`inline-flex min-h-[40px] flex-1 items-center justify-center gap-2 rounded-full px-4 text-xs font-semibold transition sm:flex-none ${
-              subTab === 'roulette'
-                ? 'bg-dark-surface text-dark-on-surface dark:bg-accent dark:text-accent-on'
-                : 'text-muted hover:text-ink'
-            }`}
-          >
-            <MatIcon name="casino" size={18} />
-            <span>Date-Night Roulette</span>
-          </button>
-        </div>
+        <SegmentedTabs
+          value={subTab}
+          onChange={setSubTab}
+          layoutId="couple-subtab-pill"
+          ariaLabel="Menu Ruang Berdua"
+          className="w-full sm:w-auto"
+          options={[
+            {
+              id: 'checkins',
+              label: 'Check-In Mingguan',
+              icon: <MatIcon name="sentiment_satisfied" size={18} />,
+            },
+            {
+              id: 'roulette',
+              label: 'Date-Night Roulette',
+              icon: <MatIcon name="casino" size={18} />,
+            },
+          ]}
+        />
       </section>
 
       {(checkinMigrationNeeded || rouletteMigrationNeeded) && (
-        <div className="rounded-[20px] border border-warning/40 bg-warning-soft p-4 text-xs text-ink">
-          <p className="font-bold">Skema v2 belum dijalankan di Google Sheets</p>
+        <div className="rounded-[20px] border border-pastel-butter-line bg-pastel-butter p-4 text-xs text-ink">
+          <p className="font-bold text-pastel-butter-ink">Skema v2 belum dijalankan di Google Sheets</p>
           <p className="mt-1 text-muted">
             Buka editor Apps Script lalu jalankan fungsi <code className="font-semibold text-ink">migrateSchemaV2</code> satu kali
             dari toolbar untuk membuat tab <code className="font-semibold text-ink">CHECKINS</code>,{' '}
@@ -216,19 +209,27 @@ export default function CoupleSpacePage() {
         </div>
       )}
 
-      {subTab === 'checkins' ? (
-        <section className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-          {/* Left: Form Check-In Mingguan (5 cols) */}
-          <form
-            onSubmit={handleCreateCheckin}
-            className="flex flex-col gap-4 rounded-[20px] border border-line bg-surface p-6 lg:col-span-5"
+      <AnimatePresence mode="wait">
+        {subTab === 'checkins' ? (
+          <motion.section
+            key="couple-tab-checkins"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2, ease: EASE_PREMIUM }}
+            className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12"
           >
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
-                <MatIcon name="mood" size={20} />
-              </span>
-              <h2 className="text-base font-semibold text-ink">Tulis Kartu Refleksi Minggu Ini</h2>
-            </div>
+            {/* Left: Form Check-In Mingguan (5 cols) */}
+            <form
+              onSubmit={handleCreateCheckin}
+              className="flex flex-col gap-4 rounded-[20px] border border-pastel-lavender-line bg-pastel-lavender/35 p-6 shadow-sm lg:col-span-5"
+            >
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface text-pastel-lavender-ink shadow-sm">
+                  <MatIcon name="mood" size={20} />
+                </span>
+                <h2 className="text-base font-semibold text-ink">Tulis Kartu Refleksi Minggu Ini</h2>
+              </div>
 
             <div className="flex flex-col gap-1.5">
               <span className="text-xs font-semibold text-muted">
@@ -309,7 +310,7 @@ export default function CoupleSpacePage() {
           <div className="flex flex-col gap-4 lg:col-span-7">
             {checkins.length === 0 ? (
               <div className="rounded-[20px] border border-line bg-surface px-6 py-12 text-center">
-                <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-soft text-accent">
+                <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-pastel-blush text-pastel-blush-ink">
                   <MatIcon name="favorite" size={24} />
                 </span>
                 <p className="mt-3 text-sm font-bold text-ink">Belum ada kartu check-in mingguan</p>
@@ -318,96 +319,115 @@ export default function CoupleSpacePage() {
                 </p>
               </div>
             ) : (
-              checkins.map((item) => {
-                const isOwn = item.author_user_id === user?.user_id;
-                const acked = Boolean(item.partner_ack_at);
-                const authorName = item.author_name || 'Anggota';
-                const initial = authorName.charAt(0).toUpperCase() || 'A';
+              <StaggerContainer className="flex flex-col gap-4">
+                {checkins.map((item) => {
+                  const isOwn = item.author_user_id === user?.user_id;
+                  const acked = Boolean(item.partner_ack_at);
+                  const authorName = item.author_name || 'Anggota';
+                  const initial = authorName.charAt(0).toUpperCase() || 'A';
+                  const moodBadgeClass =
+                    item.mood_score >= 4
+                      ? 'border border-pastel-sage-line bg-pastel-sage text-pastel-sage-ink'
+                      : item.mood_score === 3
+                      ? 'border border-pastel-butter-line bg-pastel-butter text-pastel-butter-ink'
+                      : 'border border-pastel-blush-line bg-pastel-blush text-pastel-blush-ink';
 
-                return (
-                  <article
-                    key={item.checkin_id}
-                    className="flex flex-col gap-3.5 rounded-[20px] border border-line bg-surface p-6"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5">
-                        <span
-                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                            isOwn ? 'bg-income-soft text-income' : 'bg-accent-soft text-accent'
-                          }`}
-                        >
-                          {initial}
-                        </span>
-                        <span className="text-sm font-semibold text-ink">{authorName}</span>
-                        <span className="rounded-full bg-elevated px-2.5 py-0.5 text-[11px] font-medium text-muted tabular-nums">
-                          {item.week_key}
-                        </span>
-                      </div>
-                      <span className="rounded-full bg-accent-soft px-2.5 py-1 text-[11px] font-semibold text-accent tabular-nums">
-                        Skor {item.mood_score}/5 · {MOOD_LABELS[item.mood_score] || 'Stabil'}
-                      </span>
-                    </div>
+                  return (
+                    <StaggerItem key={item.checkin_id} interactive>
+                      <article className="card-surface flex flex-col gap-3.5 rounded-[20px] p-6">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2.5">
+                            <span
+                              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                                isOwn
+                                  ? 'bg-pastel-sage text-pastel-sage-ink'
+                                  : 'bg-pastel-lavender text-pastel-lavender-ink'
+                              }`}
+                            >
+                              {initial}
+                            </span>
+                            <span className="text-sm font-semibold text-ink">{authorName}</span>
+                            <span className="rounded-full bg-elevated px-2.5 py-0.5 text-[11px] font-medium text-muted tabular-nums">
+                              {item.week_key}
+                            </span>
+                          </div>
+                          <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold tabular-nums ${moodBadgeClass}`}>
+                            Skor {item.mood_score}/5 · {MOOD_LABELS[item.mood_score] || 'Stabil'}
+                          </span>
+                        </div>
 
-                    <div className="flex flex-col gap-2 text-sm text-ink">
-                      {item.highlight_note && (
-                        <p>
-                          <span className="font-semibold text-income">Syukur &amp; Baik:</span> {item.highlight_note}
-                        </p>
-                      )}
-                      {item.concern_note && (
-                        <p>
-                          <span className="font-semibold text-warning">Perhatian:</span> {item.concern_note}
-                        </p>
-                      )}
-                      {item.action_item && (
-                        <p>
-                          <span className="font-semibold text-accent">Langkah Minggu Depan:</span> {item.action_item}
-                        </p>
-                      )}
-                    </div>
+                        <div className="flex flex-col gap-2 text-sm text-ink">
+                          {item.highlight_note && (
+                            <p>
+                              <span className="font-semibold text-pastel-sage-ink">Syukur &amp; Baik:</span>{' '}
+                              {item.highlight_note}
+                            </p>
+                          )}
+                          {item.concern_note && (
+                            <p>
+                              <span className="font-semibold text-pastel-butter-ink">Perhatian:</span>{' '}
+                              {item.concern_note}
+                            </p>
+                          )}
+                          {item.action_item && (
+                            <p>
+                              <span className="font-semibold text-pastel-peach-ink">Langkah Minggu Depan:</span>{' '}
+                              {item.action_item}
+                            </p>
+                          )}
+                        </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
-                      <span className="text-[11px] font-medium text-muted">
-                        Dicatat {formatShortDate(item.created_at)}
-                      </span>
-                      {acked ? (
-                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-income">
-                          <MatIcon name="check_circle" size={16} />
-                          <span>Dibaca {item.partner_ack_name || 'Pasangan'}</span>
-                        </span>
-                      ) : !isOwn ? (
-                        <button
-                          type="button"
-                          onClick={() => handleAckCheckin(item.checkin_id)}
-                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-accent-soft px-3.5 text-xs font-semibold text-accent transition hover:opacity-90"
-                        >
-                          <MatIcon name="check_circle" size={16} />
-                          <span>Tandai Sudah Dibaca</span>
-                        </button>
-                      ) : (
-                        <span className="text-xs font-medium text-muted">Menunggu pasangan membaca</span>
-                      )}
-                    </div>
-                  </article>
-                );
-              })
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+                          <span className="text-[11px] font-medium text-muted">
+                            Dicatat {formatShortDate(item.created_at)}
+                          </span>
+                          {acked ? (
+                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-pastel-sage-ink">
+                              <MatIcon name="check_circle" size={16} />
+                              <span>Dibaca {item.partner_ack_name || 'Pasangan'}</span>
+                            </span>
+                          ) : !isOwn ? (
+                            <button
+                              type="button"
+                              onClick={() => handleAckCheckin(item.checkin_id)}
+                              className="tactile inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-pastel-lavender-line bg-pastel-lavender px-3.5 text-xs font-semibold text-pastel-lavender-ink transition hover:opacity-90"
+                            >
+                              <MatIcon name="check_circle" size={16} />
+                              <span>Tandai Sudah Dibaca</span>
+                            </button>
+                          ) : (
+                            <span className="text-xs font-medium text-muted">Menunggu pasangan membaca</span>
+                          )}
+                        </div>
+                      </article>
+                    </StaggerItem>
+                  );
+                })}
+              </StaggerContainer>
             )}
           </div>
-        </section>
-      ) : (
-        <section className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-          {/* Left: Panel Putar Date-Night Roulette (5 cols) */}
-          <div className="flex flex-col gap-4 rounded-[20px] border border-line bg-surface p-6 lg:col-span-5">
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
-                <MatIcon name="auto_awesome" size={20} />
-              </span>
-              <h2 className="text-base font-semibold text-ink">Date-Night Budget Roulette</h2>
-            </div>
-            <p className="text-xs leading-relaxed text-muted">
-              Undian diproses deterministik di server dan disimpan ke Google Sheets agar hasil yang kamu dan pasangan
-              lihat 100% sama.
-            </p>
+          </motion.section>
+        ) : (
+          <motion.section
+            key="couple-tab-roulette"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2, ease: EASE_PREMIUM }}
+            className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12"
+          >
+            {/* Left: Panel Putar Date-Night Roulette (5 cols) */}
+            <div className="flex flex-col gap-4 rounded-[20px] border border-pastel-peach-line bg-pastel-peach/35 p-6 shadow-sm lg:col-span-5">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface text-pastel-peach-ink shadow-sm">
+                  <MatIcon name="auto_awesome" size={20} />
+                </span>
+                <h2 className="text-base font-semibold text-ink">Date-Night Budget Roulette</h2>
+              </div>
+              <p className="text-xs leading-relaxed text-muted">
+                Undian diproses deterministik di server dan disimpan ke Google Sheets agar hasil yang kamu dan pasangan
+                lihat 100% sama.
+              </p>
 
             <div className="flex flex-col gap-1.5">
               <label htmlFor="rlt-budget" className="text-xs font-semibold text-muted">
@@ -483,8 +503,14 @@ export default function CoupleSpacePage() {
           {/* Right: Hasil & Riwayat Undian (7 cols) */}
           <div className="flex flex-col gap-4 lg:col-span-7">
             {highlightedRound && (
-              <div className="flex flex-col gap-1.5 rounded-[20px] border border-accent/30 bg-accent-soft p-6">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-accent">
+              <motion.div
+                key={highlightedRound.round_id}
+                initial={{ opacity: 0, scale: 0.96, y: 8 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                transition={SPRING_SNAPPY}
+                className="flex flex-col gap-1.5 rounded-[20px] border border-pastel-butter-line bg-pastel-butter/75 p-6 shadow-sm"
+              >
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-pastel-butter-ink">
                   Hasil Terpilih Terbaru
                 </span>
                 <h3 className="text-xl font-bold text-ink sm:text-[22px]">{highlightedRound.selected_option}</h3>
@@ -493,13 +519,13 @@ export default function CoupleSpacePage() {
                   <MoneyText amount={highlightedRound.budget_cap} className="font-semibold text-ink" /> · Diputar oleh{' '}
                   {highlightedRound.spun_by_name || 'Anggota'}
                 </p>
-              </div>
+              </motion.div>
             )}
 
             <div className="flex flex-col gap-2.5">
               {rounds.length === 0 ? (
                 <div className="rounded-[20px] border border-line bg-surface px-6 py-12 text-center">
-                  <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-soft text-accent">
+                  <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-pastel-peach text-pastel-peach-ink">
                     <MatIcon name="casino" size={24} />
                   </span>
                   <p className="mt-3 text-sm font-bold text-ink">Belum ada riwayat undian kencan</p>
@@ -508,30 +534,32 @@ export default function CoupleSpacePage() {
                   </p>
                 </div>
               ) : (
-                rounds.map((r) => (
-                  <div
-                    key={r.round_id}
-                    className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-4"
-                  >
-                    <div className="flex min-w-0 flex-col gap-0.5">
-                      <span className="truncate text-sm font-semibold text-ink">{r.selected_option}</span>
-                      <span className="text-xs text-muted">
-                        Diputar {r.spun_by_name || 'Anggota'} · {formatShortDate(r.created_at)}
-                      </span>
-                    </div>
-                    <div className="flex shrink-0 flex-col items-end gap-0.5 text-right">
-                      <MoneyText amount={r.budget_cap} className="text-xs font-semibold text-accent" />
-                      <span className="text-[11px] font-medium text-muted tabular-nums">
-                        {r.candidates.length} opsi
-                      </span>
-                    </div>
-                  </div>
-                ))
+                <StaggerContainer className="flex flex-col gap-2.5">
+                  {rounds.map((r) => (
+                    <StaggerItem key={r.round_id} interactive>
+                      <div className="card-surface flex items-center justify-between gap-3 rounded-2xl p-4">
+                        <div className="flex min-w-0 flex-col gap-0.5">
+                          <span className="truncate text-sm font-semibold text-ink">{r.selected_option}</span>
+                          <span className="text-xs text-muted">
+                            Diputar {r.spun_by_name || 'Anggota'} · {formatShortDate(r.created_at)}
+                          </span>
+                        </div>
+                        <div className="flex shrink-0 flex-col items-end gap-0.5 text-right">
+                          <MoneyText amount={r.budget_cap} className="text-xs font-semibold text-pastel-peach-ink" />
+                          <span className="text-[11px] font-medium text-muted tabular-nums">
+                            {r.candidates.length} opsi
+                          </span>
+                        </div>
+                      </div>
+                    </StaggerItem>
+                  ))}
+                </StaggerContainer>
               )}
             </div>
           </div>
-        </section>
-      )}
+          </motion.section>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

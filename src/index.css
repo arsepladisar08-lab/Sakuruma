@@ -36,7 +36,33 @@
   --status-warning-bg: #FEF3DF;
   --status-warning-bg-rgb: 254 243 223;
   --shadow-card: 0 2px 10px rgba(35, 31, 28, 0.04);
+  --shadow-elevated: 0 12px 32px rgba(35, 31, 28, 0.09);
   --dot-color: rgba(174, 66, 31, 0.14);
+
+  /* Contextual Pastel Palette (Light · WCAG AA >= 4.5:1 text contrast) */
+  --pastel-sage-rgb: 235 246 240;
+  --pastel-sage-border-rgb: 204 231 217;
+  --pastel-sage-ink-rgb: 27 102 73;
+
+  --pastel-blush-rgb: 253 240 238;
+  --pastel-blush-border-rgb: 245 214 210;
+  --pastel-blush-ink-rgb: 174 46 36;
+
+  --pastel-sky-rgb: 237 244 251;
+  --pastel-sky-border-rgb: 207 225 242;
+  --pastel-sky-ink-rgb: 30 90 138;
+
+  --pastel-lavender-rgb: 243 239 250;
+  --pastel-lavender-border-rgb: 221 212 240;
+  --pastel-lavender-ink-rgb: 90 64 153;
+
+  --pastel-butter-rgb: 253 246 231;
+  --pastel-butter-border-rgb: 242 223 184;
+  --pastel-butter-ink-rgb: 143 87 0;
+
+  --pastel-peach-rgb: 252 240 234;
+  --pastel-peach-border-rgb: 242 212 197;
+  --pastel-peach-ink-rgb: 174 66 31;
 }
 
 [data-theme="dark"] {
@@ -71,7 +97,33 @@
   --status-warning-bg: #382A14;
   --status-warning-bg-rgb: 56 42 20;
   --shadow-card: none;
+  --shadow-elevated: 0 16px 36px rgba(0, 0, 0, 0.42);
   --dot-color: rgba(229, 122, 84, 0.16);
+
+  /* Contextual Pastel Palette (Soft Dark · calm muted tint + WCAG AA text) */
+  --pastel-sage-rgb: 25 47 39;
+  --pastel-sage-border-rgb: 40 75 62;
+  --pastel-sage-ink-rgb: 110 226 178;
+
+  --pastel-blush-rgb: 54 32 30;
+  --pastel-blush-border-rgb: 84 49 46;
+  --pastel-blush-ink-rgb: 255 146 135;
+
+  --pastel-sky-rgb: 27 41 54;
+  --pastel-sky-border-rgb: 44 67 89;
+  --pastel-sky-ink-rgb: 126 192 242;
+
+  --pastel-lavender-rgb: 39 33 54;
+  --pastel-lavender-border-rgb: 65 54 89;
+  --pastel-lavender-ink-rgb: 184 163 245;
+
+  --pastel-butter-rgb: 51 41 23;
+  --pastel-butter-border-rgb: 82 65 35;
+  --pastel-butter-ink-rgb: 247 198 106;
+
+  --pastel-peach-rgb: 53 35 28;
+  --pastel-peach-border-rgb: 84 54 43;
+  --pastel-peach-ink-rgb: 240 138 101;
 }
 
 @layer base {

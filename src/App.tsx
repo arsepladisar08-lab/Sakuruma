@@ -1,9 +1,11 @@
 import { lazy, Suspense } from 'react';
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { AppProvider, useApp } from './context/AppContext';
 import { AppShell } from './components/layout/AppShell';
 import { TransactionDrawer } from './components/tx/TransactionDrawer';
 import { LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { EASE_PREMIUM } from './components/ui/MotionPrimitives';
 
 // cloudflare_prod: Lazy-load secondary tabs for optimal bundle splitting
 const TransactionsPage = lazy(() => import('./pages/TransactionsPage'));
@@ -41,16 +43,24 @@ function SakurumaRouter() {
   return (
     <AppShell>
       <Suspense fallback={<TabFallback />}>
-        <div key={activeTab} className="animate-page-enter">
-        {activeTab === 'dashboard' && <DashboardPage />}
-        {activeTab === 'transactions' && <TransactionsPage />}
-        {activeTab === 'wallets' && <WalletsPage />}
-        {activeTab === 'budgets' && <BudgetsPage />}
-        {activeTab === 'goals' && <GoalsPage />}
-        {activeTab === 'couple' && <CoupleSpacePage />}
-        {activeTab === 'family' && <FamilyHubPage />}
-        {activeTab === 'settings' && <AdminSettingsPage />}
-        </div>
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={activeTab}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2, ease: EASE_PREMIUM }}
+          >
+            {activeTab === 'dashboard' && <DashboardPage />}
+            {activeTab === 'transactions' && <TransactionsPage />}
+            {activeTab === 'wallets' && <WalletsPage />}
+            {activeTab === 'budgets' && <BudgetsPage />}
+            {activeTab === 'goals' && <GoalsPage />}
+            {activeTab === 'couple' && <CoupleSpacePage />}
+            {activeTab === 'family' && <FamilyHubPage />}
+            {activeTab === 'settings' && <AdminSettingsPage />}
+          </motion.div>
+        </AnimatePresence>
       </Suspense>
       <TransactionDrawer />
     </AppShell>
@@ -59,8 +69,10 @@ function SakurumaRouter() {
 
 export default function App() {
   return (
-    <AppProvider>
-      <SakurumaRouter />
-    </AppProvider>
+    <MotionConfig reducedMotion="user">
+      <AppProvider>
+        <SakurumaRouter />
+      </AppProvider>
+    </MotionConfig>
   );
 }

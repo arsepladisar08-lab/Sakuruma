@@ -355,7 +355,7 @@ export function CategoryDonutChart({
 
   return (
     <div
-      className="card-surface flex h-full flex-col justify-between gap-4 rounded-2xl p-5"
+      className="card-surface flex h-full flex-col gap-4 rounded-2xl p-5"
       data-testid="category-donut-chart"
     >
       <div className="flex flex-col gap-0.5">
@@ -368,7 +368,7 @@ export function CategoryDonutChart({
           <p className="text-xs font-medium text-muted">{emptyText}</p>
         </div>
       ) : (
-        <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-center sm:gap-5">
+        <div className="my-auto flex flex-col items-center gap-4 sm:flex-row sm:items-center sm:gap-5">
           {/* Interactive SVG Donut */}
           <div className="relative mx-auto flex h-[144px] w-[144px] shrink-0 items-center justify-center sm:mx-0">
             <svg

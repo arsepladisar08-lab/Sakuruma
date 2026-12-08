@@ -3,14 +3,26 @@ import { useApp } from '../context/AppContext';
 import { callGas, getCachedGas, isGasSuccess } from '../lib/gasClient';
 import { formatIdr, formatShortDate, newIdempotencyKey } from '../lib/format';
 import { getCategoryMeta, getToneClasses } from '../lib/stitchHelpers';
+import { buildCashflowAreaSeries } from '../lib/chartData';
 import type { AppConfigData, TransactionRecord, WalletRecord } from '../types/contract';
 import { MoneyText } from '../components/ui/MoneyText';
 import { ReceiptLinkButton } from '../components/tx/ReceiptLinkButton';
 import { PinStepUpModal } from '../components/security/PinStepUpModal';
 import { MatIcon } from '../components/ui/StitchGraphics';
+import { CashflowAreaChart } from '../components/charts/FinanceCharts';
+import { StaggerContainer, StaggerItem } from '../components/ui/MotionPrimitives';
 
 export default function TransactionsPage() {
-  const { user, monthKey, scope, refreshTick, openQuickEntry, triggerRefresh, showToast } = useApp();
+  const {
+    user,
+    monthKey,
+    scope,
+    maskAmounts,
+    refreshTick,
+    openQuickEntry,
+    triggerRefresh,
+    showToast,
+  } = useApp();
   const [txs, setTxs] = useState<TransactionRecord[]>([]);
   const [wallets, setWallets] = useState<WalletRecord[]>([]);
   const [config, setConfig] = useState<AppConfigData | null>(null);
@@ -115,6 +127,22 @@ export default function TransactionsPage() {
     });
   }, [scopedBase, filterWallet, filterChip, searchQuery, categoryMap, walletMap]);
 
+  const filteredSummary = useMemo(() => {
+    let income = 0;
+    let expense = 0;
+    for (const tx of filtered) {
+      if (tx.is_archived) continue;
+      if (tx.tx_type === 'INCOME') income += tx.amount;
+      else if (tx.tx_type === 'EXPENSE') expense += tx.amount;
+    }
+    return { income, expense, net: income - expense };
+  }, [filtered]);
+
+  const cashflowSeries = useMemo(
+    () => buildCashflowAreaSeries(filtered, monthKey),
+    [filtered, monthKey]
+  );
+
   const handleConfirmArchive = async (pin: string) => {
     if (!archiveTarget) return;
     setPinBusy(true);
@@ -159,6 +187,65 @@ export default function TransactionsPage() {
           <span>Catat Transaksi</span>
         </button>
       </section>
+
+      {/* Contextual Pastel Summary + Compact Cashflow Area Chart */}
+      {!loading && !error && (
+        <section className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12 lg:gap-5">
+          <StaggerContainer className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:col-span-5 lg:grid-cols-1">
+            <StaggerItem interactive>
+              <div className="flex items-center justify-between gap-3 rounded-2xl border border-pastel-sage-line bg-pastel-sage/75 px-4 py-3.5 shadow-sm">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface text-pastel-sage-ink shadow-sm">
+                    <MatIcon name="arrow_downward" size={18} />
+                  </span>
+                  <span className="text-xs font-semibold text-pastel-sage-ink">Pemasukan</span>
+                </div>
+                <span className="text-base font-bold text-pastel-sage-ink tabular-nums">
+                  <MoneyText amount={filteredSummary.income} />
+                </span>
+              </div>
+            </StaggerItem>
+
+            <StaggerItem interactive>
+              <div className="flex items-center justify-between gap-3 rounded-2xl border border-pastel-blush-line bg-pastel-blush/75 px-4 py-3.5 shadow-sm">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface text-pastel-blush-ink shadow-sm">
+                    <MatIcon name="arrow_upward" size={18} />
+                  </span>
+                  <span className="text-xs font-semibold text-pastel-blush-ink">Pengeluaran</span>
+                </div>
+                <span className="text-base font-bold text-pastel-blush-ink tabular-nums">
+                  <MoneyText amount={filteredSummary.expense} />
+                </span>
+              </div>
+            </StaggerItem>
+
+            <StaggerItem interactive>
+              <div className="flex items-center justify-between gap-3 rounded-2xl border border-pastel-sky-line bg-pastel-sky/75 px-4 py-3.5 shadow-sm">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface text-pastel-sky-ink shadow-sm">
+                    <MatIcon name="balance" size={18} />
+                  </span>
+                  <span className="text-xs font-semibold text-pastel-sky-ink">Arus Bersih</span>
+                </div>
+                <span className="text-base font-bold text-ink tabular-nums">
+                  <MoneyText amount={filteredSummary.net} signed />
+                </span>
+              </div>
+            </StaggerItem>
+          </StaggerContainer>
+
+          <div className="lg:col-span-7">
+            <CashflowAreaChart
+              series={cashflowSeries}
+              maskAmounts={maskAmounts}
+              compact
+              title="Pola Arus Kas Terfilter"
+              subtitle="Mengikuti pencarian, dompet, dan kategori aktif"
+            />
+          </div>
+        </section>
+      )}
 
       {/* Search + Category Chips + Secondary Filters (Stitch 1:1) */}
       <section className="flex flex-col gap-3">
