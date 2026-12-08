@@ -66,8 +66,8 @@ export function AppShell({ children }: AppShellProps) {
 
   const visibleNav = navItems.filter((item) => !item.adminOnly || user?.role === 'ADMIN');
 
-  const firstInitial = (user?.display_name || 'S').trim().charAt(0).toUpperCase() || 'S';
-  const partnerInitial = firstInitial === 'S' ? 'I' : 'S';
+  const userDisplayName = (user?.display_name || user?.email || 'Anggota').trim();
+  const userInitial = userDisplayName.charAt(0).toUpperCase() || 'A';
 
   const isMoreActive =
     activeTab === 'wallets' ||
@@ -144,21 +144,19 @@ export function AppShell({ children }: AppShellProps) {
           </nav>
         </div>
 
-        {/* Footer: Couple Sync Badge + Theme & Logout */}
+        {/* Footer: Active User Badge + Theme & Logout */}
         <div className="flex flex-col gap-2 border-t border-line pt-4">
           {!sidebarCollapsed && (
             <div className="flex items-center gap-2.5 px-2 py-1.5">
-              <div className="flex shrink-0 -space-x-2">
-                <div className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-surface bg-accent-soft text-[11px] font-semibold text-accent">
-                  {firstInitial}
-                </div>
-                <div className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-surface bg-income-soft text-[11px] font-semibold text-income">
-                  {partnerInitial}
-                </div>
+              <div
+                aria-hidden="true"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-soft text-xs font-semibold text-accent"
+              >
+                {userInitial}
               </div>
               <div className="flex min-w-0 flex-col">
                 <span className="truncate text-xs font-semibold text-ink">
-                  {user?.display_name || 'Suami & Istri'}
+                  {userDisplayName}
                 </span>
                 <span className="truncate text-[11px] font-medium text-income">Tersinkron</span>
               </div>
@@ -319,13 +317,12 @@ export function AppShell({ children }: AppShellProps) {
             >
               <MatIcon name={theme === 'dark' ? 'light_mode' : 'dark_mode'} size={20} />
             </button>
-            <div className="flex -space-x-1.5 pl-0.5">
-              <span className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-surface bg-accent-soft text-[11px] font-semibold text-accent">
-                {firstInitial}
-              </span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-surface bg-income-soft text-[11px] font-semibold text-income">
-                {partnerInitial}
-              </span>
+            <div
+              title={userDisplayName}
+              aria-label={`Akun aktif: ${userDisplayName}`}
+              className="ml-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-soft text-xs font-semibold text-accent"
+            >
+              {userInitial}
             </div>
           </div>
         </header>

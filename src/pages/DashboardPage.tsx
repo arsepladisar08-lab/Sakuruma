@@ -206,7 +206,7 @@ export function DashboardPage() {
       ? { label: `waspada · ${budgetPct}%`, pill: 'bg-warning-soft text-warning', icon: 'schedule' }
       : { label: `aman · ${budgetPct}%`, pill: 'bg-dark-income-container text-dark-income', icon: 'favorite' };
 
-  const greetingName = user?.display_name || 'Suami & Istri';
+  const greetingName = user?.display_name || user?.email || 'Anggota';
 
   return (
     <div className="animate-page-enter flex flex-col gap-5 md:gap-6">
