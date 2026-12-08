@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff, FileLock2, HeartHandshake, Lock, ShieldCheck, Sparkles } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { callGas, GOOGLE_CLIENT_ID, IS_SIMULATION_MODE, isGasSuccess } from '../lib/gasClient';
@@ -6,13 +6,134 @@ import type { UserProfile } from '../types/contract';
 import { SakurumaLogo } from '../components/ui/SakurumaLogo';
 import { ThemeToggleButton } from '../components/ui/ThemeToggleButton';
 
+
+interface GisCredentialResponse {
+  credential?: string;
+}
+
+interface GisIdApi {
+  initialize: (config: {
+    client_id: string;
+    callback: (response: GisCredentialResponse) => void;
+    auto_select?: boolean;
+  }) => void;
+  renderButton: (
+    parent: HTMLElement,
+    options: {
+      theme?: 'outline' | 'filled_blue' | 'filled_black';
+      size?: 'large' | 'medium' | 'small';
+      shape?: 'rectangular' | 'pill' | 'circle' | 'square';
+      text?: 'signin_with' | 'signup_with' | 'continue_with' | 'signin';
+      width?: number;
+      locale?: string;
+    }
+  ) => void;
+}
+
+declare global {
+  interface Window {
+    google?: {
+      accounts?: {
+        id?: GisIdApi;
+      };
+    };
+  }
+}
+
+const GIS_SCRIPT_SRC = 'https://accounts.google.com/gsi/client';
+
 export function LoginPage() {
-  const { loginSuccess } = useApp();
+  const { loginSuccess, theme } = useApp();
   const [email, setEmail] = useState('');
   const [passphrase, setPassphrase] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [gisError, setGisError] = useState<string | null>(null);
+  const googleBtnRef = useRef<HTMLDivElement | null>(null);
+
+
+  const handleGoogleCredential = useCallback(
+    async (response: GisCredentialResponse) => {
+      const idToken = (response.credential || '').trim();
+      if (!idToken) {
+        setError('Token Google tidak diterima. Silakan coba lagi.');
+        return;
+      }
+      setLoading(true);
+      setError(null);
+      const res = await callGas<{ token: string; user: UserProfile }>('auth.login_google', {
+        idToken,
+      });
+      setLoading(false);
+      if (isGasSuccess(res) && res.data?.token && res.data?.user) {
+        loginSuccess(res.data.token, res.data.user);
+      } else {
+        setError(res.message || 'Gagal masuk dengan akun Google.');
+      }
+    },
+    [loginSuccess]
+  );
+
+  useEffect(() => {
+    if (GOOGLE_CLIENT_ID.length === 0) return;
+    let cancelled = false;
+
+    const renderGisButton = () => {
+      if (cancelled || !googleBtnRef.current) return;
+      const gisId = window.google?.accounts?.id;
+      if (!gisId) return;
+      setGisError(null);
+      googleBtnRef.current.innerHTML = '';
+      gisId.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        callback: (resp) => {
+          void handleGoogleCredential(resp);
+        },
+        auto_select: false,
+      });
+      gisId.renderButton(googleBtnRef.current, {
+        theme: theme === 'dark' ? 'filled_black' : 'outline',
+        size: 'large',
+        shape: 'pill',
+        text: 'signin_with',
+        locale: 'id',
+        width: 320,
+      });
+    };
+
+    if (window.google?.accounts?.id) {
+      renderGisButton();
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    let script = document.querySelector<HTMLScriptElement>(`script[src="${GIS_SCRIPT_SRC}"]`);
+    const onLoad = () => renderGisButton();
+    const onError = () => {
+      if (!cancelled) {
+        setGisError('Gagal memuat tombol Google Sign-In. Periksa koneksi internet.');
+      }
+    };
+
+    if (!script) {
+      script = document.createElement('script');
+      script.src = GIS_SCRIPT_SRC;
+      script.async = true;
+      script.defer = true;
+      document.head.appendChild(script);
+    }
+
+    script.addEventListener('load', onLoad);
+    script.addEventListener('error', onError);
+
+    return () => {
+      cancelled = true;
+      script?.removeEventListener('load', onLoad);
+      script?.removeEventListener('error', onError);
+    };
+  }, [handleGoogleCredential, theme]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -216,9 +337,15 @@ export function LoginPage() {
                 <span className="bg-surface px-3 text-xs text-muted">atau</span>
                 <div className="w-full border-t border-line" />
               </div>
-              <p className="text-center text-xs text-muted">
-                Google Sign-In Allowlist siap dihubungkan melalui Google Identity Services.
-              </p>
+              <div className="flex flex-col items-center justify-center gap-2">
+                <div
+                  ref={googleBtnRef}
+                  className="flex min-h-[44px] w-full items-center justify-center"
+                />
+                {gisError && (
+                  <p className="text-center text-xs font-semibold text-expense">{gisError}</p>
+                )}
+              </div>
             </div>
           )}
 

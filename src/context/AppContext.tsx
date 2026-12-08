@@ -13,7 +13,7 @@ import { getCurrentMonthKey } from '../lib/format';
 import type { AppBootstrapData, ScopeFilter, UserProfile } from '../types/contract';
 
 export type ThemeMode = 'light' | 'dark';
-export type NavTab = 'dashboard' | 'transactions' | 'wallets' | 'budgets' | 'goals' | 'settings';
+export type NavTab = 'dashboard' | 'transactions' | 'wallets' | 'budgets' | 'goals' | 'couple' | 'family' | 'settings';
 
 interface ToastMessage {
   id: string;

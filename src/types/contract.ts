@@ -38,7 +38,17 @@ export type GasAction =
   | 'config.upsert_budget'
   | 'user.list'
   | 'user.create'
-  | 'user.disable';
+  | 'user.disable'
+  | 'checkin.list'
+  | 'checkin.create'
+  | 'checkin.ack'
+  | 'roulette.list'
+  | 'roulette.spin'
+  | 'milestone.list'
+  | 'family.daily_state'
+  | 'family.daily_answer'
+  | 'family.favorites_get'
+  | 'family.favorite_toggle';
 
 export interface GasRequestEnvelope<TPayload = Record<string, unknown>> {
   action: GasAction;
@@ -119,6 +129,7 @@ export interface GoalRecord {
   created_by: string;
   created_at: string;
   updated_at: string;
+  target_date_hint?: string | null;
 }
 
 export interface CategoryConfig {
@@ -183,4 +194,50 @@ export interface AppBootstrapData {
   goals: GoalRecord[];
   config: AppConfigData;
   transactions: TransactionRecord[];
+}
+
+export interface CheckinRecord {
+  checkin_id: string;
+  week_key: string;
+  author_user_id: string;
+  author_name?: string;
+  mood_score: number;
+  highlight_note: string;
+  concern_note: string;
+  action_item: string;
+  partner_ack_by: string | null;
+  partner_ack_name?: string | null;
+  partner_ack_at: string | null;
+  created_at: string;
+}
+
+export interface RouletteRoundRecord {
+  round_id: string;
+  month_key: string;
+  budget_cap: number;
+  candidates: string[];
+  seed_uuid: string;
+  selected_index: number;
+  selected_option: string;
+  spun_by: string;
+  spun_by_name?: string;
+  created_at: string;
+}
+
+export interface MilestoneItem {
+  milestone_id: string;
+  goal_id: string;
+  title: string;
+  target_percent: number;
+  achieved_at: string | null;
+  badge_key: string;
+}
+
+export interface GoalMilestoneSummary {
+  goal_id: string;
+  progress_percent: number;
+  achieved_count: number;
+  target_date_hint: string | null;
+  projection_disclaimer: string | null;
+  milestones: MilestoneItem[];
 }

@@ -3,6 +3,9 @@ import type {
   AppConfigData,
   BudgetConfig,
   CategoryConfig,
+  CheckinRecord,
+  GoalMilestoneSummary,
+  RouletteRoundRecord,
   DashboardSummaryData,
   GasAction,
   GasRequestEnvelope,
@@ -15,6 +18,8 @@ import type {
   WalletRecord,
 } from '../types/contract';
 import { getCurrentMonthKey, newIdempotencyKey } from './format';
+import type { DailyDaySnapshot, FamilyDailyStateData } from '../types/family';
+import { getLocalDateKey, pickDailyPromptByDate } from '../data/familyPrompts';
 
 const SESSION_KEY = 'sakuruma_session_token';
 const REQUEST_TIMEOUT_MS = 20000;
@@ -79,6 +84,11 @@ const READ_CACHE_ACTIONS = new Set<GasAction>([
   'config.get',
   'tx.list',
   'user.list',
+  'checkin.list',
+  'roulette.list',
+  'milestone.list',
+  'family.daily_state',
+  'family.favorites_get',
 ]);
 
 const MUTATION_ACTIONS = new Set<GasAction>([
@@ -94,6 +104,11 @@ const MUTATION_ACTIONS = new Set<GasAction>([
   'config.upsert_budget',
   'user.create',
   'user.disable',
+  'checkin.create',
+  'checkin.ack',
+  'roulette.spin',
+  'family.daily_answer',
+  'family.favorite_toggle',
 ]);
 
 interface CacheEntry<T = unknown> {
@@ -311,6 +326,10 @@ interface SimState {
   goals: GoalRecord[];
   categories: CategoryConfig[];
   budgets: BudgetConfig[];
+  checkins: CheckinRecord[];
+  rouletteRounds: RouletteRoundRecord[];
+  familyDailyAnswers: Array<{ date_key: string; prompt_id: string; user_id: string; answer_text: string; updated_at: string }>;
+  familyFavorites: Record<string, string[]>;
   idempotencyCache: Map<string, TransactionRecord>;
   pinFailures: number;
 }
@@ -520,6 +539,25 @@ const simState: SimState = {
       archived_by: null,
     },
   ],
+  checkins: [
+    {
+      checkin_id: 'chk_sim_01',
+      week_key: '2026-W49',
+      author_user_id: 'usr_admin_01',
+      author_name: '{{NAMA_ADMIN}} (Admin)',
+      mood_score: 4,
+      highlight_note: 'Belanja dapur minggu ini pas di bawah anggaran!',
+      concern_note: 'Pengeluaran jajan sore agak naik saat akhir pekan.',
+      action_item: 'Bawa bekal kopi dari rumah 3x minggu depan.',
+      partner_ack_by: 'usr_member_02',
+      partner_ack_name: '{{NAMA_PASANGAN}} (Anggota)',
+      partner_ack_at: '2026-12-06T20:15:00+07:00',
+      created_at: '2026-12-06T19:30:00+07:00',
+    },
+  ],
+  rouletteRounds: [],
+  familyDailyAnswers: [],
+  familyFavorites: {},
   idempotencyCache: new Map(),
   pinFailures: 0,
 };
@@ -1013,6 +1051,204 @@ async function runLocalSimulation<TData>(
       recent_transactions: monthTxs.slice(0, 8),
     };
     return ok(summary as TData);
+  }
+
+
+  if (action === 'checkin.list') {
+    return ok({ checkins: [...simState.checkins], migration_required: false } as TData);
+  }
+
+  if (action === 'checkin.create') {
+    const mood = Math.max(1, Math.min(5, Math.round(Number(payload.mood_score) || 3)));
+    const rec: CheckinRecord = {
+      checkin_id: `chk_${Date.now().toString(36)}`,
+      week_key: String(payload.week_key || '2026-W49'),
+      author_user_id: actor.user_id,
+      author_name: actor.display_name,
+      mood_score: mood,
+      highlight_note: String(payload.highlight_note || '').trim(),
+      concern_note: String(payload.concern_note || '').trim(),
+      action_item: String(payload.action_item || '').trim(),
+      partner_ack_by: null,
+      partner_ack_name: null,
+      partner_ack_at: null,
+      created_at: new Date().toISOString(),
+    };
+    simState.checkins.unshift(rec);
+    return ok({ checkin: rec } as TData, 'Check-in mingguan tersimpan.');
+  }
+
+  if (action === 'checkin.ack') {
+    const target = simState.checkins.find((c) => c.checkin_id === payload.checkin_id);
+    if (!target) return fail('ERR_NOT_FOUND', 'Kartu check-in tidak ditemukan.');
+    target.partner_ack_by = actor.user_id;
+    target.partner_ack_name = actor.display_name;
+    target.partner_ack_at = new Date().toISOString();
+    return ok({
+      checkin_id: target.checkin_id,
+      partner_ack_by: target.partner_ack_by,
+      partner_ack_name: target.partner_ack_name,
+      partner_ack_at: target.partner_ack_at,
+    } as TData, 'Check-in ditandai sudah dibaca.');
+  }
+
+  if (action === 'roulette.list') {
+    return ok({ rounds: [...simState.rouletteRounds], migration_required: false } as TData);
+  }
+
+  if (action === 'roulette.spin') {
+    const candidates = Array.isArray(payload.candidates)
+      ? payload.candidates.map((x) => String(x || '').trim()).filter(Boolean)
+      : [];
+    const budgetCap = Math.round(Number(payload.budget_cap || 0));
+    if (budgetCap <= 0 || candidates.length < 2) {
+      return fail('ERR_VALIDATION', 'Isi batas anggaran dan minimal 2 pilihan kencan.');
+    }
+    // Deterministik tanpa RNG non-kriptografis (menggunakan UUID + char-code hash)
+    const seedUuid = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `sim-uuid-${Date.now()}-${simState.rouletteRounds.length}`;
+    let hash = 0;
+    for (let i = 0; i < seedUuid.length; i++) {
+      hash = (hash * 31 + seedUuid.charCodeAt(i)) >>> 0;
+    }
+    const idx = hash % candidates.length;
+    const round: RouletteRoundRecord = {
+      round_id: `rlt_${Date.now().toString(36)}`,
+      month_key: String(payload.month_key || SIM_MONTH),
+      budget_cap: budgetCap,
+      candidates,
+      seed_uuid: seedUuid,
+      selected_index: idx,
+      selected_option: candidates[idx],
+      spun_by: actor.user_id,
+      spun_by_name: actor.display_name,
+      created_at: new Date().toISOString(),
+    };
+    simState.rouletteRounds.unshift(round);
+    return ok({ round } as TData, 'Undian Date-Night Roulette berhasil disimpan.');
+  }
+
+  if (action === 'milestone.list') {
+    const tiers = [
+      { pct: 25, title: 'Langkah Pertama (25%)', badge: 'sprout' },
+      { pct: 50, title: 'Setengah Jalan (50%)', badge: 'flame' },
+      { pct: 75, title: 'Hampir Sampai (75%)', badge: 'star' },
+      { pct: 100, title: 'Target Tercapai (100%)', badge: 'trophy' },
+    ];
+    const summaries: GoalMilestoneSummary[] = simState.goals
+      .filter((g) => g.status !== 'ARCHIVED')
+      .map((g) => {
+        const pct = g.target_amount > 0 ? Math.min(100, Math.round((g.current_amount / g.target_amount) * 100)) : 0;
+        const milestones = tiers.map((t) => ({
+          milestone_id: `${g.goal_id}_${t.pct}`,
+          goal_id: g.goal_id,
+          title: t.title,
+          target_percent: t.pct,
+          achieved_at: pct >= t.pct ? g.updated_at : null,
+          badge_key: t.badge,
+        }));
+        return {
+          goal_id: g.goal_id,
+          progress_percent: pct,
+          achieved_count: milestones.filter((m) => Boolean(m.achieved_at)).length,
+          target_date_hint: g.target_date_hint || null,
+          projection_disclaimer: g.target_date_hint ? 'estimasi indikatif' : null,
+          milestones,
+        };
+      });
+    return ok({ summaries, disclaimer: 'estimasi indikatif', migration_required: false } as TData);
+  }
+
+
+  if (action === 'family.daily_state') {
+    const todayKey = String(payload.date_key || getLocalDateKey());
+    const activeUsers = simState.users.filter((u) => u.status === 'ACTIVE');
+
+    const buildSnap = (dk: string): DailyDaySnapshot => {
+      const rows = simState.familyDailyAnswers.filter((a) => a.date_key === dk);
+      const answeredCount = activeUsers.filter((u) => rows.some((r) => r.user_id === u.user_id)).length;
+      const isRevealed = activeUsers.length > 0 && answeredCount >= activeUsers.length;
+      const myRec = rows.find((r) => r.user_id === actor.user_id);
+      const promptId = rows[0]?.prompt_id || pickDailyPromptByDate(dk).prompt_id;
+
+      return {
+        date_key: dk,
+        prompt_id: promptId,
+        is_revealed: isRevealed,
+        active_member_count: activeUsers.length,
+        answered_count: answeredCount,
+        my_answer: myRec ? myRec.answer_text : null,
+        answers: activeUsers.map((u) => {
+          const rec = rows.find((r) => r.user_id === u.user_id);
+          const hasAnswered = Boolean(rec);
+          const isMe = u.user_id === actor.user_id;
+          const isHidden = hasAnswered && !isRevealed && !isMe;
+          return {
+            user_id: u.user_id,
+            display_name: u.display_name,
+            has_answered: hasAnswered,
+            is_hidden: isHidden,
+            answer_text: hasAnswered && !isHidden && rec ? rec.answer_text : null,
+            answered_at: rec ? rec.updated_at : null,
+          };
+        }),
+      };
+    };
+
+    const todaySnap = buildSnap(todayKey);
+    const otherDates = Array.from(
+      new Set(simState.familyDailyAnswers.map((a) => a.date_key).filter((dk) => dk < todayKey))
+    ).sort((a, b) => b.localeCompare(a));
+
+    const stateData: FamilyDailyStateData = {
+      today_key: todayKey,
+      streak_days: todaySnap.is_revealed ? 1 : 0,
+      active_member_count: activeUsers.length,
+      today: todaySnap,
+      history: otherDates.map((dk) => buildSnap(dk)),
+      migration_required: false,
+    };
+    return ok(stateData as TData);
+  }
+
+  if (action === 'family.daily_answer') {
+    const dk = String(payload.date_key || getLocalDateKey());
+    const promptId = String(payload.prompt_id || pickDailyPromptByDate(dk).prompt_id);
+    const text = String(payload.answer_text || '').trim();
+    if (!text) return fail('ERR_VALIDATION', 'Jawaban tidak boleh kosong.');
+    const existing = simState.familyDailyAnswers.find(
+      (a) => a.date_key === dk && a.user_id === actor.user_id
+    );
+    const nowIso = new Date().toISOString();
+    if (existing) {
+      existing.answer_text = text;
+      existing.updated_at = nowIso;
+    } else {
+      simState.familyDailyAnswers.push({
+        date_key: dk,
+        prompt_id: promptId,
+        user_id: actor.user_id,
+        answer_text: text,
+        updated_at: nowIso,
+      });
+    }
+    return ok({ saved: true, date_key: dk } as TData);
+  }
+
+  if (action === 'family.favorites_get') {
+    return ok({
+      favorite_card_ids: simState.familyFavorites[actor.user_id] || [],
+      migration_required: false,
+    } as TData);
+  }
+
+  if (action === 'family.favorite_toggle') {
+    const cardId = String(payload.card_id || '');
+    const list = simState.familyFavorites[actor.user_id] || [];
+    const next = list.includes(cardId) ? list.filter((id) => id !== cardId) : [...list, cardId];
+    simState.familyFavorites[actor.user_id] = next;
+    return ok({ favorite_card_ids: next, migration_required: false } as TData);
   }
 
   return fail('ERR_UNKNOWN_ACTION', `Action tidak dikenal: ${action}`);

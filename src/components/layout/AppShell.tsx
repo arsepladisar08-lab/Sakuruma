@@ -4,6 +4,7 @@ import {
   ChevronRight,
   Eye,
   EyeOff,
+  HeartHandshake,
   LayoutDashboard,
   LogOut,
   PanelLeftClose,
@@ -13,6 +14,7 @@ import {
   ReceiptText,
   Settings,
   Target,
+  Users,
   Wallet,
 } from 'lucide-react';
 import { type NavTab, useApp } from '../../context/AppContext';
@@ -61,6 +63,8 @@ export function AppShell({ children }: AppShellProps) {
     { id: 'wallets', label: 'Dompet', icon: Wallet },
     { id: 'budgets', label: 'Anggaran', icon: PieChart },
     { id: 'goals', label: 'Target', icon: Target },
+    { id: 'couple', label: 'Berdua', icon: HeartHandshake },
+    { id: 'family', label: 'Keluarga', icon: Users },
     { id: 'settings', label: 'Pengaturan', icon: Settings, adminOnly: true },
   ];
 

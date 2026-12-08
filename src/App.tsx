@@ -10,6 +10,8 @@ const TransactionsPage = lazy(() => import('./pages/TransactionsPage'));
 const WalletsPage = lazy(() => import('./pages/WalletsPage'));
 const BudgetsPage = lazy(() => import('./pages/BudgetsPage'));
 const GoalsPage = lazy(() => import('./pages/GoalsPage'));
+const CoupleSpacePage = lazy(() => import('./pages/CoupleSpacePage'));
+const FamilyHubPage = lazy(() => import('./pages/FamilyHubPage'));
 const AdminSettingsPage = lazy(() => import('./pages/AdminSettingsPage'));
 
 function TabFallback() {
@@ -45,6 +47,8 @@ function SakurumaRouter() {
         {activeTab === 'wallets' && <WalletsPage />}
         {activeTab === 'budgets' && <BudgetsPage />}
         {activeTab === 'goals' && <GoalsPage />}
+        {activeTab === 'couple' && <CoupleSpacePage />}
+        {activeTab === 'family' && <FamilyHubPage />}
         {activeTab === 'settings' && <AdminSettingsPage />}
         </div>
       </Suspense>

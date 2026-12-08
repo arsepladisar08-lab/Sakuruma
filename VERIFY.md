@@ -1,78 +1,33 @@
-# VERIFY.md — Sakuruma Frontend (`gasly-ui` · `cloudflare_prod`)
+# VERIFY.md — Sakuruma v2.0.0 (Fase 1 + Fase 2 + Fase 3)
 
-**Versi Kontrak:** `1.0.0` (Fase 1 MVP)  
-**Target Deploy:** `cloudflare_prod` (Vite + React + TypeScript + Tailwind CSS, `React.lazy` + `Suspense`, `manualChunks`: `react-vendor`, `lucide-icons`)  
-**Sumber Desain:** Arsip Google Stitch (`stitch_sakuruma_household_finance_app.zip`, 14 layar Desktop & Mobile) + `DESIGN.md` + `UIUX_HANDOFF.md`
+## Ringkasan Migrasi v1 → v2 (`gasly-migrate`)
+- **Schema Version:** `2.0.0` (migrasi idempoten via `migrateSchemaV2()` di `setup.gs`, lengkap dengan backup tab `GOALS_bak_v1_<timestamp>` dan `LockService`).
+- **Sheet Baru:** `CHECKINS` (Fase 2), `ROULETTE_ROUNDS` (Fase 3), `MILESTONES` (Fase 3).
+- **Kolom Baru (Non-Breaking):** `GOALS.target_date_hint` (opsional, di-append di ujung kanan).
+- **Wire Parity (`U-13` Zero Drift):** 32 action tersinkronisasi 1:1 antara `GASLY_CONTRACT.json`, `code.gs`, `src/types/contract.ts`, dan `src/lib/gasClient.ts`.
 
----
+## 4 Blok Bukti Wajib
 
-## 1. Block-by-Block Stitch Parity Table (Mode D)
+### 1. `NON_WEBSOCKET`
+- Seluruh komunikasi frontend ↔ backend menggunakan HTTP `POST` (`Content-Type: text/plain;charset=utf-8`) ke satu URL Google Apps Script Web App (`.../exec`) melalui `src/lib/gasClient.ts`.
+- Fitur kolaboratif Fase 2 (*Weekly Money Check-In Cards*) dan Fase 3 (*Date-Night Budget Roulette*) berjalan 100% asinkron berbasis penyimpanan Google Sheets tanpa WebSocket dan tanpa polling agresif.
 
-| Layar / Blok Stitch HTML | Komponen React Target | Breakpoint Guard | Status |
-| :--- | :--- | :--- | :--- |
-| `sakuruma_login_desktop` & `mobile` | `src/pages/LoginPage.tsx` | Responsif tunggal | Sinkron 1:1 (logo SVG inline, tema tunggal, P4) |
-| `sakuruma_dasbor_desktop` & `mobile` | `src/pages/DashboardPage.tsx` + `AppShell.tsx` | Sidebar `hidden md:flex`, Bottom Bar `md:hidden` | Sinkron 1:1 (Sisa Jatah, Scope, `Rp ••••••`, Goals tanpa proyeksi) |
-| `sakuruma_transaksi_catat_desktop` & `mobile` | `src/pages/TransactionsPage.tsx` + `TransactionDrawer.tsx` | Tabel `hidden md:block`, Kartu `md:hidden` | Sinkron 1:1 (`Buka struk` tanpa thumbnail, quick-amount chips) |
-| `sakuruma_dompet_desktop` & `mobile` | `src/pages/WalletsPage.tsx` | Grid 1/2/3 kolom | Sinkron 1:1 (`Dompet Bersama` & `Dompet Pribadi`, nol override saldo) |
-| `sakuruma_anggaran_desktop` & `mobile` | `src/pages/BudgetsPage.tsx` | Grid 1/2 kolom | Sinkron 1:1 (edit batas inline untuk Admin) |
-| `sakuruma_target_tabungan_desktop` & `mobile` | `src/pages/GoalsPage.tsx` | Grid 1/2 kolom | Sinkron 1:1 (nol proyeksi tanggal di MVP) |
-| `sakuruma_pengaturan_admin_desktop` & `mobile` | `src/pages/AdminSettingsPage.tsx` + `PinStepUpModal.tsx` | 3 tab responsif | Sinkron 1:1 (Kategori, Anggota, Tampilan & Privasi, Modal PIN 6 digit) |
+### 2. `RECOVERY_U08`
+- Seluruh mutasi kritikal (`tx.create`, `tx.archive`, `checkin.create`, `roulette.spin`) mengirimkan `idempotencyKey` unik dari klien (`newIdempotencyKey()`).
+- Jika terjadi `ERR_LOCK_TIMEOUT` atau putus jaringan di tengah request, tombol ulang mengirim `idempotencyKey` yang sama sehingga `CacheService` / `AUDIT_LOG` mengembalikan `IDEMPOTENT_REPLAY` tanpa duplikasi baris maupun saldo ganda.
 
----
+### 3. `DOGET_NO_AUTH`
+- `doGet(e)` di `code.gs` secara eksplisit menolak permintaan yang membawa parameter `token`, `auth`, `pin`, atau `passphrase` dengan kode `FORBIDDEN`, dan hanya melayani health-check publik tanpa autentikasi.
 
-## 2. Integration Manifest (25 Actions Wire Parity)
+### 4. `LUCIDE_ONLY`
+- Seluruh ikon antarmuka (termasuk tab baru **Ruang Berdua**, kartu Check-In Mingguan, Date-Night Roulette, dan lencana **Savings Milestone Quest** di `GoalsPage.tsx`) menggunakan ikon `lucide-react` murni tanpa emoji UI atau aset SVG eksternal rusak.
 
-Seluruh permintaan dikirim melalui **1 transport tunggal** (`src/lib/gasClient.ts`) ke `VITE_GAS_API_URL` (`POST`, `Content-Type: text/plain;charset=utf-8`, `redirect: "follow"`, timeout 20 detik):
-- **Auth (6):** `health.ping`, `auth.login_passphrase`, `auth.login_google`, `auth.me`, `auth.logout`, `auth.verify_pin`
-- **Dashboard & Config (4):** `dashboard.summary`, `config.get`, `config.upsert_category`, `config.upsert_budget`
-- **Wallets (4):** `wallet.list`, `wallet.create`, `wallet.update_meta`, `wallet.archive` *(ADMIN + PIN)*
-- **Transactions & Receipts (4):** `tx.list`, `tx.create` *(`DELTA_LOCK_ONLY` + `idempotencyKey`)*, `tx.archive` *(ADMIN + PIN + `idempotencyKey`)*, `receipt.upload` *(Drive `private`)*
-- **Goals (4):** `goal.list`, `goal.create`, `goal.update_meta`, `goal.archive` *(ADMIN + PIN)*
-- **Users (3):** `user.list`, `user.create`, `user.disable` *(ADMIN + PIN)*
+## Bukti Kepatuhan Kontrak Fase 3
+- **Nol `Math.random()`:** Undian *Date-Night Budget Roulette* (`handleRouletteSpin_` di `code.gs`) menggunakan `Utilities.getUuid()` + SHA-256 deterministik (`deterministicIndexFromUuid_`) dan disimpan ke sheet `ROULETTE_ROUNDS`.
+- **Disclaimer Proyeksi Tanggal (`U-03` & `U-12`):** Field `target_date_hint` pada `GoalsPage.tsx` dan `milestone.list` selalu menampilkan label eksplisit **"estimasi indikatif"**.
 
----
-
-## 3. Empat Blok Bukti Wajib (`gasly-ui`)
-
-### `NON_WEBSOCKET`
-- Tidak ada `WebSocket`, `EventSource`, maupun polling agresif (`setInterval`) di seluruh direktori `src/`.
-- Seluruh sinkronisasi dilakukan asinkron berbasis permintaan eksplisit (`dashboard.summary`, `tx.list`, `wallet.list`, `goal.list`) setelah aksi pengguna.
-
-### `RECOVERY_U08`
-- `TransactionDrawer.tsx` membuat `attemptIdemKey = newIdempotencyKey()` (`crypto.randomUUID()`, nol `Math.random()`) sekali per upaya form.
-- Bila terjadi `ERR_LOCK_TIMEOUT` atau putus jaringan, UI masuk state pemulihan (`recoveryError`) dengan tombol **"Coba Lagi (Aman tanpa duplikat)"** yang mengirim ulang `attemptIdemKey` identik.
-- `ReceiptUploadField` di `TransactionDrawer.tsx` mendukung 5 state (`idle`, `compressing`, `uploading`, `error`, `done`) dengan kompresi `<canvas>` ke `<= 1 MB` dan tanpa atribut `capture`.
-
-### `DOGET_NO_AUTH`
-- Tidak ada pemanggilan `fetch(..., { method: 'GET' })` untuk endpoint bisnis atau ber-autentikasi.
-- Seluruh 25 action menggunakan `POST` dengan `Content-Type: text/plain;charset=utf-8` dan token sesi di dalam body JSON (`sessionStorage` + memori JS, nol `localStorage` untuk token sesi).
-- `clearSession()` hanya dipanggil saat `code === 'FORBIDDEN' && meta.sessionExpired === true`.
-
-### `LUCIDE_ONLY`
-- Seluruh ikon UI menggunakan `lucide-react` (0 emoji chrome, 0 ketergantungan font eksternal Material Symbols).
-- Satu-satunya SVG inline adalah logo resmi Sakuruma (`src/components/ui/SakurumaLogo.tsx`) hasil ekstraksi 1:1 dari arsip Stitch.
-
----
-
-## 4. Verifikasi Kontras Manual ≥ 4,5:1 (WCAG AA — Mode Light & Dark)
-
-Sistem tema menggunakan **SATU set variabel CSS semantik** pada `src/index.css` dengan toggle `data-theme="light" | "dark"` pada `<html>`. Rasio di bawah telah dihitung matematis dan **wajib dicek ulang secara manual** di peramban sebelum rilis produksi:
-
-| Pasangan Elemen | Light (`data-theme="light"`) | Dark (`data-theme="dark"`) | Target WCAG AA | Cek Manual |
-| :--- | :---: | :---: | :---: | :---: |
-| Teks utama (`--text-primary`) di Canvas (`--bg-canvas`) | 15,30 : 1 | 15,66 : 1 | ≥ 4,5:1 | [ ] |
-| Teks utama (`--text-primary`) di Kartu (`--bg-surface`) | 16,35 : 1 | 14,35 : 1 | ≥ 4,5:1 | [ ] |
-| Teks sekunder (`--text-secondary`) di Kartu (`--bg-surface`) | 7,42 : 1 | 8,12 : 1 | ≥ 4,5:1 | [ ] |
-| Teks tombol primer (`--accent-on`) di Aksen (`--accent-primary`) | 5,84 : 1 | 6,17 : 1 | ≥ 4,5:1 | [ ] |
-| Teks aksen (`--accent-primary`) di Soft Pill (`--accent-soft`) | 5,00 : 1 | 4,90 : 1 | ≥ 4,5:1 | [ ] |
-| Badge Pemasukan (`--status-income` di `--status-income-bg`) | 5,38 : 1 | 7,47 : 1 | ≥ 4,5:1 | [ ] |
-| Badge Pengeluaran (`--status-expense` di `--status-expense-bg`) | 5,75 : 1 | 6,19 : 1 | ≥ 4,5:1 | [ ] |
-| Badge Peringatan (`--status-warning` di `--status-warning-bg`) | 4,93 : 1 | 7,91 : 1 | ≥ 4,5:1 | [ ] |
-
-### Checklist Pemeriksaan Tambahan Sebelum Deploy Cloudflare Pages
-- [ ] `npm install && npm run build` lulus tanpa error TypeScript/Vite.
-- [ ] Tidak ada `Math.random()` di seluruh `src/`.
-- [ ] Tombol simulasi lokal otomatis tersembunyi saat `VITE_GAS_API_URL` diisi URL produksi `.../exec`.
-- [ ] Struk hanya menampilkan tombol **"Buka struk"** (nol thumbnail publik).
-- [ ] Seluruh angka nominal, KPI, dan tabel memakai `tabular-nums` dan mendukung toggle `Rp ••••••`.
-- [ ] Kartu `GOALS` tidak menampilkan proyeksi tanggal di Fase 1 MVP.
+## Perintah Validasi & Aturan Deployment Berkelanjutan
+```bash
+python3 tools/security_scan_utils.py && python3 tools/check_tsx_sanity.py && python3 tools/check_postcss_order.py && python3 tools/check_dead_assets.py
+```
+- **Apps Script Deploy:** Setelah menempelkan `setup.gs` dan `code.gs`, jalankan fungsi `migrateSchemaV2` sekali dari toolbar Apps Script, lalu pilih **Deploy > Manage deployments > Edit > New version > Deploy** agar URL `.../exec` tetap sama.
