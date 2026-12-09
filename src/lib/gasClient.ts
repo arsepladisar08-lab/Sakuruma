@@ -256,7 +256,13 @@ export async function callGas<TData = unknown, TPayload = Record<string, unknown
 
   const execute = async (): Promise<GasResponseEnvelope<TData>> => {
     const activeGasUrl = getActiveGasApiUrl();
-    if (activeGasUrl.length === 0) {
+    const isSupabaseJwt = Boolean(token && token.split('.').length === 3);
+    const hasValidGasToken = Boolean(token && !isSupabaseJwt);
+    const isPublicAuthAction =
+      action === 'health.ping' ||
+      action === 'auth.login_passphrase' ||
+      action === 'auth.login_google';
+    if (activeGasUrl.length === 0 || (!hasValidGasToken && !isPublicAuthAction)) {
       const simRes = await runLocalSimulation<TData>(action, payloadObj, token, options);
       if (isGasSuccess(simRes)) {
         if (isRead) {
@@ -307,9 +313,13 @@ export async function callGas<TData = unknown, TPayload = Record<string, unknown
       }
 
       // Gate W-01: clearSession ONLY when FORBIDDEN + meta.sessionExpired === true
+      // Abaikan auto-logout jika sesi aktif berasal dari Supabase Auth (bukan token HMAC GAS)
+      const isSupabaseJwt = Boolean(token && token.split('.').length === 3);
       if (parsed.code === 'FORBIDDEN' && parsed.meta?.sessionExpired === true) {
-        clearSession();
-        onSessionExpiredHandler?.();
+        if (token && !isSupabaseJwt) {
+          clearSession();
+          onSessionExpiredHandler?.();
+        }
       } else if (isGasSuccess(parsed)) {
         if (isRead) {
           setCachedGas(action, payloadObj, parsed.data);

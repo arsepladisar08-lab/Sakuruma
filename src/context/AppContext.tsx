@@ -269,13 +269,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setPinSetupOpen(!registered && !isQuickPinPromptDismissed(profile.user_id));
       setUser(profile);
       setActiveTab('dashboard');
-      // Hangatkan cache seluruh tab di latar belakang dalam 1 request bootstrap
-      callGas<AppBootstrapData>('app.bootstrap', { month_key: monthKey }).then((bootRes) => {
-        if (isGasSuccess(bootRes) && bootRes.data?.user) {
-          setUser(bootRes.data.user);
-          setRefreshTick((t) => t + 1);
-        }
-      });
+      // Hanya panggil GAS bootstrap jika memakai token HMAC GAS (bukan Supabase JWT 3-segmen)
+      const isSbJwt = token.split('.').length === 3;
+      if (!isSbJwt) {
+        callGas<AppBootstrapData>('app.bootstrap', { month_key: monthKey }).then((bootRes) => {
+          if (isGasSuccess(bootRes) && bootRes.data?.user) {
+            setUser(bootRes.data.user);
+            setRefreshTick((t) => t + 1);
+          }
+        });
+      }
     },
     [monthKey]
   );
@@ -327,17 +330,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     registerSessionExpiredHandler(() => {
-      setUser(null);
-      showToast('Sesi berakhir. Silakan masuk kembali.', 'error');
+      void getSupabaseSession().then((sbSession) => {
+        if (sbSession?.user) return;
+        setUser(null);
+        showToast('Sesi berakhir. Silakan masuk kembali.', 'error');
+      });
     });
 
     const token = getSessionToken();
-    if (!token) {
-      setAuthLoading(false);
+    const isSbJwt = Boolean(token && token.split('.').length === 3);
+    // Jika belum ada token GAS HMAC (mis. login Supabase OAuth), biarkan hydrate Supabase yang mengatur authLoading
+    if (!token || isSbJwt) {
       return;
     }
 
-    // Lapisan 2 (SWR): Jika profil sesi sudah ada di cache lokal, buka aplikasi seketika (< 50ms)
+    // Lapisan 2 (SWR): Jika profil sesi GAS sudah ada di cache lokal
     const cachedMe = getCachedGas<{ user: UserProfile }>('auth.me');
     if (cachedMe?.user) {
       const uid = cachedMe.user.user_id;
@@ -350,7 +357,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setAuthLoading(false);
     }
 
-    // Sinkronisasi latar belakang 1-call app.bootstrap (dengan fallback aman ke auth.me jika backend lama)
     callGas<AppBootstrapData>('app.bootstrap', { month_key: getCurrentMonthKey() }).then((res) => {
       if (isGasSuccess(res) && res.data?.user) {
         const uid = res.data.user.user_id;
@@ -365,19 +371,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       if (res.code === 'FORBIDDEN' && res.meta?.sessionExpired) {
-        clearSession();
-        setUser(null);
-        setAuthLoading(false);
-        return;
-      }
-      if (res.code === 'ERR_UNKNOWN_ACTION') {
-        callGas<{ user: UserProfile }>('auth.me').then((meRes) => {
-          if (isGasSuccess(meRes) && meRes.data?.user) {
-            setUser(meRes.data.user);
-          } else if (meRes.code === 'FORBIDDEN' && meRes.meta?.sessionExpired) {
-            clearSession();
-            setUser(null);
-          }
+        void getSupabaseSession().then((sbSession) => {
+          if (sbSession?.user) return;
+          clearSession();
+          setUser(null);
           setAuthLoading(false);
         });
         return;
@@ -386,9 +383,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
   }, [showToast]);
 
-  const refreshSupabaseProfile = useCallback(async () => {
+  const refreshSupabaseProfile = useCallback(async (isFreshSignIn = false) => {
     const sbSession = await getSupabaseSession();
-    if (!sbSession?.user) return;
+    if (!sbSession?.user) {
+      const token = getSessionToken();
+      if (!token || token.split('.').length === 3) {
+        setAuthLoading(false);
+      }
+      return;
+    }
+    setSessionToken(sbSession.access_token);
+    if (isFreshSignIn) {
+      markSessionUnlocked(sbSession.user.id);
+    }
 
     const sbUser = sbSession.user;
     const profile = await fetchMySupabaseProfile(sbUser.id);
@@ -433,15 +440,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setAuthLoading(false);
   }, []);
 
-  // Sinkronisasi sesi Supabase Auth, peran keluarga, & hash PIN lintas perangkat
+  // Sinkronisasi sesi Supabase Auth (termasuk callback Google OAuth), peran keluarga, & hash PIN
   useEffect(() => {
-    void refreshSupabaseProfile();
-    const { data: authSub } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session?.user) {
-        void refreshSupabaseProfile();
+    let mounted = true;
+    const isOAuthCallback =
+      typeof window !== 'undefined' &&
+      (window.location.search.includes('code=') ||
+        window.location.hash.includes('access_token='));
+
+    void refreshSupabaseProfile(isOAuthCallback).then(() => {
+      if (mounted && isOAuthCallback && window.history.replaceState) {
+        window.history.replaceState({}, document.title, window.location.pathname);
       }
     });
+
+    const { data: authSub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!mounted) return;
+      if (session?.user) {
+        void refreshSupabaseProfile(event === 'SIGNED_IN');
+      } else if (event === 'SIGNED_OUT') {
+        setUser(null);
+        setAuthLoading(false);
+      }
+    });
+
     return () => {
+      mounted = false;
       authSub.subscription.unsubscribe();
     };
   }, [refreshSupabaseProfile]);
