@@ -8,6 +8,7 @@ import {
   registerSessionExpiredHandler,
   setCachedGas,
   setActiveGasApiUrl,
+  setActiveStorageMode,
   setSessionToken,
 } from '../lib/gasClient';
 import { getCurrentMonthKey } from '../lib/format';
@@ -412,7 +413,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    if (fam?.storage_mode === 'BYO_SHEETS' && fam.gas_webapp_url) {
+    const resolvedMode =
+      fam?.storage_mode === 'BYO_SHEETS' || isSuperAdmin ? 'BYO_SHEETS' : 'TRIAL';
+    setActiveStorageMode(resolvedMode);
+    if (resolvedMode === 'BYO_SHEETS' && fam?.gas_webapp_url) {
       setActiveGasApiUrl(fam.gas_webapp_url);
     }
 
@@ -428,7 +432,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       family_id: profile?.family_id ?? null,
       family_name: fam?.name ?? null,
       invite_code: fam?.invite_code ?? null,
-      storage_mode: fam?.storage_mode ?? 'TRIAL',
+      storage_mode: resolvedMode,
       gas_webapp_url: fam?.gas_webapp_url ?? null,
       spreadsheet_id: fam?.spreadsheet_id ?? null,
       trial_tx_limit: fam?.trial_tx_limit ?? 100,

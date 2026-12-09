@@ -27,6 +27,24 @@ const REQUEST_TIMEOUT_MS = 20000;
 
 const DEFAULT_GAS_API_URL = (import.meta.env.VITE_GAS_API_URL || '').trim();
 const BYO_GAS_URL_KEY = 'sakuruma_byo_gas_url_v1';
+const STORAGE_MODE_KEY = 'sakuruma_storage_mode_v1';
+let activeStorageMode: 'TRIAL' | 'BYO_SHEETS' = (() => {
+  try {
+    return localStorage.getItem(STORAGE_MODE_KEY) === 'BYO_SHEETS' ? 'BYO_SHEETS' : 'TRIAL';
+  } catch {
+    return 'TRIAL';
+  }
+})();
+
+export function setActiveStorageMode(mode: 'TRIAL' | 'BYO_SHEETS'): void {
+  activeStorageMode = mode;
+  try {
+    localStorage.setItem(STORAGE_MODE_KEY, mode);
+  } catch {
+    // Ignore storage error
+  }
+  invalidateGasCache();
+}
 let dynamicGasApiUrl: string | null = (() => {
   try {
     return localStorage.getItem(BYO_GAS_URL_KEY) || null;
@@ -257,12 +275,16 @@ export async function callGas<TData = unknown, TPayload = Record<string, unknown
   const execute = async (): Promise<GasResponseEnvelope<TData>> => {
     const activeGasUrl = getActiveGasApiUrl();
     const isSupabaseJwt = Boolean(token && token.split('.').length === 3);
-    const hasValidGasToken = Boolean(token && !isSupabaseJwt);
+    // Jika rumah memakai Google Sheets (BYO_SHEETS) dan ada URL .../exec, teruskan JWT Supabase langsung ke Apps Script!
+    const canCallRealGas =
+      activeGasUrl.length > 0 &&
+      Boolean(token) &&
+      (!isSupabaseJwt || activeStorageMode === 'BYO_SHEETS');
     const isPublicAuthAction =
       action === 'health.ping' ||
       action === 'auth.login_passphrase' ||
       action === 'auth.login_google';
-    if (activeGasUrl.length === 0 || (!hasValidGasToken && !isPublicAuthAction)) {
+    if (activeGasUrl.length === 0 || (!canCallRealGas && !isPublicAuthAction)) {
       const simRes = await runLocalSimulation<TData>(action, payloadObj, token, options);
       if (isGasSuccess(simRes)) {
         if (isRead) {
