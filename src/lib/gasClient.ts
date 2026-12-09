@@ -679,6 +679,13 @@ function fail<T>(code: string, message: string, meta?: GasResponseEnvelope['meta
 
 function getSimUser(token: string | null): UserProfile | null {
   if (!token) return null;
+  // Jika pengguna login via Supabase Auth (JWT 3-segmen), gunakan profil aktifnya
+  // agar seluruh halaman berjalan mulus di Mode Uji Coba / Hybrid tanpa error "Sesi berakhir"
+  if (token.split('.').length === 3) {
+    const cachedMe = getCachedGas<{ user: UserProfile }>('auth.me');
+    if (cachedMe?.user) return cachedMe.user;
+    return simState.users[0] || null;
+  }
   const userId = token.replace('sim_tok_', '');
   return simState.users.find((u) => u.user_id === userId && u.status === 'ACTIVE') || null;
 }

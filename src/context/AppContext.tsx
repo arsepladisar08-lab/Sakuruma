@@ -436,6 +436,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       created_at: profile?.created_at || sbUser.created_at || new Date().toISOString(),
       last_login_at: new Date().toISOString(),
     };
+    setCachedGas('auth.me', {}, { user: mappedProfile });
     setUser(mappedProfile);
     setAuthLoading(false);
   }, []);
