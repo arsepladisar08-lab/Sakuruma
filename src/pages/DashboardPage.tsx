@@ -268,7 +268,7 @@ export function DashboardPage() {
       {/* Top Row: Dark-Surface Hero Summary Card (7 cols) + Interactive 3-Layer Stacked Goal Deck (5 cols) */}
       <section className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12 lg:gap-6">
         {/* Dark-Surface Hero Card (Stitch Signature Contrast Card + Pocket Wallet SVG) */}
-        <div className="relative flex h-full flex-col justify-between gap-4 overflow-hidden rounded-2xl border border-dark-outline-variant bg-dark-surface p-4 text-dark-on-surface shadow-sm sm:p-6 lg:col-span-7">
+        <div data-tour="hero-budget" className="relative flex h-full flex-col justify-between gap-4 overflow-hidden rounded-2xl border border-dark-outline-variant bg-dark-surface p-4 text-dark-on-surface shadow-sm sm:p-6 lg:col-span-7">
           <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-dark-surface-variant px-3 py-1 text-dark-on-surface">
               <MatIcon name="account_balance_wallet" size={16} className="text-dark-primary" />

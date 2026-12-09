@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { type NavTab, useApp } from '../../context/AppContext';
 import { formatMonthLabel, shiftMonthKey } from '../../lib/format';
@@ -8,6 +8,8 @@ import { SakurumaLogo } from '../ui/SakurumaLogo';
 import { OfflineIndicator, PWAInstallButton } from '../pwa/PwaControls';
 import { MatIcon } from '../ui/StitchGraphics';
 import { EASE_PREMIUM, SPRING_SNAPPY } from '../ui/MotionPrimitives';
+import { ProductTourOverlay } from '../tour/ProductTourOverlay';
+import { TOUR_CONFIG } from '../tour/tourConfig';
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -44,6 +46,42 @@ export function AppShell({ children }: AppShellProps) {
   } = useApp();
 
   const [moreOpen, setMoreOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+
+  useEffect(() => {
+    if (!TOUR_CONFIG.autoStartForNewUsers) return;
+    try {
+      if (window.localStorage.getItem(TOUR_CONFIG.storageKey)) return;
+    } catch {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setTourOpen(true);
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const handleCloseTour = useCallback((reason: 'completed' | 'skipped') => {
+    setTourOpen(false);
+    try {
+      window.localStorage.setItem(TOUR_CONFIG.storageKey, reason);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, []);
+
+  const handleStartTour = useCallback(() => {
+    setMoreOpen(false);
+    setTourOpen(true);
+  }, []);
+
+  const tourLifecycleHelpers = useMemo(
+    () => ({
+      setActiveTab,
+      closeMobileMore: () => setMoreOpen(false),
+    }),
+    [setActiveTab]
+  );
 
   useEffect(() => {
     if (!moreOpen) return;
@@ -127,13 +165,14 @@ export function AppShell({ children }: AppShellProps) {
           </div>
 
           {/* Primary Nav */}
-          <nav aria-label="Navigasi utama" className="flex flex-col gap-1">
+          <nav data-tour="nav-desktop" aria-label="Navigasi utama" className="flex flex-col gap-1">
             {visibleNav.map((item) => {
               const isActive = activeTab === item.id;
               return (
                 <button
                   key={item.id}
                   type="button"
+                  data-tour={item.id === 'storage' ? 'storage-desktop' : undefined}
                   onClick={() => setActiveTab(item.id)}
                   aria-current={isActive ? 'page' : undefined}
                   aria-label={item.label}
@@ -250,7 +289,7 @@ export function AppShell({ children }: AppShellProps) {
 
         {/* Desktop 64px Topbar (Stitch 1:1) */}
         <header className="sticky top-0 z-20 hidden min-h-[64px] items-center justify-between gap-4 border-b border-line bg-surface px-6 py-2.5 md:flex">
-          <div className="flex items-center gap-3">
+          <div data-tour="month-scope-desktop" className="flex items-center gap-3">
             <div className="inline-flex items-center gap-1 rounded-full border border-line bg-elevated p-1">
               <button
                 type="button"
@@ -317,6 +356,17 @@ export function AppShell({ children }: AppShellProps) {
 
             <button
               type="button"
+              onClick={handleStartTour}
+              aria-label="Panduan fitur interaktif"
+              title="Panduan Fitur"
+              className="tactile inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-line bg-elevated text-ink transition-colors hover:bg-accent-soft hover:text-accent"
+            >
+              <MatIcon name="help" size={20} />
+            </button>
+
+            <button
+              type="button"
+              data-tour="privacy-desktop"
               onClick={toggleMaskAmounts}
               aria-pressed={maskAmounts}
               aria-label={maskAmounts ? 'Tampilkan nominal Rp' : 'Sembunyikan nominal Rp'}
@@ -328,6 +378,7 @@ export function AppShell({ children }: AppShellProps) {
 
             <button
               type="button"
+              data-tour="quick-entry-desktop"
               onClick={() => openQuickEntry({ txType: 'EXPENSE' })}
               className="tactile inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-accent-on hover:opacity-95"
             >
@@ -360,6 +411,16 @@ export function AppShell({ children }: AppShellProps) {
             )}
             <button
               type="button"
+              onClick={handleStartTour}
+              aria-label="Panduan fitur interaktif"
+              title="Panduan Fitur"
+              className="tactile inline-flex h-[40px] w-[40px] items-center justify-center rounded-xl border border-line bg-elevated text-ink"
+            >
+              <MatIcon name="help" size={20} />
+            </button>
+            <button
+              type="button"
+              data-tour="privacy-mobile"
               onClick={toggleMaskAmounts}
               aria-pressed={maskAmounts}
               aria-label={maskAmounts ? 'Tampilkan nominal Rp' : 'Sembunyikan nominal Rp'}
@@ -386,7 +447,7 @@ export function AppShell({ children }: AppShellProps) {
         </header>
 
         {/* Mobile Month + Sync & Scope Strip on Finance Tabs (Dashboard renders inline or here consistently) */}
-        <div className="flex flex-col gap-2.5 px-4 pt-4 md:hidden">
+        <div data-tour="month-scope-mobile" className="flex flex-col gap-2.5 px-4 pt-4 md:hidden">
           <div className="flex items-center justify-between gap-2">
             <div className="inline-flex items-center gap-1 rounded-full border border-line bg-surface p-1">
               <button
@@ -621,6 +682,15 @@ export function AppShell({ children }: AppShellProps) {
 
               <button
                 type="button"
+                onClick={handleStartTour}
+                className="tactile flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-line bg-canvas px-4 text-xs font-semibold text-ink hover:bg-accent-soft hover:text-accent"
+              >
+                <MatIcon name="help" size={18} />
+                <span>Panduan Fitur Interaktif</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => {
                   setMoreOpen(false);
                   if (hasRegisteredPin) {
@@ -653,6 +723,7 @@ export function AppShell({ children }: AppShellProps) {
 
       {/* Fixed 5-Slot Mobile Bottom Navigation Bar (Stitch 1:1) */}
       <nav
+        data-tour="nav-mobile"
         aria-label="Navigasi bawah"
         className="pwa-safe-bottom fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 items-center border-t border-line bg-surface px-2 py-1.5 md:hidden"
       >
@@ -683,6 +754,7 @@ export function AppShell({ children }: AppShellProps) {
         <div className="flex items-center justify-center">
           <button
             type="button"
+            data-tour="quick-entry-mobile"
             onClick={() => openQuickEntry({ txType: 'EXPENSE' })}
             aria-label="Catat transaksi baru"
             className="tactile inline-flex h-12 w-12 items-center justify-center rounded-full bg-accent text-accent-on shadow-md"
@@ -705,6 +777,7 @@ export function AppShell({ children }: AppShellProps) {
 
         <button
           type="button"
+          data-tour="more-mobile"
           onClick={() => setMoreOpen(true)}
           aria-expanded={moreOpen}
           className={`tactile flex min-h-[44px] flex-col items-center justify-center ${
@@ -717,6 +790,12 @@ export function AppShell({ children }: AppShellProps) {
       </nav>
 
       <OfflineIndicator />
+
+      <ProductTourOverlay
+        open={tourOpen}
+        onClose={handleCloseTour}
+        lifecycleHelpers={tourLifecycleHelpers}
+      />
 
       {/* Toast Notification */}
       <AnimatePresence>
