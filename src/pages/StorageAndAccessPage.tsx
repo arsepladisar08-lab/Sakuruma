@@ -1,0 +1,521 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  CheckCircle2,
+  Cloud,
+  Copy,
+  Database,
+  Download,
+  ExternalLink,
+  Plus,
+  Shield,
+  Trash2,
+} from 'lucide-react';
+import { useApp } from '../context/AppContext';
+import { formatDateTimeId, formatIdr } from '../lib/format';
+import { setActiveGasApiUrl } from '../lib/gasClient';
+import {
+  deleteTrialTransaction,
+  fetchTrialTransactions,
+  getPlatformAdminStats,
+  insertTrialTransaction,
+  type PlatformAdminStats,
+  type TrialTransactionRow,
+  updateFamilyStorageConnection,
+} from '../lib/supabaseClient';
+
+const FAMILY_ROLE_LABEL: Record<string, string> = {
+  KEPALA_KELUARGA: 'Kepala Keluarga / Suami',
+  ISTRI: 'Istri / Pasangan',
+  ANAK: 'Anak (Dompet Pribadi)',
+  PENDING: 'Menunggu Pengaturan',
+};
+
+export default function StorageAndAccessPage() {
+  const { user, refreshSupabaseProfile, showToast } = useApp();
+  const isHead =
+    user?.family_role === 'KEPALA_KELUARGA' || user?.platform_role === 'SUPER_ADMIN';
+  const isSuperAdmin = user?.platform_role === 'SUPER_ADMIN';
+  const storageMode = user?.storage_mode || 'TRIAL';
+  const trialLimit = user?.trial_tx_limit || 100;
+
+  const [trialRows, setTrialRows] = useState<TrialTransactionRow[]>([]);
+  const [loadingTrial, setLoadingTrial] = useState(false);
+
+  // Quick Trial entry form
+  const [txType, setTxType] = useState<'EXPENSE' | 'INCOME' | 'TRANSFER'>('EXPENSE');
+  const [amount, setAmount] = useState('');
+  const [walletName, setWalletName] = useState('Kas Utama');
+  const [categoryLabel, setCategoryLabel] = useState('Makan & Minum');
+  const [note, setNote] = useState('');
+  const [savingTx, setSavingTx] = useState(false);
+
+  // BYO Google Sheets connection form
+  const [gasUrlInput, setGasUrlInput] = useState(user?.gas_webapp_url || '');
+  const [sheetIdInput, setSheetIdInput] = useState(user?.spreadsheet_id || '');
+  const [savingConn, setSavingConn] = useState(false);
+
+  // Super Admin platform stats (aggregate only, zero personal transaction peek)
+  const [adminStats, setAdminStats] = useState<PlatformAdminStats | null>(null);
+
+  const loadTrial = useCallback(async () => {
+    if (!user?.family_id) return;
+    setLoadingTrial(true);
+    const rows = await fetchTrialTransactions(user.family_id);
+    setTrialRows(rows);
+    setLoadingTrial(false);
+  }, [user?.family_id]);
+
+  useEffect(() => {
+    void loadTrial();
+  }, [loadTrial]);
+
+  useEffect(() => {
+    setGasUrlInput(user?.gas_webapp_url || '');
+    setSheetIdInput(user?.spreadsheet_id || '');
+  }, [user?.gas_webapp_url, user?.spreadsheet_id]);
+
+  useEffect(() => {
+    if (!isSuperAdmin) return;
+    void getPlatformAdminStats().then((stats) => {
+      if (stats) setAdminStats(stats);
+    });
+  }, [isSuperAdmin]);
+
+  const copyInviteCode = async () => {
+    if (!user?.invite_code) return;
+    try {
+      await navigator.clipboard.writeText(user.invite_code);
+      showToast(`Kode undangan ${user.invite_code} disalin.`, 'success');
+    } catch {
+      showToast('Gagal menyalin kode. Salin manual dari layar.', 'info');
+    }
+  };
+
+  const handleAddTrialTx = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user?.family_id) return;
+    const numeric = Math.round(Number(amount.replace(/[^\d]/g, '')));
+    if (!Number.isFinite(numeric) || numeric <= 0) {
+      showToast('Nominal harus lebih dari 0.', 'error');
+      return;
+    }
+    setSavingTx(true);
+    const res = await insertTrialTransaction({
+      family_id: user.family_id,
+      user_id: user.user_id,
+      tx_type: txType,
+      wallet_name: walletName.trim() || 'Kas Utama',
+      category_label: categoryLabel.trim() || 'Lainnya',
+      amount: numeric,
+      note: note.trim(),
+    });
+    setSavingTx(false);
+    if (!res.ok) {
+      showToast(res.error || 'Gagal menyimpan transaksi uji coba.', 'error');
+      return;
+    }
+    setAmount('');
+    setNote('');
+    showToast('Transaksi uji coba tersimpan di Mode Coba-Coba.', 'success');
+    await loadTrial();
+  };
+
+  const handleDeleteTrialTx = async (id: string) => {
+    const ok = await deleteTrialTransaction(id);
+    if (ok) {
+      setTrialRows((prev) => prev.filter((r) => r.id !== id));
+      showToast('Transaksi uji coba dihapus.', 'info');
+    }
+  };
+
+  const handleSaveByoSheets = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanUrl = gasUrlInput.trim();
+    if (!cleanUrl.startsWith('https://script.google.com/macros/s/') || !cleanUrl.endsWith('/exec')) {
+      showToast('URL harus berupa Google Apps Script Web App (.../exec).', 'error');
+      return;
+    }
+    setSavingConn(true);
+    const res = await updateFamilyStorageConnection('BYO_SHEETS', cleanUrl, sheetIdInput.trim());
+    setSavingConn(false);
+    if (!res.ok) {
+      showToast(res.error || 'Gagal menyimpan koneksi Google Sheets.', 'error');
+      return;
+    }
+    setActiveGasApiUrl(cleanUrl);
+    showToast('Google Sheets pribadi terhubung! Seluruh rumah kini memakai database sendiri.', 'success');
+    await refreshSupabaseProfile();
+  };
+
+  const handleSwitchBackTrial = async () => {
+    setSavingConn(true);
+    const res = await updateFamilyStorageConnection('TRIAL', '', '');
+    setSavingConn(false);
+    if (res.ok) {
+      setActiveGasApiUrl(null);
+      showToast('Kembali ke Mode Uji Coba.', 'info');
+      await refreshSupabaseProfile();
+    }
+  };
+
+  const handleExportTrialCsv = () => {
+    if (trialRows.length === 0) {
+      showToast('Belum ada transaksi uji coba untuk diekspor.', 'info');
+      return;
+    }
+    const header = ['occurred_at', 'tx_type', 'wallet_name', 'category_label', 'amount', 'note'];
+    const lines = [
+      header.join(','),
+      ...trialRows.map((r) =>
+        [
+          r.occurred_at,
+          r.tx_type,
+          `"${(r.wallet_name || '').replace(/"/g, '""')}"`,
+          `"${(r.category_label || '').replace(/"/g, '""')}"`,
+          String(r.amount),
+          `"${(r.note || '').replace(/"/g, '""')}"`,
+        ].join(',')
+      ),
+    ];
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `sakuruma-trial-backup-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Backup CSV transaksi uji coba diunduh (siap impor ke Google Sheets).', 'success');
+  };
+
+  const quotaPct = Math.min(100, Math.round((trialRows.length / trialLimit) * 100));
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div>
+        <h1 className="text-xl font-bold tracking-tight text-ink sm:text-2xl">
+          Penyimpanan Data &amp; Keluarga
+        </h1>
+        <p className="mt-1 text-sm text-muted">
+          Kelola kode undangan anggota rumah, Mode Uji Coba gratis, atau sambungkan Google Sheets &amp;
+          Drive pribadi Anda.
+        </p>
+      </div>
+
+      {/* Super Admin Platform Panel (STRICTLY arsepladisar08@gmail.com) */}
+      {isSuperAdmin && adminStats && (
+        <section className="card-surface rounded-2xl border border-accent/30 bg-accent-soft/40 p-5">
+          <div className="flex items-center gap-2 text-accent">
+            <Shield className="h-5 w-5" />
+            <h2 className="text-sm font-bold uppercase tracking-wider">
+              Panel Admin Utama Sakuruma (Agregat Tanpa Intip Transaksi)
+            </h2>
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="rounded-xl border border-line bg-surface p-3.5">
+              <span className="text-[11px] font-semibold text-muted">Total Rumah</span>
+              <p className="mt-1 text-2xl font-bold text-ink tabular-nums">
+                {adminStats.total_families}
+              </p>
+            </div>
+            <div className="rounded-xl border border-line bg-surface p-3.5">
+              <span className="text-[11px] font-semibold text-muted">Total Anggota</span>
+              <p className="mt-1 text-2xl font-bold text-ink tabular-nums">
+                {adminStats.total_users}
+              </p>
+            </div>
+            <div className="rounded-xl border border-line bg-surface p-3.5">
+              <span className="text-[11px] font-semibold text-muted">Mode Uji Coba</span>
+              <p className="mt-1 text-2xl font-bold text-warning tabular-nums">
+                {adminStats.trial_families}
+              </p>
+            </div>
+            <div className="rounded-xl border border-line bg-surface p-3.5">
+              <span className="text-[11px] font-semibold text-muted">BYO Google Sheets</span>
+              <p className="mt-1 text-2xl font-bold text-income tabular-nums">
+                {adminStats.byo_sheets_families}
+              </p>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Family Identity & Invite Code Card */}
+      <section className="card-surface grid grid-cols-1 gap-4 rounded-2xl border border-line bg-surface p-5 sm:grid-cols-2">
+        <div className="flex flex-col gap-1">
+          <span className="text-xs font-semibold text-muted">Rumah Aktif</span>
+          <h2 className="text-lg font-bold text-ink">{user?.family_name || 'Rumah Sakuruma'}</h2>
+          <p className="text-xs text-muted">
+            Peran Anda:{' '}
+            <strong className="text-ink">
+              {FAMILY_ROLE_LABEL[user?.family_role || 'PENDING'] || user?.family_role}
+            </strong>
+          </p>
+          <span
+            className={`mt-2 inline-flex w-fit items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
+              storageMode === 'BYO_SHEETS'
+                ? 'bg-income-soft text-income'
+                : 'bg-warning-soft text-warning'
+            }`}
+          >
+            {storageMode === 'BYO_SHEETS' ? (
+              <>
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                <span>Database Aktif: Google Sheets Pribadi (Unlimited)</span>
+              </>
+            ) : (
+              <>
+                <Cloud className="h-3.5 w-3.5" />
+                <span>Mode Uji Coba ({trialRows.length}/{trialLimit} transaksi)</span>
+              </>
+            )}
+          </span>
+        </div>
+
+        {user?.invite_code && (
+          <div className="flex flex-col justify-center gap-2 rounded-2xl border border-line bg-canvas p-4">
+            <span className="text-xs font-semibold text-muted">
+              Kode Undangan Keluarga (untuk Istri &amp; Anak)
+            </span>
+            <div className="flex items-center justify-between gap-2">
+              <code className="font-mono text-lg font-bold tracking-widest text-accent">
+                {user.invite_code}
+              </code>
+              <button
+                type="button"
+                onClick={() => void copyInviteCode()}
+                className="tactile inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-ink hover:bg-accent-soft hover:text-accent"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                <span>Salin</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Wizard Hubungkan Google Sheets & Drive Pribadi (Khusus Kepala Keluarga) */}
+      {isHead && (
+        <section className="card-surface flex flex-col gap-4 rounded-2xl border border-line bg-surface p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="flex items-center gap-2 text-base font-bold text-ink">
+                <Database className="h-5 w-5 text-accent" />
+                <span>Hubungkan Google Sheets &amp; Drive Pribadi (Gratis Selamanya)</span>
+              </h2>
+              <p className="mt-1 text-xs leading-relaxed text-muted">
+                Data transaksi 100% tinggal di Google Sheets &amp; Drive milik Anda sendiri—tanpa batas
+                kuota dan tidak dapat dilihat siapa pun di luar keluarga Anda.
+              </p>
+            </div>
+          </div>
+
+          <ol className="grid grid-cols-1 gap-2.5 text-xs text-muted sm:grid-cols-3">
+            <li className="rounded-xl border border-line bg-canvas p-3">
+              <strong className="text-ink">1. Buat Spreadsheet Sendiri</strong>
+              <p className="mt-1">
+                Buat Google Sheets baru di Google Drive Anda, buka{' '}
+                <strong className="text-ink">Extensions → Apps Script</strong>, lalu tempel backend
+                Sakuruma (`setup.gs` + `code.gs`).
+              </p>
+            </li>
+            <li className="rounded-xl border border-line bg-canvas p-3">
+              <strong className="text-ink">2. Deploy sebagai Web App</strong>
+              <p className="mt-1">
+                Klik <strong className="text-ink">Deploy → New deployment → Web app</strong> (Execute as
+                Me, Anyone) lalu salin URL <code className="font-mono">.../exec</code>.
+              </p>
+            </li>
+            <li className="rounded-xl border border-line bg-canvas p-3">
+              <strong className="text-ink">3. Tempel &amp; Ekspor Data</strong>
+              <p className="mt-1">
+                Tempel URL di bawah ini. Jika sudah punya catatan di Mode Uji Coba, klik tombol{' '}
+                <strong className="text-ink">Unduh CSV Backup</strong> untuk memindahkannya.
+              </p>
+            </li>
+          </ol>
+
+          <form onSubmit={(e) => void handleSaveByoSheets(e)} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label className="flex flex-col gap-1 text-xs font-semibold text-muted sm:col-span-2">
+              <span>URL Web App Google Apps Script Anda (.../exec)</span>
+              <input
+                type="url"
+                value={gasUrlInput}
+                onChange={(e) => setGasUrlInput(e.target.value)}
+                placeholder="https://script.google.com/macros/s/AKfycb.../exec"
+                className="min-h-[44px] rounded-xl border border-line bg-canvas px-3.5 text-sm text-ink focus:border-accent"
+                required
+              />
+            </label>
+
+            <label className="flex flex-col gap-1 text-xs font-semibold text-muted sm:col-span-2">
+              <span>ID Google Spreadsheet Anda (opsional, untuk referensi)</span>
+              <input
+                type="text"
+                value={sheetIdInput}
+                onChange={(e) => setSheetIdInput(e.target.value)}
+                placeholder="1AbCdEfGhIjKlMnOpQrStUvWxYz..."
+                className="min-h-[44px] rounded-xl border border-line bg-canvas px-3.5 font-mono text-xs text-ink focus:border-accent"
+              />
+            </label>
+
+            <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+              <button
+                type="submit"
+                disabled={savingConn}
+                className="tactile inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-accent px-5 text-xs font-semibold text-accent-on hover:opacity-95 disabled:opacity-50"
+              >
+                <ExternalLink className="h-4 w-4" />
+                <span>{savingConn ? 'Menyimpan...' : 'Aktifkan Google Sheets Pribadi'}</span>
+              </button>
+
+              {trialRows.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleExportTrialCsv}
+                  className="tactile inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line bg-canvas px-4 text-xs font-semibold text-ink hover:bg-elevated"
+                >
+                  <Download className="h-4 w-4 text-accent" />
+                  <span>Unduh CSV Data Uji Coba ({trialRows.length})</span>
+                </button>
+              )}
+
+              {storageMode === 'BYO_SHEETS' && (
+                <button
+                  type="button"
+                  onClick={() => void handleSwitchBackTrial()}
+                  disabled={savingConn}
+                  className="tactile inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line bg-canvas px-4 text-xs font-semibold text-muted hover:text-ink"
+                >
+                  <span>Kembali ke Mode Uji Coba</span>
+                </button>
+              )}
+            </div>
+          </form>
+        </section>
+      )}
+
+      {/* Trial Sandbox Workspace (Coba-Coba Tanpa Setup Google Sheets Dulu) */}
+      <section className="card-surface flex flex-col gap-4 rounded-2xl border border-line bg-surface p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-bold text-ink">Ruang Uji Coba Cepat (Tanpa Setup Sheets)</h2>
+            <p className="text-xs text-muted">
+              Catat transaksi langsung di sini untuk mencoba alur keluarga sebelum menyambungkan Google
+              Sheets pribadi.
+            </p>
+          </div>
+          <span className="text-xs font-bold text-accent tabular-nums">
+            {trialRows.length} / {trialLimit} ({quotaPct}%)
+          </span>
+        </div>
+
+        <div className="h-2 w-full overflow-hidden rounded-full bg-elevated">
+          <div
+            className="h-full rounded-full bg-accent transition-all duration-300"
+            style={{ width: `${quotaPct}%` }}
+          />
+        </div>
+
+        <form onSubmit={(e) => void handleAddTrialTx(e)} className="grid grid-cols-1 gap-2.5 sm:grid-cols-4">
+          <select
+            value={txType}
+            onChange={(e) => setTxType(e.target.value as 'EXPENSE' | 'INCOME' | 'TRANSFER')}
+            className="min-h-[44px] rounded-xl border border-line bg-canvas px-3 text-xs font-semibold text-ink"
+          >
+            <option value="EXPENSE">Pengeluaran</option>
+            <option value="INCOME">Pemasukan</option>
+            <option value="TRANSFER">Transfer</option>
+          </select>
+
+          <input
+            type="text"
+            inputMode="numeric"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, ''))}
+            placeholder="Nominal (Rp)"
+            className="min-h-[44px] rounded-xl border border-line bg-canvas px-3 text-sm font-semibold text-ink tabular-nums"
+            required
+          />
+
+          <input
+            type="text"
+            value={walletName}
+            onChange={(e) => setWalletName(e.target.value)}
+            placeholder="Dompet (mis. BCA / Cash)"
+            className="min-h-[44px] rounded-xl border border-line bg-canvas px-3 text-xs text-ink"
+          />
+
+          <input
+            type="text"
+            value={categoryLabel}
+            onChange={(e) => setCategoryLabel(e.target.value)}
+            placeholder="Kategori"
+            className="min-h-[44px] rounded-xl border border-line bg-canvas px-3 text-xs text-ink"
+          />
+
+          <input
+            type="text"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="Catatan singkat transaksi"
+            className="min-h-[44px] rounded-xl border border-line bg-canvas px-3 text-xs text-ink sm:col-span-3"
+          />
+
+          <button
+            type="submit"
+            disabled={savingTx || trialRows.length >= trialLimit}
+            className="tactile inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-semibold text-accent-on hover:opacity-95 disabled:opacity-50"
+          >
+            <Plus className="h-4 w-4" />
+            <span>{savingTx ? 'Menyimpan...' : 'Catat Uji Coba'}</span>
+          </button>
+        </form>
+
+        {loadingTrial ? (
+          <div className="h-24 animate-pulse rounded-xl bg-elevated/60" />
+        ) : trialRows.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-line py-6 text-center text-xs text-muted">
+            Belum ada catatan uji coba. Coba masukkan 1 transaksi di atas.
+          </p>
+        ) : (
+          <ul className="divide-y divide-line rounded-xl border border-line bg-canvas">
+            {trialRows.slice(0, 20).map((row) => (
+              <li key={row.id} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-semibold text-ink">
+                    {row.note || row.category_label} ·{' '}
+                    <span className="font-normal text-muted">{row.wallet_name}</span>
+                  </p>
+                  <p className="text-[11px] text-muted">
+                    {formatDateTimeId(row.occurred_at)} · {row.category_label}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`font-bold tabular-nums ${
+                      row.tx_type === 'INCOME'
+                        ? 'text-income'
+                        : row.tx_type === 'TRANSFER'
+                        ? 'text-accent'
+                        : 'text-expense'
+                    }`}
+                  >
+                    {formatIdr(row.amount)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteTrialTx(row.id)}
+                    aria-label="Hapus transaksi uji coba"
+                    className="tactile flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-expense-soft hover:text-expense"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}

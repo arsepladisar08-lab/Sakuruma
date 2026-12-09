@@ -1,4 +1,7 @@
 export type UserRole = 'ADMIN' | 'MEMBER';
+export type PlatformRole = 'SUPER_ADMIN' | 'USER';
+export type FamilyRole = 'PENDING' | 'KEPALA_KELUARGA' | 'ISTRI' | 'ANAK';
+export type StorageMode = 'TRIAL' | 'BYO_SHEETS';
 export type UserStatus = 'ACTIVE' | 'DISABLED';
 export type OwnershipType = 'SHARED' | 'PERSONAL';
 export type ScopeFilter = 'ALL' | OwnershipType;
@@ -85,6 +88,15 @@ export interface UserProfile {
   status: UserStatus;
   created_at: string;
   last_login_at: string | null;
+  platform_role?: PlatformRole;
+  family_role?: FamilyRole;
+  family_id?: string | null;
+  family_name?: string | null;
+  invite_code?: string | null;
+  storage_mode?: StorageMode;
+  gas_webapp_url?: string | null;
+  spreadsheet_id?: string | null;
+  trial_tx_limit?: number;
 }
 
 export interface WalletRecord {

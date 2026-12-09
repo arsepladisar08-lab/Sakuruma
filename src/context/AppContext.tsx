@@ -7,6 +7,7 @@ import {
   isGasSuccess,
   registerSessionExpiredHandler,
   setCachedGas,
+  setActiveGasApiUrl,
   setSessionToken,
 } from '../lib/gasClient';
 import { getCurrentMonthKey } from '../lib/format';
@@ -28,7 +29,7 @@ import {
 import type { AppBootstrapData, ScopeFilter, UserProfile } from '../types/contract';
 
 export type ThemeMode = 'light' | 'dark';
-export type NavTab = 'dashboard' | 'transactions' | 'drafts' | 'wallets' | 'budgets' | 'goals' | 'couple' | 'family' | 'settings';
+export type NavTab = 'dashboard' | 'transactions' | 'drafts' | 'wallets' | 'budgets' | 'goals' | 'couple' | 'family' | 'storage' | 'settings';
 export type BudgetSubTab = 'bujet' | 'masuk' | 'tabung';
 
 interface ToastMessage {
@@ -76,6 +77,7 @@ interface AppContextValue {
   completePinSetup: () => void;
   skipPinSetup: () => void;
   lockAppNow: () => void;
+  refreshSupabaseProfile: () => Promise<void>;
   toast: ToastMessage | null;
   showToast: (text: string, tone?: 'success' | 'error' | 'info') => void;
 }
@@ -384,56 +386,65 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
   }, [showToast]);
 
-  // Sinkronisasi sesi Supabase Auth & hash PIN lintas perangkat (Google Sheets tetap database utama)
-  useEffect(() => {
-    let active = true;
+  const refreshSupabaseProfile = useCallback(async () => {
+    const sbSession = await getSupabaseSession();
+    if (!sbSession?.user) return;
 
-    const hydrateFromSupabase = async () => {
-      const sbSession = await getSupabaseSession();
-      if (!active || !sbSession?.user) return;
+    const sbUser = sbSession.user;
+    const profile = await fetchMySupabaseProfile(sbUser.id);
+    const fam = Array.isArray(profile?.families) ? profile.families[0] : profile?.families;
+    const isSuperAdmin =
+      profile?.platform_role === 'SUPER_ADMIN' ||
+      (sbUser.email || '').toLowerCase() === 'arsepladisar08@gmail.com';
 
-      const sbUser = sbSession.user;
-      const profile = await fetchMySupabaseProfile(sbUser.id);
-      if (!active) return;
-
-      const effectiveUserId = user?.user_id || sbUser.id;
-      if (profile?.quick_pin_hash) {
-        syncRemoteQuickPinHash(effectiveUserId, profile.quick_pin_hash);
-        setHasRegisteredPin(true);
-        if (!isSessionUnlocked(effectiveUserId)) {
-          setPinLocked(true);
-        }
+    if (profile?.quick_pin_hash) {
+      syncRemoteQuickPinHash(sbUser.id, profile.quick_pin_hash);
+      setHasRegisteredPin(true);
+      if (!isSessionUnlocked(sbUser.id)) {
+        setPinLocked(true);
       }
+    }
 
-      if (!getSessionToken() && !user) {
-        const mappedProfile: UserProfile = {
-          user_id: sbUser.id,
-          email: profile?.email || sbUser.email || '',
-          display_name:
-            profile?.display_name ||
-            String(sbUser.user_metadata?.full_name || sbUser.email || 'Anggota'),
-          role: profile?.role === 'ADMIN' ? 'ADMIN' : 'MEMBER',
-          status: 'ACTIVE',
-          created_at: profile?.created_at || sbUser.created_at || new Date().toISOString(),
-          last_login_at: new Date().toISOString(),
-        };
-        setUser(mappedProfile);
-        setAuthLoading(false);
-      }
+    if (fam?.storage_mode === 'BYO_SHEETS' && fam.gas_webapp_url) {
+      setActiveGasApiUrl(fam.gas_webapp_url);
+    }
+
+    const mappedProfile: UserProfile = {
+      user_id: sbUser.id,
+      email: profile?.email || sbUser.email || '',
+      display_name:
+        profile?.display_name ||
+        String(sbUser.user_metadata?.full_name || sbUser.email || 'Anggota'),
+      role: isSuperAdmin || profile?.role === 'ADMIN' ? 'ADMIN' : 'MEMBER',
+      platform_role: isSuperAdmin ? 'SUPER_ADMIN' : 'USER',
+      family_role: profile?.family_role || (isSuperAdmin ? 'KEPALA_KELUARGA' : 'PENDING'),
+      family_id: profile?.family_id ?? null,
+      family_name: fam?.name ?? null,
+      invite_code: fam?.invite_code ?? null,
+      storage_mode: fam?.storage_mode ?? 'TRIAL',
+      gas_webapp_url: fam?.gas_webapp_url ?? null,
+      spreadsheet_id: fam?.spreadsheet_id ?? null,
+      trial_tx_limit: fam?.trial_tx_limit ?? 100,
+      status: 'ACTIVE',
+      created_at: profile?.created_at || sbUser.created_at || new Date().toISOString(),
+      last_login_at: new Date().toISOString(),
     };
+    setUser(mappedProfile);
+    setAuthLoading(false);
+  }, []);
 
-    void hydrateFromSupabase();
+  // Sinkronisasi sesi Supabase Auth, peran keluarga, & hash PIN lintas perangkat
+  useEffect(() => {
+    void refreshSupabaseProfile();
     const { data: authSub } = supabase.auth.onAuthStateChange((_event, session) => {
       if (session?.user) {
-        void hydrateFromSupabase();
+        void refreshSupabaseProfile();
       }
     });
-
     return () => {
-      active = false;
       authSub.subscription.unsubscribe();
     };
-  }, [user]);
+  }, [refreshSupabaseProfile]);
 
   // Kunci otomatis jika PWA ditinggal di latar belakang > 5 menit (ketika PIN cepat aktif)
   useEffect(() => {
@@ -493,6 +504,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         completePinSetup,
         skipPinSetup,
         lockAppNow,
+        refreshSupabaseProfile,
         toast,
         showToast,
       }}

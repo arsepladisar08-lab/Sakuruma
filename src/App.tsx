@@ -5,6 +5,7 @@ import { AppShell } from './components/layout/AppShell';
 import { TransactionDrawer } from './components/tx/TransactionDrawer';
 import { PinLockScreen } from './components/security/PinLockScreen';
 import { LoginPage } from './pages/LoginPage';
+import { OnboardingFamilyPage } from './pages/OnboardingFamilyPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { EASE_PREMIUM } from './components/ui/MotionPrimitives';
 
@@ -16,6 +17,7 @@ const BudgetsPage = lazy(() => import('./pages/BudgetsPage'));
 const GoalsPage = lazy(() => import('./pages/GoalsPage'));
 const CoupleSpacePage = lazy(() => import('./pages/CoupleSpacePage'));
 const FamilyHubPage = lazy(() => import('./pages/FamilyHubPage'));
+const StorageAndAccessPage = lazy(() => import('./pages/StorageAndAccessPage'));
 const AdminSettingsPage = lazy(() => import('./pages/AdminSettingsPage'));
 
 function TabFallback() {
@@ -53,6 +55,10 @@ function SakurumaRouter() {
     );
   }
 
+  if (user.family_role === 'PENDING' && user.platform_role !== 'SUPER_ADMIN') {
+    return <OnboardingFamilyPage />;
+  }
+
   return (
     <AppShell>
       <Suspense fallback={<TabFallback />}>
@@ -72,6 +78,7 @@ function SakurumaRouter() {
             {activeTab === 'goals' && <GoalsPage />}
             {activeTab === 'couple' && <CoupleSpacePage />}
             {activeTab === 'family' && <FamilyHubPage />}
+            {activeTab === 'storage' && <StorageAndAccessPage />}
             {activeTab === 'settings' && <AdminSettingsPage />}
           </motion.div>
         </AnimatePresence>

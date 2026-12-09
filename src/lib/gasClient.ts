@@ -25,8 +25,36 @@ import { getLocalDateKey, pickDailyPromptByDate } from '../data/familyPrompts';
 const SESSION_KEY = 'sakuruma_session_token';
 const REQUEST_TIMEOUT_MS = 20000;
 
-const GAS_API_URL = (import.meta.env.VITE_GAS_API_URL || '').trim();
-export const IS_SIMULATION_MODE = GAS_API_URL.length === 0;
+const DEFAULT_GAS_API_URL = (import.meta.env.VITE_GAS_API_URL || '').trim();
+const BYO_GAS_URL_KEY = 'sakuruma_byo_gas_url_v1';
+let dynamicGasApiUrl: string | null = (() => {
+  try {
+    return localStorage.getItem(BYO_GAS_URL_KEY) || null;
+  } catch {
+    return null;
+  }
+})();
+
+export function getActiveGasApiUrl(): string {
+  return (dynamicGasApiUrl || DEFAULT_GAS_API_URL).trim();
+}
+
+export function setActiveGasApiUrl(url: string | null): void {
+  const clean = (url || '').trim();
+  dynamicGasApiUrl = clean.length > 0 ? clean : null;
+  try {
+    if (dynamicGasApiUrl) {
+      localStorage.setItem(BYO_GAS_URL_KEY, dynamicGasApiUrl);
+    } else {
+      localStorage.removeItem(BYO_GAS_URL_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  invalidateGasCache();
+}
+
+export const IS_SIMULATION_MODE = DEFAULT_GAS_API_URL.length === 0;
 export const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
 
 let memoryToken: string | null = null;
@@ -227,7 +255,8 @@ export async function callGas<TData = unknown, TPayload = Record<string, unknown
   }
 
   const execute = async (): Promise<GasResponseEnvelope<TData>> => {
-    if (IS_SIMULATION_MODE) {
+    const activeGasUrl = getActiveGasApiUrl();
+    if (activeGasUrl.length === 0) {
       const simRes = await runLocalSimulation<TData>(action, payloadObj, token, options);
       if (isGasSuccess(simRes)) {
         if (isRead) {
@@ -254,7 +283,7 @@ export async function callGas<TData = unknown, TPayload = Record<string, unknown
     const timer = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
     try {
-      const response = await fetch(GAS_API_URL, {
+      const response = await fetch(activeGasUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'text/plain;charset=utf-8',

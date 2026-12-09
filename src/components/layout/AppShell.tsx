@@ -54,24 +54,29 @@ export function AppShell({ children }: AppShellProps) {
     return () => window.removeEventListener('keydown', onKey);
   }, [moreOpen]);
 
+  const isChildRole = user?.family_role === 'ANAK';
   const navItems: Array<{
     id: NavTab;
     label: string;
     icon: string;
     adminOnly?: boolean;
+    hideForChild?: boolean;
   }> = [
     { id: 'dashboard', label: 'Dasbor', icon: 'home' },
     { id: 'transactions', label: 'Transaksi', icon: 'receipt_long' },
-    { id: 'drafts', label: 'Inbox Draft', icon: 'inbox' },
+    { id: 'drafts', label: 'Inbox Draft', icon: 'inbox', hideForChild: true },
     { id: 'wallets', label: 'Dompet', icon: 'account_balance_wallet' },
-    { id: 'budgets', label: 'Anggaran', icon: 'pie_chart' },
+    { id: 'budgets', label: 'Anggaran', icon: 'pie_chart', hideForChild: true },
     { id: 'goals', label: 'Target', icon: 'savings' },
-    { id: 'couple', label: 'Berdua', icon: 'favorite' },
+    { id: 'couple', label: 'Berdua', icon: 'favorite', hideForChild: true },
     { id: 'family', label: 'Keluarga', icon: 'diversity_3' },
-    { id: 'settings', label: 'Pengaturan', icon: 'settings', adminOnly: true },
+    { id: 'storage', label: 'Penyimpanan', icon: 'cloud_sync' },
+    { id: 'settings', label: 'Pengaturan', icon: 'settings', adminOnly: true, hideForChild: true },
   ];
 
-  const visibleNav = navItems.filter((item) => !item.adminOnly || user?.role === 'ADMIN');
+  const visibleNav = navItems.filter(
+    (item) => (!item.adminOnly || user?.role === 'ADMIN') && (!item.hideForChild || !isChildRole)
+  );
 
   const userDisplayName = (user?.display_name || user?.email || 'Anggota').trim();
   const userInitial = userDisplayName.charAt(0).toUpperCase() || 'A';
@@ -82,6 +87,7 @@ export function AppShell({ children }: AppShellProps) {
     activeTab === 'goals' ||
     activeTab === 'couple' ||
     activeTab === 'family' ||
+    activeTab === 'storage' ||
     activeTab === 'settings';
 
   const navigateFromMore = (tab: NavTab) => {
@@ -223,6 +229,19 @@ export function AppShell({ children }: AppShellProps) {
           sidebarCollapsed ? 'md:pl-[76px]' : 'md:pl-[240px]'
         }`}
       >
+        {user?.storage_mode === 'TRIAL' && (
+          <div className="flex flex-wrap items-center justify-center gap-2 border-b border-warning/25 bg-warning-soft px-4 py-1.5 text-center text-xs font-semibold text-warning">
+            <span>Mode Uji Coba Aktif (maks. {user.trial_tx_limit || 100} transaksi)</span>
+            <button
+              type="button"
+              onClick={() => setActiveTab('storage')}
+              className="rounded-full bg-surface px-2.5 py-0.5 text-[11px] font-bold text-accent shadow-sm hover:opacity-90"
+            >
+              Hubungkan Google Sheets Saya
+            </button>
+          </div>
+        )}
+
         {IS_SIMULATION_MODE && (
           <div className="border-b border-line bg-warning-soft px-4 py-1.5 text-center text-xs font-semibold text-warning">
             Mode Simulasi Lokal Aktif · PIN Admin simulasi: 123456
@@ -565,6 +584,22 @@ export function AppShell({ children }: AppShellProps) {
                   <span className="text-xs text-muted">Pertanyaan &amp; deck kartu</span>
                 </button>
               </div>
+
+              <button
+                type="button"
+                onClick={() => navigateFromMore('storage')}
+                className={`tactile flex items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-left ${
+                  activeTab === 'storage' ? 'border-accent/40 bg-accent-soft/50' : 'border-line bg-canvas'
+                }`}
+              >
+                <div className="flex flex-col">
+                  <span className="text-sm font-semibold text-ink">Penyimpanan &amp; Keluarga</span>
+                  <span className="text-xs text-muted">
+                    Kode undangan, Mode Uji Coba, &amp; koneksi Google Sheets pribadi
+                  </span>
+                </div>
+                <MatIcon name="arrow_forward" size={20} className="text-muted" />
+              </button>
 
               {user?.role === 'ADMIN' && (
                 <button
