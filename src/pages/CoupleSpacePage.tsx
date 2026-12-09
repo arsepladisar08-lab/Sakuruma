@@ -17,7 +17,7 @@ import {
 type SpaceSubTab = 'checkins' | 'roulette';
 
 const MOOD_LABELS: Record<number, string> = {
-  1: 'Perlu Obrolan Tenang',
+  1: 'Berat · Perlu Obrolan Tenang',
   2: 'Agak Ketat',
   3: 'Cukup Stabil',
   4: 'Tenang & Terkendali',
@@ -162,18 +162,34 @@ export default function CoupleSpacePage() {
 
   return (
     <div className="space-y-6">
-      {/* Editorial Header + Sub-Tab Switcher */}
+      {/* Editorial Header + Couple Strip + Sub-Tab Switcher (Stitch 1:1) */}
       <section className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-accent">
-            Ruang Refleksi &amp; Kencan Hemat
-          </p>
-          <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-ink sm:text-[28px] sm:leading-[34px]">
-            Ruang Berdua
-          </h1>
-          <p className="mt-1 text-sm text-muted">
-            Refleksi keuangan mingguan &amp; undian kencan hemat yang selalu sinkron untuk berdua.
-          </p>
+        <div className="flex flex-col gap-2">
+          <div className="inline-flex w-fit items-center gap-2 rounded-full border border-pastel-blush-line bg-pastel-blush/65 px-2.5 py-1">
+            <div className="flex -space-x-1.5" aria-hidden="true">
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-accent text-[10px] font-bold text-accent-on ring-2 ring-surface">
+                S
+              </span>
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-pastel-lavender-ink text-[10px] font-bold text-white ring-2 ring-surface">
+                I
+              </span>
+            </div>
+            <span className="text-xs font-semibold text-ink">
+              {user?.family_name || 'Suami & Istri'}
+            </span>
+            <span className="rounded-full bg-surface/90 px-2 py-0.5 text-[11px] font-semibold text-pastel-blush-ink tabular-nums">
+              {Math.max(1, checkins.length)} minggu selaras
+            </span>
+          </div>
+
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-[28px] sm:leading-[34px]">
+              Ruang Berdua
+            </h1>
+            <p className="mt-1 text-sm text-muted">
+              Refleksi keuangan mingguan &amp; undian kencan hemat yang selalu sinkron untuk berdua.
+            </p>
+          </div>
         </div>
 
         <SegmentedTabs
@@ -224,28 +240,33 @@ export default function CoupleSpacePage() {
               onSubmit={handleCreateCheckin}
               className="flex flex-col gap-4 rounded-[20px] border border-pastel-lavender-line bg-pastel-lavender/35 p-6 shadow-sm lg:col-span-5"
             >
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface text-pastel-lavender-ink shadow-sm">
-                  <MatIcon name="mood" size={20} />
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface text-pastel-lavender-ink shadow-sm">
+                    <MatIcon name="mood" size={20} />
+                  </span>
+                  <h2 className="text-base font-semibold text-ink">Kartu Refleksi</h2>
+                </div>
+                <span className="rounded-full bg-surface/90 px-2.5 py-0.5 text-[11px] font-semibold text-pastel-lavender-ink">
+                  2 menit
                 </span>
-                <h2 className="text-base font-semibold text-ink">Tulis Kartu Refleksi Minggu Ini</h2>
               </div>
 
-            <div className="flex flex-col gap-1.5">
+            <div className="flex flex-col gap-2">
               <span className="text-xs font-semibold text-muted">
-                Perasaan soal keuangan minggu ini ({moodScore}/5 — {MOOD_LABELS[moodScore]})
+                Perasaan minggu ini ({moodScore}/5 · {MOOD_LABELS[moodScore]})
               </span>
-              <div className="grid grid-cols-5 gap-2">
+              <div className="flex items-center justify-between gap-2">
                 {[1, 2, 3, 4, 5].map((score) => (
                   <button
                     key={score}
                     type="button"
                     onClick={() => setMoodScore(score)}
                     aria-pressed={moodScore === score}
-                    className={`min-h-[44px] rounded-xl border text-sm font-semibold tabular-nums transition ${
+                    className={`tactile flex h-11 w-11 items-center justify-center rounded-full border text-sm font-bold tabular-nums transition-all sm:h-12 sm:w-12 ${
                       moodScore === score
-                        ? 'border-accent bg-accent text-accent-on'
-                        : 'border-line bg-canvas text-ink hover:bg-elevated'
+                        ? 'scale-105 border-accent bg-accent text-accent-on shadow-sm'
+                        : 'border-line bg-surface text-ink hover:bg-elevated'
                     }`}
                   >
                     {score}
@@ -299,10 +320,10 @@ export default function CoupleSpacePage() {
             <button
               type="submit"
               disabled={savingCheckin}
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-accent-on transition hover:opacity-95 disabled:opacity-60"
+              className="tactile inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-accent-on shadow-sm transition hover:opacity-95 disabled:opacity-60"
             >
               <MatIcon name="send" size={18} />
-              <span>{savingCheckin ? 'Menyimpan...' : 'Simpan Kartu Check-In'}</span>
+              <span>{savingCheckin ? 'Menyimpan...' : 'Kirim Kartu Refleksi'}</span>
             </button>
           </form>
 
@@ -356,7 +377,7 @@ export default function CoupleSpacePage() {
                           </span>
                         </div>
 
-                        <div className="flex flex-col gap-2 text-sm text-ink">
+                        <div className="flex flex-col gap-2 rounded-xl border border-line/70 bg-canvas/80 p-3.5 text-sm text-ink">
                           {item.highlight_note && (
                             <p>
                               <span className="font-semibold text-pastel-sage-ink">Syukur &amp; Baik:</span>{' '}
@@ -382,18 +403,18 @@ export default function CoupleSpacePage() {
                             Dicatat {formatShortDate(item.created_at)}
                           </span>
                           {acked ? (
-                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-pastel-sage-ink">
-                              <MatIcon name="check_circle" size={16} />
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-pastel-sage px-3 py-1 text-xs font-semibold text-pastel-sage-ink">
+                              <MatIcon name="check_circle" size={15} />
                               <span>Dibaca {item.partner_ack_name || 'Pasangan'}</span>
                             </span>
                           ) : !isOwn ? (
                             <button
                               type="button"
                               onClick={() => handleAckCheckin(item.checkin_id)}
-                              className="tactile inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-pastel-lavender-line bg-pastel-lavender px-3.5 text-xs font-semibold text-pastel-lavender-ink transition hover:opacity-90"
+                              className="tactile inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-pastel-blush-line bg-pastel-blush px-4 text-xs font-semibold text-pastel-blush-ink transition hover:opacity-90"
                             >
-                              <MatIcon name="check_circle" size={16} />
-                              <span>Tandai Sudah Dibaca</span>
+                              <MatIcon name="favorite" size={16} filled />
+                              <span>Peluk &amp; Tandai Dibaca</span>
                             </button>
                           ) : (
                             <span className="text-xs font-medium text-muted">Menunggu pasangan membaca</span>
@@ -443,22 +464,22 @@ export default function CoupleSpacePage() {
               />
             </div>
 
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-2.5">
               <span className="text-xs font-semibold text-muted">Daftar Pilihan ({candidates.length}/12)</span>
-              <div className="flex flex-col gap-1.5">
+              <div className="flex flex-wrap gap-2">
                 {candidates.map((cand, idx) => (
                   <div
                     key={`${cand}-${idx}`}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-line bg-canvas px-3 py-2.5 text-sm text-ink"
+                    className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-line bg-surface py-1.5 pl-3.5 pr-1.5 text-xs font-semibold text-ink shadow-xs"
                   >
-                    <span className="min-w-0 truncate">{cand}</span>
+                    <span className="truncate">{cand}</span>
                     <button
                       type="button"
                       onClick={() => handleRemoveCandidate(idx)}
                       aria-label={`Hapus ${cand}`}
-                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-expense-soft hover:text-expense"
+                      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted transition hover:bg-expense-soft hover:text-expense"
                     >
-                      <MatIcon name="delete" size={18} />
+                      <MatIcon name="close" size={15} />
                     </button>
                   </div>
                 ))}
@@ -476,12 +497,12 @@ export default function CoupleSpacePage() {
                     }
                   }}
                   placeholder="Tambah ide kencan hemat..."
-                  className="min-h-[44px] flex-1 rounded-xl border border-line bg-canvas px-3 text-sm text-ink placeholder:text-muted/70"
+                  className="min-h-[44px] flex-1 rounded-full border border-line bg-surface px-4 text-sm text-ink placeholder:text-muted/70"
                 />
                 <button
                   type="button"
                   onClick={handleAddCandidate}
-                  className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-line bg-elevated px-3.5 text-xs font-semibold text-ink transition hover:bg-accent-soft hover:text-accent"
+                  className="tactile inline-flex min-h-[44px] items-center gap-1 rounded-full border border-line bg-surface px-4 text-xs font-semibold text-ink shadow-xs transition hover:bg-accent-soft hover:text-accent"
                 >
                   <MatIcon name="add" size={18} />
                   <span>Tambah</span>
@@ -493,7 +514,7 @@ export default function CoupleSpacePage() {
               type="button"
               disabled={spinning || candidates.length < 2}
               onClick={handleSpinRoulette}
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-accent-on transition hover:opacity-95 disabled:opacity-60"
+              className="tactile inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-accent-on shadow-sm transition hover:opacity-95 disabled:opacity-60"
             >
               <MatIcon name="casino" size={18} className={spinning ? 'animate-spin' : ''} />
               <span>{spinning ? 'Mengundi di Server...' : 'Putar Undian Berdua'}</span>

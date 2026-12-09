@@ -16,7 +16,12 @@ import {
   buildCashflowAreaSeries,
   buildCategoryDonutSegments,
 } from '../lib/chartData';
-import type { DashboardSummaryData, TransactionRecord } from '../types/contract';
+import type {
+  DashboardSummaryData,
+  InboxDraftRecord,
+  ScopeFilter,
+  TransactionRecord,
+} from '../types/contract';
 import { MoneyText } from '../components/ui/MoneyText';
 import { ReceiptLinkButton } from '../components/tx/ReceiptLinkButton';
 import {
@@ -38,6 +43,9 @@ export function DashboardPage() {
     user,
     monthKey,
     scope,
+    setScope,
+    theme,
+    toggleTheme,
     refreshTick,
     setActiveTab,
     setBudgetsSubTab,
@@ -45,7 +53,10 @@ export function DashboardPage() {
     setReportModalOpen,
     openQuickEntry,
     maskAmounts,
+    toggleMaskAmounts,
   } = useApp();
+
+  const isChildRole = user?.family_role === 'ANAK';
 
   const [data, setData] = useState<DashboardSummaryData | null>(() =>
     getCachedGas<DashboardSummaryData>('dashboard.summary', { month_key: monthKey })
@@ -56,6 +67,10 @@ export function DashboardPage() {
       include_archived: false,
     });
     return cached?.transactions || [];
+  });
+  const [pendingDraftsCount, setPendingDraftsCount] = useState<number>(() => {
+    const cached = getCachedGas<{ drafts: InboxDraftRecord[] }>('draft.list', { status: 'PENDING' });
+    return cached?.drafts?.length || 0;
   });
   const [loading, setLoading] = useState(
     () => !getCachedGas('dashboard.summary', { month_key: monthKey })
@@ -74,12 +89,15 @@ export function DashboardPage() {
     }
     setError(null);
 
-    const [sumRes, txRes] = await Promise.all([
+    const [sumRes, txRes, draftRes] = await Promise.all([
       callGas<DashboardSummaryData>('dashboard.summary', { month_key: monthKey }),
       callGas<{ transactions: TransactionRecord[] }>('tx.list', {
         month_key: monthKey,
         include_archived: false,
       }),
+      isChildRole
+        ? Promise.resolve(null)
+        : callGas<{ drafts: InboxDraftRecord[] }>('draft.list', { status: 'PENDING' }),
     ]);
 
     setLoading(false);
@@ -90,6 +108,9 @@ export function DashboardPage() {
     }
     if (isGasSuccess(txRes) && txRes.data?.transactions) {
       setMonthTxs(txRes.data.transactions);
+    }
+    if (draftRes && isGasSuccess(draftRes) && draftRes.data?.drafts) {
+      setPendingDraftsCount(draftRes.data.drafts.length);
     }
   };
 
@@ -205,17 +226,99 @@ export function DashboardPage() {
       ? { label: `waspada · ${budgetPct}%`, pill: 'bg-warning-soft text-warning', icon: 'schedule' }
       : { label: `aman · ${budgetPct}%`, pill: 'bg-dark-income-container text-dark-income', icon: 'favorite' };
 
-  const greetingName = user?.display_name || user?.email || 'Anggota';
+  const rawDisplayName = user?.display_name || user?.email || 'Anggota';
+  const greetingName = rawDisplayName.replace(/\s*\([^)]*\)\s*$/, '').trim() || rawDisplayName;
+
+  const SCOPE_DECK: Array<{
+    key: ScopeFilter;
+    shortLabel: string;
+    badgeLabel: string;
+    headline: number;
+    caption: string;
+    captionAmount: number;
+    income: number;
+    saved: number;
+    expense: number;
+  }> = (() => {
+    const wallets = data.wallets || [];
+    const sharedIds = new Set(wallets.filter((w) => w.ownership_type === 'SHARED').map((w) => w.wallet_id));
+    const personalIds = new Set(
+      wallets.filter((w) => w.ownership_type === 'PERSONAL').map((w) => w.wallet_id)
+    );
+    const calcFor = (ids: Set<string>) => {
+      const subset = allTransactions.filter((t) => !t.is_archived && ids.has(t.wallet_id));
+      const inc = subset.filter((t) => t.tx_type === 'INCOME').reduce((s, t) => s + t.amount, 0);
+      const exp = subset.filter((t) => t.tx_type === 'EXPENSE').reduce((s, t) => s + t.amount, 0);
+      const sav = subset
+        .filter((t) => t.tx_type === 'GOAL_CONTRIBUTION')
+        .reduce((s, t) => s + t.amount, 0);
+      return { inc, exp, sav };
+    };
+    const sharedStats = calcFor(sharedIds);
+    const personalStats = calcFor(personalIds);
+    const sharedBal = wallets
+      .filter((w) => w.ownership_type === 'SHARED')
+      .reduce((s, w) => s + w.current_balance, 0);
+    const personalBal = wallets
+      .filter((w) => w.ownership_type === 'PERSONAL')
+      .reduce((s, w) => s + w.current_balance, 0);
+
+    return [
+      {
+        key: 'ALL',
+        shortLabel: 'Semua',
+        badgeLabel: 'Sisa Jatah · Semua',
+        headline: data.total_budget_remaining,
+        caption: 'Dari total batas anggaran bulanan',
+        captionAmount: data.total_budget_limit,
+        income: data.total_income,
+        saved: monthlySaved,
+        expense: data.total_expense,
+      },
+      {
+        key: 'SHARED',
+        shortLabel: 'Bersama',
+        badgeLabel: 'Saldo & Arus · Bersama',
+        headline: sharedBal,
+        caption: 'Saldo aktif di dompet keluarga bersama',
+        captionAmount: data.total_budget_limit,
+        income: sharedStats.inc,
+        saved: sharedStats.sav,
+        expense: sharedStats.exp,
+      },
+      {
+        key: 'PERSONAL',
+        shortLabel: 'Pribadi',
+        badgeLabel: 'Saldo & Arus · Pribadi',
+        headline: personalBal,
+        caption: 'Saldo aktif di dompet pribadi Anda',
+        captionAmount: personalBal,
+        income: personalStats.inc,
+        saved: personalStats.sav,
+        expense: personalStats.exp,
+      },
+    ];
+  })();
+
+  const activeScopeIndex = Math.max(
+    0,
+    SCOPE_DECK.findIndex((s) => s.key === scope)
+  );
+  const activeScopeCard = SCOPE_DECK[activeScopeIndex] || SCOPE_DECK[0];
+  const cycleScopeDeck = (dir: 1 | -1) => {
+    const nextIdx = (activeScopeIndex + dir + SCOPE_DECK.length) % SCOPE_DECK.length;
+    setScope(SCOPE_DECK[nextIdx].key);
+  };
 
   return (
     <div className="animate-page-enter flex flex-col gap-5 md:gap-6">
-      {/* Warm Editorial Greeting + Quick Action Pills (Stitch 1:1) */}
-      <section className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-col gap-1">
+      {/* Warm Editorial Greeting + Mobile Utility Buttons / Desktop Quick Action Pills (Stitch 1:1) */}
+      <section className="flex items-start justify-between gap-3 sm:items-end sm:gap-4">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="text-[11px] font-medium uppercase tracking-wider text-muted">
             {fullTodayDate}
           </span>
-          <h1 className="text-[28px] font-bold leading-[34px] tracking-tight text-ink">
+          <h1 className="truncate text-[26px] font-bold leading-[32px] tracking-tight text-ink sm:text-[28px] sm:leading-[34px]">
             Hai, {greetingName}!
           </h1>
           <p className="text-xs text-muted sm:text-sm">
@@ -223,18 +326,62 @@ export function DashboardPage() {
           </p>
         </div>
 
-        <div className="hidden flex-wrap items-center gap-2 sm:flex">
+        {/* Mobile Inline Utility Buttons (Stitch 1:1) */}
+        <div className="flex shrink-0 items-center gap-1.5 pt-1 md:hidden">
           <button
             type="button"
-            onClick={() => {
-              setBudgetsSubTab('masuk');
-              setActiveTab('budgets');
-            }}
-            className="tactile inline-flex min-h-[42px] items-center gap-1.5 rounded-full border border-pastel-sage-line bg-pastel-sage px-3.5 text-xs font-semibold text-pastel-sage-ink hover:opacity-95"
+            onClick={() => setReportModalOpen(true)}
+            aria-label="Buka laporan bulanan"
+            className="tactile inline-flex h-[42px] w-[42px] items-center justify-center rounded-full border border-pastel-peach-line bg-pastel-peach text-pastel-peach-ink shadow-xs"
           >
-            <MatIcon name="trending_up" size={16} />
-            <span>Pemasukan</span>
+            <MatIcon name="bar_chart" size={20} />
           </button>
+          <button
+            type="button"
+            data-tour="privacy-mobile"
+            onClick={toggleMaskAmounts}
+            aria-pressed={maskAmounts}
+            aria-label={maskAmounts ? 'Tampilkan nominal Rp' : 'Sembunyikan nominal Rp'}
+            className="tactile inline-flex h-[42px] w-[42px] items-center justify-center rounded-full border border-line bg-surface text-ink shadow-xs"
+          >
+            <MatIcon name={maskAmounts ? 'visibility_off' : 'visibility'} size={20} />
+          </button>
+          <button
+            type="button"
+            onClick={(e) => toggleTheme(e)}
+            aria-label={theme === 'dark' ? 'Ganti ke mode terang' : 'Ganti ke mode gelap'}
+            className="tactile inline-flex h-[42px] w-[42px] items-center justify-center rounded-full border border-line bg-surface text-ink shadow-xs"
+          >
+            <MatIcon name={theme === 'dark' ? 'light_mode' : 'dark_mode'} size={20} />
+          </button>
+        </div>
+
+        {/* Desktop Quick Action Pills */}
+        <div className="hidden flex-wrap items-center gap-2 md:flex">
+          {!isChildRole && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('drafts')}
+              className="tactile inline-flex min-h-[42px] items-center gap-1.5 rounded-full border border-pastel-sky-line bg-pastel-sky px-3.5 text-xs font-semibold text-pastel-sky-ink hover:opacity-95"
+            >
+              <MatIcon name="inbox" size={16} />
+              <span>{pendingDraftsCount > 0 ? `${pendingDraftsCount} Draft Baru` : 'Inbox Draft'}</span>
+            </button>
+          )}
+
+          {!isChildRole && (
+            <button
+              type="button"
+              onClick={() => {
+                setBudgetsSubTab('masuk');
+                setActiveTab('budgets');
+              }}
+              className="tactile inline-flex min-h-[42px] items-center gap-1.5 rounded-full border border-pastel-sage-line bg-pastel-sage px-3.5 text-xs font-semibold text-pastel-sage-ink hover:opacity-95"
+            >
+              <MatIcon name="trending_up" size={16} />
+              <span>Pemasukan</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -245,14 +392,16 @@ export function DashboardPage() {
             <span>Tabungan</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('couple')}
-            className="tactile inline-flex min-h-[42px] items-center gap-1.5 rounded-full border border-pastel-blush-line bg-pastel-blush px-3.5 text-xs font-semibold text-pastel-blush-ink hover:opacity-95"
-          >
-            <MatIcon name="favorite" size={16} />
-            <span>Ruang Berdua</span>
-          </button>
+          {!isChildRole && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('couple')}
+              className="tactile inline-flex min-h-[42px] items-center gap-1.5 rounded-full border border-pastel-blush-line bg-pastel-blush px-3.5 text-xs font-semibold text-pastel-blush-ink hover:opacity-95"
+            >
+              <MatIcon name="favorite" size={16} />
+              <span>Ruang Berdua</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -265,86 +414,269 @@ export function DashboardPage() {
         </div>
       </section>
 
+      {/* Mobile Compact Inbox Draft Banner (Stitch 1:1) */}
+      {!isChildRole && pendingDraftsCount > 0 && (
+        <button
+          type="button"
+          onClick={() => setActiveTab('drafts')}
+          className="tactile flex w-full items-center justify-between gap-3 rounded-xl border border-pastel-sky-line bg-pastel-sky/75 px-3.5 py-2.5 text-left shadow-xs md:hidden"
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface text-pastel-sky-ink shadow-xs">
+              <MatIcon name="inbox" size={18} />
+            </span>
+            <span className="truncate text-xs font-semibold text-ink">
+              {pendingDraftsCount} draft mutasi menunggu tinjauan
+            </span>
+          </div>
+          <MatIcon name="chevron_right" size={18} className="shrink-0 text-pastel-sky-ink" />
+        </button>
+      )}
+
       {/* Top Row: Dark-Surface Hero Summary Card (7 cols) + Interactive 3-Layer Stacked Goal Deck (5 cols) */}
       <section className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12 lg:gap-6">
-        {/* Dark-Surface Hero Card (Stitch Signature Contrast Card + Pocket Wallet SVG) */}
-        <div data-tour="hero-budget" className="relative flex h-full flex-col justify-between gap-4 overflow-hidden rounded-2xl border border-dark-outline-variant bg-dark-surface p-4 text-dark-on-surface shadow-sm sm:p-6 lg:col-span-7">
-          <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-dark-surface-variant px-3 py-1 text-dark-on-surface">
-              <MatIcon name="account_balance_wallet" size={16} className="text-dark-primary" />
-              <span className="text-[11px] font-medium uppercase tracking-wider">
-                Sisa Jatah Bulan Ini
-              </span>
-            </span>
-            <div className="flex items-center gap-2">
-              <span className="hidden text-[11px] font-medium text-dark-on-surface-variant sm:inline">
-                {monthLabel}
-              </span>
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold tabular-nums ${heroStatus.pill}`}
-              >
-                <MatIcon name={heroStatus.icon} size={14} />
-                <span>{heroStatus.label}</span>
-              </span>
+        <div data-tour="hero-budget" className="lg:col-span-7">
+          {/* Mobile Layered Swipeable Sisa Jatah Deck (Stitch 1:1) */}
+          <div className="flex flex-col gap-3 md:hidden">
+            <div className="relative pb-4">
+              {/* Depth Layer 3 */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-6 bottom-0 top-5 rounded-2xl border border-dark-outline-variant/60 bg-dark-surface/65 shadow-sm"
+              />
+              {/* Depth Layer 2 */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-3 bottom-2 top-2.5 rounded-2xl border border-dark-outline-variant/80 bg-dark-surface/85 shadow-sm"
+              />
+              {/* Front Swipeable Active Scope Card */}
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={activeScopeCard.key}
+                  drag="x"
+                  dragConstraints={{ left: 0, right: 0 }}
+                  dragElastic={0.18}
+                  onDragEnd={(_, info) => {
+                    if (info.offset.x < -45 || info.velocity.x < -300) {
+                      cycleScopeDeck(1);
+                    } else if (info.offset.x > 45 || info.velocity.x > 300) {
+                      cycleScopeDeck(-1);
+                    }
+                  }}
+                  initial={{ opacity: 0.75, x: 14, scale: 0.985 }}
+                  animate={{ opacity: 1, x: 0, scale: 1 }}
+                  exit={{ opacity: 0.65, x: -14, scale: 0.985 }}
+                  transition={SPRING_SNAPPY}
+                  className="relative z-10 flex cursor-grab flex-col justify-between gap-4 overflow-hidden rounded-2xl border border-dark-outline-variant bg-dark-surface p-4 text-dark-on-surface shadow-lg active:cursor-grabbing"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-dark-surface-variant px-3 py-1 text-dark-on-surface">
+                      <MatIcon name="account_balance_wallet" size={15} className="text-dark-primary" />
+                      <span className="text-[11px] font-semibold uppercase tracking-wider">
+                        {activeScopeCard.badgeLabel}
+                      </span>
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold tabular-nums ${heroStatus.pill}`}
+                      >
+                        <MatIcon name={heroStatus.icon} size={13} />
+                        <span>{heroStatus.label}</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => cycleScopeDeck(1)}
+                        aria-label="Geser kartu cakupan berikutnya"
+                        className="tactile flex h-7 w-7 items-center justify-center rounded-full bg-dark-surface-variant text-dark-on-surface"
+                      >
+                        <MatIcon name="chevron_right" size={16} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex min-w-0 flex-1 flex-col gap-2">
+                      <p className="text-[28px] font-bold leading-[34px] tracking-tight text-dark-on-surface tabular-nums">
+                        <MoneyText amount={activeScopeCard.headline} />
+                      </p>
+                      <div className="h-2.5 w-full overflow-hidden rounded-full bg-dark-surface-variant">
+                        <div
+                          className={`h-full rounded-full transition-[width] duration-500 ease-out ${
+                            budgetPct > 100
+                              ? 'bg-dark-expense'
+                              : budgetPct >= 80
+                              ? 'bg-dark-warning'
+                              : 'bg-dark-primary'
+                          }`}
+                          style={{ width: `${clampedBudgetPct}%` }}
+                        />
+                      </div>
+                      <p className="text-xs text-dark-on-surface-variant">
+                        {activeScopeCard.caption}{' '}
+                        {activeScopeCard.key === 'ALL' && (
+                          <MoneyText
+                            amount={activeScopeCard.captionAmount}
+                            className="font-semibold text-dark-on-surface"
+                          />
+                        )}
+                      </p>
+                    </div>
+
+                    <PocketWalletIllustration width={64} height={52} showCoin={false} />
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 border-t border-dark-outline-variant pt-3.5">
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-dark-on-surface-variant">
+                        <MatIcon name="south_west" size={13} className="text-dark-income" />
+                        <span>Masuk</span>
+                      </span>
+                      <span className="truncate whitespace-nowrap text-xs font-semibold text-dark-income tabular-nums">
+                        <MoneyText amount={activeScopeCard.income} signed />
+                      </span>
+                    </div>
+
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-dark-on-surface-variant">
+                        <MatIcon name="savings" size={13} className="text-dark-primary" />
+                        <span>Ditabung</span>
+                      </span>
+                      <span className="truncate whitespace-nowrap text-xs font-semibold text-dark-on-surface tabular-nums">
+                        <MoneyText amount={activeScopeCard.saved} />
+                      </span>
+                    </div>
+
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-dark-on-surface-variant">
+                        <MatIcon name="north_east" size={13} className="text-dark-expense" />
+                        <span>Keluar</span>
+                      </span>
+                      <span className="truncate whitespace-nowrap text-xs font-semibold text-dark-expense tabular-nums">
+                        <MoneyText amount={-Math.abs(activeScopeCard.expense)} signed />
+                      </span>
+                    </div>
+                  </div>
+                </motion.div>
+              </AnimatePresence>
+            </div>
+
+            {/* Scope Sync Pills under Mobile Deck */}
+            <div
+              role="tablist"
+              aria-label="Pilih cakupan kartu ringkasan"
+              className="grid grid-cols-3 gap-1 rounded-full border border-line bg-elevated p-1"
+            >
+              {SCOPE_DECK.map((item) => {
+                const active = scope === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setScope(item.key)}
+                    className={`relative min-h-[36px] rounded-full px-2 text-xs font-semibold transition-colors ${
+                      active ? 'text-ink' : 'text-muted'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="dashboard-mobile-deck-scope"
+                        transition={SPRING_SNAPPY}
+                        aria-hidden="true"
+                        className="absolute inset-0 rounded-full bg-surface shadow-sm"
+                      />
+                    )}
+                    <span className="relative z-10">{item.shortLabel}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          <div className="relative z-10 flex items-center justify-between gap-4">
-            <div className="flex min-w-0 flex-1 flex-col gap-2">
-              <p className="text-[28px] font-bold leading-[36px] tracking-tight text-dark-on-surface tabular-nums sm:text-[40px] sm:leading-[48px]">
-                <MoneyText amount={data.total_budget_remaining} />
-              </p>
-              <div className="h-2.5 w-full overflow-hidden rounded-full bg-dark-surface-variant">
-                <div
-                  className={`h-full rounded-full transition-[width] duration-500 ease-out ${
-                    budgetPct > 100
-                      ? 'bg-dark-expense'
-                      : budgetPct >= 80
-                      ? 'bg-dark-warning'
-                      : 'bg-dark-primary'
-                  }`}
-                  style={{ width: `${clampedBudgetPct}%` }}
-                />
+          {/* Desktop Dark-Surface Hero Card (Stitch Signature Contrast Card + Pocket Wallet SVG) */}
+          <div className="relative hidden h-full flex-col justify-between gap-4 overflow-hidden rounded-2xl border border-dark-outline-variant bg-dark-surface p-6 text-dark-on-surface shadow-sm md:flex">
+            <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-dark-surface-variant px-3 py-1 text-dark-on-surface">
+                <MatIcon name="account_balance_wallet" size={16} className="text-dark-primary" />
+                <span className="text-[11px] font-medium uppercase tracking-wider">
+                  {activeScopeCard.badgeLabel}
+                </span>
+              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-medium text-dark-on-surface-variant">
+                  {monthLabel}
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold tabular-nums ${heroStatus.pill}`}
+                >
+                  <MatIcon name={heroStatus.icon} size={14} />
+                  <span>{heroStatus.label}</span>
+                </span>
               </div>
-              <p className="text-xs text-dark-on-surface-variant">
-                Dari total batas anggaran bulanan{' '}
-                <MoneyText amount={data.total_budget_limit} className="font-semibold text-dark-on-surface" />
-              </p>
             </div>
 
-            <PocketWalletIllustration width={64} height={52} showCoin={false} className="sm:hidden" />
-            <PocketWalletIllustration width={108} height={88} className="hidden sm:block" />
-          </div>
+            <div className="relative z-10 flex items-center justify-between gap-4">
+              <div className="flex min-w-0 flex-1 flex-col gap-2">
+                <p className="text-[40px] font-bold leading-[48px] tracking-tight text-dark-on-surface tabular-nums">
+                  <MoneyText amount={activeScopeCard.headline} />
+                </p>
+                <div className="h-2.5 w-full overflow-hidden rounded-full bg-dark-surface-variant">
+                  <div
+                    className={`h-full rounded-full transition-[width] duration-500 ease-out ${
+                      budgetPct > 100
+                        ? 'bg-dark-expense'
+                        : budgetPct >= 80
+                        ? 'bg-dark-warning'
+                        : 'bg-dark-primary'
+                    }`}
+                    style={{ width: `${clampedBudgetPct}%` }}
+                  />
+                </div>
+                <p className="text-xs text-dark-on-surface-variant">
+                  {activeScopeCard.caption}{' '}
+                  {activeScopeCard.key === 'ALL' && (
+                    <MoneyText
+                      amount={activeScopeCard.captionAmount}
+                      className="font-semibold text-dark-on-surface"
+                    />
+                  )}
+                </p>
+              </div>
 
-          <div className="relative z-10 grid grid-cols-3 gap-2 border-t border-dark-outline-variant pt-4 sm:gap-3">
-            <div className="flex min-w-0 flex-col gap-0.5">
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-dark-on-surface-variant">
-                <MatIcon name="south_west" size={14} className="text-dark-income" />
-                <span>Pemasukan</span>
-              </span>
-              <span className="truncate whitespace-nowrap text-xs font-semibold text-dark-income tabular-nums sm:text-base">
-                <MoneyText amount={data.total_income} signed />
-              </span>
+              <PocketWalletIllustration width={108} height={88} />
             </div>
 
-            <div className="flex min-w-0 flex-col gap-0.5">
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-dark-on-surface-variant">
-                <MatIcon name="savings" size={14} className="text-dark-primary" />
-                <span>Ditabung</span>
-              </span>
-              <span className="truncate whitespace-nowrap text-xs font-semibold text-dark-on-surface tabular-nums sm:text-base">
-                <MoneyText amount={monthlySaved} />
-              </span>
-            </div>
+            <div className="relative z-10 grid grid-cols-3 gap-3 border-t border-dark-outline-variant pt-4">
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-dark-on-surface-variant">
+                  <MatIcon name="south_west" size={14} className="text-dark-income" />
+                  <span>Pemasukan</span>
+                </span>
+                <span className="truncate whitespace-nowrap text-base font-semibold text-dark-income tabular-nums">
+                  <MoneyText amount={activeScopeCard.income} signed />
+                </span>
+              </div>
 
-            <div className="flex min-w-0 flex-col gap-0.5">
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-dark-on-surface-variant">
-                <MatIcon name="north_east" size={14} className="text-dark-expense" />
-                <span>Terpakai</span>
-              </span>
-              <span className="truncate whitespace-nowrap text-xs font-semibold text-dark-expense tabular-nums sm:text-base">
-                <MoneyText amount={-Math.abs(data.total_expense)} signed />
-              </span>
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-dark-on-surface-variant">
+                  <MatIcon name="savings" size={14} className="text-dark-primary" />
+                  <span>Ditabung</span>
+                </span>
+                <span className="truncate whitespace-nowrap text-base font-semibold text-dark-on-surface tabular-nums">
+                  <MoneyText amount={activeScopeCard.saved} />
+                </span>
+              </div>
+
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-dark-on-surface-variant">
+                  <MatIcon name="north_east" size={14} className="text-dark-expense" />
+                  <span>Terpakai</span>
+                </span>
+                <span className="truncate whitespace-nowrap text-base font-semibold text-dark-expense tabular-nums">
+                  <MoneyText amount={-Math.abs(activeScopeCard.expense)} signed />
+                </span>
+              </div>
             </div>
           </div>
         </div>

@@ -9,11 +9,12 @@ import {
 import type { UserProfile } from '../types/contract';
 import { SakurumaLogo } from '../components/ui/SakurumaLogo';
 import { MatIcon, PocketWalletIllustration } from '../components/ui/StitchGraphics';
+import { SegmentedTabs } from '../components/ui/MotionPrimitives';
 import { PWAInstallButton } from '../components/pwa/PwaControls';
 
 export function LoginPage() {
   const { loginSuccess, theme, toggleTheme } = useApp();
-  const [isSignup, setIsSignup] = useState(false);
+  const [authTab, setAuthTab] = useState<'login' | 'signup'>('login');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -21,6 +22,8 @@ export function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+
+  const isSignup = authTab === 'signup';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -112,14 +115,14 @@ export function LoginPage() {
           type="button"
           onClick={(e) => toggleTheme(e)}
           aria-label={theme === 'dark' ? 'Ganti ke mode terang' : 'Ganti ke mode gelap'}
-          className="tactile inline-flex h-[44px] w-[44px] items-center justify-center rounded-xl border border-line bg-elevated text-ink shadow-sm transition-colors hover:bg-accent-soft hover:text-accent lg:w-auto lg:px-3.5"
+          className="tactile inline-flex h-[44px] w-[44px] items-center justify-center rounded-full border border-line bg-surface text-ink shadow-sm transition-colors hover:bg-accent-soft hover:text-accent"
         >
           <MatIcon name={theme === 'dark' ? 'light_mode' : 'dark_mode'} size={20} />
         </button>
       </div>
 
-      {/* Left Panel: Warm Editorial Showcase */}
-      <section className="bg-dot-warm relative flex flex-col justify-between overflow-hidden border-b border-line bg-elevated/60 px-4 pb-4 pt-6 lg:col-span-7 lg:border-b-0 lg:border-r lg:px-12 lg:py-12">
+      {/* Left Panel: Warm Editorial Showcase (Stitch 1:1) */}
+      <section className="bg-dot-warm relative flex flex-col justify-between overflow-hidden border-b border-line bg-elevated/60 px-4 pb-5 pt-6 lg:col-span-7 lg:border-b-0 lg:border-r lg:px-12 lg:py-12">
         <div className="relative z-10 flex items-center gap-2.5 pr-12 lg:gap-3 lg:pr-0">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent text-accent-on shadow-sm lg:h-11 lg:w-11">
             <SakurumaLogo className="h-5 w-5 lg:h-6 lg:w-6" />
@@ -135,7 +138,7 @@ export function LoginPage() {
         </div>
 
         <div className="relative z-10 mt-3 flex max-w-xl flex-col gap-3 lg:my-0 lg:gap-6">
-          <div className="hidden items-center gap-1.5 self-start rounded-full border border-line bg-surface px-3.5 py-1.5 lg:inline-flex">
+          <div className="hidden items-center gap-1.5 self-start rounded-full border border-line bg-surface px-3.5 py-1.5 shadow-xs lg:inline-flex">
             <MatIcon name="auto_awesome" size={16} className="text-accent" />
             <span className="text-xs font-semibold text-accent">
               Gratis untuk Semua Keluarga · 100% Data di Google Sheets &amp; Drive Anda Sendiri
@@ -175,82 +178,82 @@ export function LoginPage() {
             </span>
           </div>
 
+          {/* 3 Pastel Bento Highlights */}
           <div className="hidden grid-cols-3 items-stretch gap-3 pt-1 sm:grid">
-            <div className="flex h-full flex-col gap-2 rounded-2xl border border-line bg-surface p-4">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
-                <MatIcon name="family_restroom" size={18} />
+            <div className="flex h-full flex-col gap-2 rounded-2xl border border-line bg-surface p-4 shadow-xs">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-pastel-peach-line bg-pastel-peach text-pastel-peach-ink">
+                <MatIcon name="account_balance_wallet" size={18} />
               </div>
-              <span className="text-xs font-semibold text-ink">Peran Keluarga Jelas</span>
+              <span className="text-xs font-semibold text-ink">Pos Bersama &amp; Pribadi</span>
               <p className="text-xs leading-snug text-muted">
-                Kepala Keluarga, Istri, hingga Anak dengan isolasi dompet pribadi.
+                Pisahkan belanja rumah, jajan pribadi, hingga tabungan anak dengan rapi.
               </p>
             </div>
 
-            <div className="flex h-full flex-col gap-2 rounded-2xl border border-line bg-surface p-4">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-income-soft text-income">
-                <MatIcon name="cloud_done" size={18} />
+            <div className="flex h-full flex-col gap-2 rounded-2xl border border-line bg-surface p-4 shadow-xs">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-pastel-sage-line bg-pastel-sage text-pastel-sage-ink">
+                <MatIcon name="bolt" size={18} />
               </div>
-              <span className="text-xs font-semibold text-ink">Coba Dulu, Pindah Kapan Saja</span>
+              <span className="text-xs font-semibold text-ink">Mode Uji Coba Cepat</span>
               <p className="text-xs leading-snug text-muted">
-                Uji coba langsung tanpa setup, lalu pindahkan ke Google Sheets pribadi.
+                Mulai gratis tanpa setup (100 transaksi), lalu pindah ke Sheets pribadi kapan saja.
               </p>
             </div>
 
-            <div className="flex h-full flex-col gap-2 rounded-2xl border border-line bg-surface p-4">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-warning-soft text-warning">
-                <MatIcon name="lock" size={18} />
+            <div className="flex h-full flex-col gap-2 rounded-2xl border border-line bg-surface p-4 shadow-xs">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-pastel-sky-line bg-pastel-sky text-pastel-sky-ink">
+                <MatIcon name="receipt_long" size={18} />
               </div>
-              <span className="text-xs font-semibold text-ink">Login 1× + PIN Cepat</span>
+              <span className="text-xs font-semibold text-ink">Struk Drive Privat</span>
               <p className="text-xs leading-snug text-muted">
-                Setelah daftar, buka aplikasi berikutnya cukup konfirmasi PIN 6 digit.
+                Simpan foto struk di Google Drive sendiri &amp; masuk cepat dengan PIN 6 digit.
               </p>
             </div>
           </div>
         </div>
 
         <div className="relative z-10 hidden items-center gap-2 text-xs text-muted lg:flex">
-          <MatIcon name="lock" size={16} className="text-accent" />
-          <span>Privasi Penuh · Database Google Sheets &amp; Drive Milik Masing-Masing Keluarga</span>
+          <MatIcon name="shield" size={16} className="text-accent" />
+          <span>Profil Akses P4 · Internal Keluarga (2–4 Anggota) · PIN Cepat 6 Digit</span>
         </div>
       </section>
 
-      {/* Right Panel: Single-Door Auth Card (ONLY Google & Email/Password) */}
-      <section className="flex items-start justify-center px-4 py-4 lg:col-span-5 lg:items-center lg:px-10 lg:py-8">
-        <main className="animate-page-enter flex w-full max-w-[410px] flex-col gap-5 rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-8">
+      {/* Right Panel: Single-Door Auth Card (Stitch 1:1) */}
+      <section className="flex items-start justify-center px-4 py-5 lg:col-span-5 lg:items-center lg:px-10 lg:py-8">
+        <main className="animate-page-enter flex w-full max-w-[420px] flex-col gap-5 rounded-2xl border border-line bg-surface p-5 shadow-xl sm:p-8">
+          <SegmentedTabs
+            value={authTab}
+            onChange={(next) => {
+              setAuthTab(next);
+              setError(null);
+              setInfo(null);
+            }}
+            layoutId="login-mode-pill"
+            ariaLabel="Pilih mode masuk atau daftar"
+            className="w-full bg-elevated"
+            activePillClass="bg-surface shadow-sm"
+            activeTextClass="text-ink"
+            options={[
+              { id: 'login', label: 'Masuk' },
+              { id: 'signup', label: 'Daftar Akun' },
+            ]}
+          />
+
           <header className="flex items-start gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent-soft text-accent">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
               <MatIcon name="waving_hand" size={20} />
             </span>
             <div className="flex flex-col gap-1">
               <h2 className="text-lg font-semibold text-ink sm:text-[22px] sm:leading-7">
-                {isSignup ? 'Daftar Akun Sakuruma' : 'Masuk ke Sakuruma'}
+                {isSignup ? 'Buat Akun Baru' : 'Selamat Datang Kembali'}
               </h2>
               <p className="text-xs leading-relaxed text-muted">
                 {isSignup
-                  ? 'Buat akun gratis dengan Google atau email untuk mulai mencatat keuangan rumah.'
-                  : 'Masuk dengan akun Google atau email yang sudah terdaftar.'}
+                  ? 'Daftar gratis untuk mulai mencatat keuangan pribadi dan keluarga serumah.'
+                  : 'Masuk ke ruang keuangan rumah Anda dengan email atau akun Google.'}
               </p>
             </div>
           </header>
-
-          {/* Primary Google Sign-In / Register Button */}
-          <button
-            type="button"
-            disabled={loading}
-            onClick={() => void handleGoogleLogin()}
-            className="tactile inline-flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-xl border border-line bg-canvas px-4 text-sm font-semibold text-ink transition-colors hover:bg-elevated disabled:opacity-50"
-          >
-            <MatIcon name="account_circle" size={20} className="text-accent" />
-            <span>{isSignup ? 'Daftar dengan Akun Google' : 'Masuk dengan Akun Google'}</span>
-          </button>
-
-          <div className="relative flex items-center justify-center">
-            <div className="w-full border-t border-line" />
-            <span className="shrink-0 bg-surface px-3 text-[11px] font-medium text-muted">
-              atau dengan email
-            </span>
-            <div className="w-full border-t border-line" />
-          </div>
 
           <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-3.5" noValidate>
             {isSignup && (
@@ -338,27 +341,40 @@ export function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="tactile inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-accent-on transition-opacity hover:opacity-95 disabled:opacity-50"
+              className="tactile inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-accent-on shadow-sm transition-opacity hover:opacity-95 disabled:opacity-50"
             >
-              {loading
-                ? 'Memproses akun...'
-                : isSignup
-                ? 'Daftar Sekarang (Gratis)'
-                : 'Masuk ke Sakuruma'}
+              <span>
+                {loading
+                  ? 'Memproses akun...'
+                  : isSignup
+                  ? 'Daftar & Mulai Uji Coba'
+                  : 'Masuk ke Sakuruma'}
+              </span>
+              {!loading && <MatIcon name="arrow_forward" size={18} />}
             </button>
           </form>
 
+          <div className="relative flex items-center justify-center">
+            <div className="w-full border-t border-line" />
+            <span className="shrink-0 bg-surface px-3 text-[11px] font-medium text-muted">
+              atau
+            </span>
+            <div className="w-full border-t border-line" />
+          </div>
+
           <button
             type="button"
-            onClick={() => {
-              setIsSignup((v) => !v);
-              setError(null);
-              setInfo(null);
-            }}
-            className="text-center text-xs font-semibold text-accent hover:underline"
+            disabled={loading}
+            onClick={() => void handleGoogleLogin()}
+            className="tactile inline-flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-full border border-line bg-canvas px-4 text-sm font-semibold text-ink transition-colors hover:bg-elevated disabled:opacity-50"
           >
-            {isSignup ? 'Sudah punya akun? Masuk di sini' : 'Belum punya akun? Daftar gratis'}
+            <MatIcon name="passkey" size={20} className="text-accent" />
+            <span>Lanjutkan dengan Google</span>
           </button>
+
+          <p className="text-center text-[11px] leading-relaxed text-muted">
+            Gratis tanpa kartu kredit · Data tetap milik keluarga Anda.
+          </p>
         </main>
       </section>
     </div>

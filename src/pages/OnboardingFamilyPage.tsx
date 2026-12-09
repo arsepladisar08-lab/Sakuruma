@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Home, KeyRound, LogOut, ShieldCheck, Users } from 'lucide-react';
 import { SakurumaLogo } from '../components/ui/SakurumaLogo';
+import { MatIcon } from '../components/ui/StitchGraphics';
+import { SegmentedTabs } from '../components/ui/MotionPrimitives';
 import { useApp } from '../context/AppContext';
 import { createFamilyHousehold, joinFamilyByCode } from '../lib/supabaseClient';
 
 export function OnboardingFamilyPage() {
-  const { user, refreshSupabaseProfile, logout, showToast } = useApp();
+  const { user, theme, toggleTheme, refreshSupabaseProfile, logout, showToast } = useApp();
   const [mode, setMode] = useState<'create' | 'join'>('create');
   const [familyName, setFamilyName] = useState('');
   const [inviteCode, setInviteCode] = useState('');
@@ -55,85 +56,67 @@ export function OnboardingFamilyPage() {
   };
 
   return (
-    <div className="pwa-safe-top pwa-safe-bottom pwa-safe-x flex min-h-[100dvh] flex-col items-center justify-center bg-canvas px-4 py-8 text-ink">
-      <div className="animate-page-enter card-surface w-full max-w-lg rounded-3xl border border-line bg-surface p-6 shadow-sm sm:p-8">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-accent text-accent-on">
-              <SakurumaLogo className="h-5 w-5" />
-            </span>
-            <div>
-              <h1 className="text-lg font-bold text-ink">Siapkan Rumah Sakuruma</h1>
-              <p className="text-xs text-muted">
-                Masuk sebagai <strong className="text-ink">{user?.email}</strong>
-              </p>
-            </div>
+    <div className="pwa-safe-top pwa-safe-bottom pwa-safe-x relative flex min-h-[100dvh] flex-col items-center justify-center bg-canvas px-4 py-8 text-ink">
+      {/* Top-right Theme Toggle */}
+      <button
+        type="button"
+        onClick={(e) => toggleTheme(e)}
+        aria-label={theme === 'dark' ? 'Ganti ke mode terang' : 'Ganti ke mode gelap'}
+        className="pwa-safe-top tactile fixed right-4 top-4 inline-flex h-[44px] w-[44px] items-center justify-center rounded-full border border-line bg-surface text-ink shadow-sm transition-colors hover:bg-accent-soft hover:text-accent"
+      >
+        <MatIcon name={theme === 'dark' ? 'light_mode' : 'dark_mode'} size={20} />
+      </button>
+
+      {/* Frameless Minimalist Onboarding Container (Stitch 1:1) */}
+      <main className="animate-page-enter flex w-full max-w-[420px] flex-col gap-6">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-accent text-accent-on shadow-md">
+            <SakurumaLogo className="h-6 w-6" />
           </div>
-
-          <button
-            type="button"
-            onClick={() => void logout()}
-            aria-label="Keluar akun"
-            className="tactile inline-flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-canvas text-muted hover:bg-expense-soft hover:text-expense"
-          >
-            <LogOut className="h-4 w-4" />
-          </button>
+          <div className="flex flex-col gap-1">
+            <h1 className="text-[26px] font-bold tracking-tight text-ink">Siapkan Rumah</h1>
+            <p className="text-xs text-muted">
+              Masuk sebagai <strong className="font-semibold text-ink">{user?.email}</strong>
+            </p>
+          </div>
         </div>
-
-        <p className="mt-4 rounded-2xl border border-line bg-elevated/70 px-4 py-3 text-xs leading-relaxed text-muted">
-          Semua fitur Sakuruma <strong className="text-ink">gratis</strong>. Anda otomatis mulai di{' '}
-          <strong className="text-ink">Mode Uji Coba</strong> (hingga 100 transaksi), dan kapan pun siap
-          bisa memindahkan seluruh data ke <strong className="text-ink">Google Sheets &amp; Drive pribadi</strong>{' '}
-          langsung dari menu Penyimpanan.
-        </p>
 
         {/* Mode Switcher */}
-        <div className="mt-5 grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setMode('create');
-              setError(null);
-            }}
-            className={`tactile flex flex-col items-start gap-1.5 rounded-2xl border p-3.5 text-left transition-colors ${
-              mode === 'create'
-                ? 'border-accent bg-accent-soft/60'
-                : 'border-line bg-canvas hover:bg-elevated'
-            }`}
-          >
-            <Home className="h-5 w-5 text-accent" />
-            <span className="text-sm font-bold text-ink">Buat Rumah Baru</span>
-            <span className="text-[11px] text-muted">Kepala Keluarga / Suami</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setMode('join');
-              setError(null);
-            }}
-            className={`tactile flex flex-col items-start gap-1.5 rounded-2xl border p-3.5 text-left transition-colors ${
-              mode === 'join'
-                ? 'border-accent bg-accent-soft/60'
-                : 'border-line bg-canvas hover:bg-elevated'
-            }`}
-          >
-            <Users className="h-5 w-5 text-accent" />
-            <span className="text-sm font-bold text-ink">Gabung Rumah</span>
-            <span className="text-[11px] text-muted">Istri atau Anak</span>
-          </button>
-        </div>
+        <SegmentedTabs
+          value={mode}
+          onChange={(next) => {
+            setMode(next);
+            setError(null);
+          }}
+          layoutId="onboarding-mode-pill"
+          ariaLabel="Pilih cara menyiapkan rumah"
+          className="w-full bg-elevated"
+          activePillClass="bg-surface shadow-sm"
+          activeTextClass="text-ink"
+          options={[
+            {
+              id: 'create',
+              label: 'Buat Rumah',
+              icon: <MatIcon name="home" size={16} />,
+            },
+            {
+              id: 'join',
+              label: 'Gabung Rumah',
+              icon: <MatIcon name="group" size={16} />,
+            },
+          ]}
+        />
 
         {mode === 'create' ? (
-          <form onSubmit={(e) => void handleCreate(e)} className="mt-5 flex flex-col gap-4">
-            <label className="flex flex-col gap-1.5 text-xs font-semibold text-muted">
+          <form onSubmit={(e) => void handleCreate(e)} className="flex flex-col gap-4">
+            <label className="flex flex-col gap-1.5 text-xs font-semibold text-ink">
               <span>Nama Rumah / Keluarga</span>
               <input
                 type="text"
                 value={familyName}
                 onChange={(e) => setFamilyName(e.target.value)}
                 placeholder="Contoh: Keluarga Pratama"
-                className="min-h-[48px] rounded-xl border border-line bg-canvas px-3.5 text-sm text-ink focus:border-accent"
+                className="min-h-[48px] rounded-xl border border-line bg-surface px-4 text-sm text-ink shadow-sm transition focus:border-accent"
                 required
               />
             </label>
@@ -147,53 +130,55 @@ export function OnboardingFamilyPage() {
             <button
               type="submit"
               disabled={busy}
-              className="tactile inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-accent-on hover:opacity-95 disabled:opacity-50"
+              className="tactile inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-accent-on shadow-sm hover:opacity-95 disabled:opacity-50"
             >
-              <ShieldCheck className="h-4 w-4" />
-              <span>{busy ? 'Menyiapkan rumah...' : 'Buat Rumah & Masuk Aplikasi'}</span>
+              <span>{busy ? 'Menyiapkan rumah...' : 'Buat Rumah & Mulai'}</span>
+              <MatIcon name="arrow_forward" size={18} />
             </button>
           </form>
         ) : (
-          <form onSubmit={(e) => void handleJoin(e)} className="mt-5 flex flex-col gap-4">
-            <label className="flex flex-col gap-1.5 text-xs font-semibold text-muted">
-              <span>Kode Undangan dari Kepala Keluarga</span>
+          <form onSubmit={(e) => void handleJoin(e)} className="flex flex-col gap-4">
+            <label className="flex flex-col gap-1.5 text-xs font-semibold text-ink">
+              <span>Kode Undangan Keluarga</span>
               <input
                 type="text"
                 value={inviteCode}
                 onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
                 placeholder="Contoh: SKRM-A1B2C3"
-                className="min-h-[48px] rounded-xl border border-line bg-canvas px-3.5 font-mono text-sm uppercase tracking-wider text-ink focus:border-accent"
+                className="min-h-[48px] rounded-xl border border-line bg-surface px-4 font-mono text-sm uppercase tracking-wider text-ink shadow-sm transition focus:border-accent"
                 required
               />
             </label>
 
-            <div className="flex flex-col gap-1.5">
-              <span className="text-xs font-semibold text-muted">Peran Anda di Rumah</span>
-              <div className="grid grid-cols-2 gap-2">
+            <div className="flex flex-col gap-2">
+              <span className="text-xs font-semibold text-ink">Peran di Rumah</span>
+              <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   onClick={() => setJoinRole('ISTRI')}
-                  className={`tactile min-h-[44px] rounded-xl border px-3 text-xs font-semibold ${
+                  className={`tactile flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors ${
                     joinRole === 'ISTRI'
-                      ? 'border-accent bg-accent-soft text-accent'
-                      : 'border-line bg-canvas text-ink'
+                      ? 'border-accent bg-accent-soft text-accent shadow-xs'
+                      : 'border-line bg-surface text-ink hover:bg-elevated'
                   }`}
                 >
-                  Istri / Pasangan
+                  <MatIcon name="favorite" size={16} />
+                  <span>Istri / Pasangan</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setJoinRole('ANAK')}
-                  className={`tactile min-h-[44px] rounded-xl border px-3 text-xs font-semibold ${
+                  className={`tactile flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors ${
                     joinRole === 'ANAK'
-                      ? 'border-accent bg-accent-soft text-accent'
-                      : 'border-line bg-canvas text-ink'
+                      ? 'border-accent bg-accent-soft text-accent shadow-xs'
+                      : 'border-line bg-surface text-ink hover:bg-elevated'
                   }`}
                 >
-                  Anak (Dompet Pribadi)
+                  <MatIcon name="child_care" size={16} />
+                  <span>Anak</span>
                 </button>
               </div>
-              <p className="text-[11px] text-muted">
+              <p className="text-[11px] leading-relaxed text-muted">
                 {joinRole === 'ISTRI'
                   ? 'Istri dapat mengakses keuangan bersama, anggaran, target, Ruang Berdua, dan Ruang Keluarga.'
                   : 'Akun Anak hanya mengakses uang jajan & tabungan pribadinya sendiri serta Ruang Keluarga.'}
@@ -209,14 +194,30 @@ export function OnboardingFamilyPage() {
             <button
               type="submit"
               disabled={busy}
-              className="tactile inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-accent-on hover:opacity-95 disabled:opacity-50"
+              className="tactile inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-accent-on shadow-sm hover:opacity-95 disabled:opacity-50"
             >
-              <KeyRound className="h-4 w-4" />
               <span>{busy ? 'Memverifikasi kode...' : 'Gabung ke Rumah'}</span>
+              <MatIcon name="arrow_forward" size={18} />
             </button>
           </form>
         )}
-      </div>
+
+        <p className="text-center text-[11px] leading-relaxed text-muted">
+          Gratis · Otomatis mulai di Mode Uji Coba (100 transaksi) dan bisa dihubungkan ke Google
+          Drive kapan saja.
+        </p>
+
+        <div className="flex justify-center pt-1">
+          <button
+            type="button"
+            onClick={() => void logout()}
+            className="tactile inline-flex min-h-[40px] items-center gap-2 rounded-full border border-line bg-surface px-4 py-2 text-xs font-semibold text-muted shadow-xs transition-colors hover:bg-expense-soft hover:text-expense"
+          >
+            <MatIcon name="logout" size={16} />
+            <span>Keluar Akun</span>
+          </button>
+        </div>
+      </main>
     </div>
   );
 }

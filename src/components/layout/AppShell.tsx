@@ -121,7 +121,7 @@ export function AppShell({ children }: AppShellProps) {
 
   const isMoreActive =
     activeTab === 'drafts' ||
-    activeTab === 'wallets' ||
+    (!isChildRole && activeTab === 'wallets') ||
     activeTab === 'goals' ||
     activeTab === 'couple' ||
     activeTab === 'family' ||
@@ -264,7 +264,7 @@ export function AppShell({ children }: AppShellProps) {
 
       {/* Main Content Column */}
       <div
-        className={`flex min-h-[100dvh] flex-col pb-[calc(6rem+env(safe-area-inset-bottom,0px))] transition-[padding] duration-200 ease-out md:pb-10 ${
+        className={`flex min-h-[100dvh] flex-col pb-[calc(6.75rem+env(safe-area-inset-bottom,0px))] transition-[padding] duration-200 ease-out md:pb-10 ${
           sidebarCollapsed ? 'md:pl-[76px]' : 'md:pl-[240px]'
         }`}
       >
@@ -287,8 +287,8 @@ export function AppShell({ children }: AppShellProps) {
           </div>
         )}
 
-        {/* Desktop 64px Topbar (Stitch 1:1) */}
-        <header className="sticky top-0 z-20 hidden min-h-[64px] items-center justify-between gap-4 border-b border-line bg-surface px-6 py-2.5 md:flex">
+        {/* Desktop 64px Frosted Topbar (Stitch 1:1) */}
+        <header className="sticky top-0 z-20 hidden min-h-[64px] items-center justify-between gap-4 border-b border-line/80 bg-surface/85 px-6 py-2.5 shadow-sm backdrop-blur-md md:flex">
           <div data-tour="month-scope-desktop" className="flex items-center gap-3">
             <div className="inline-flex items-center gap-1 rounded-full border border-line bg-elevated p-1">
               <button
@@ -388,73 +388,25 @@ export function AppShell({ children }: AppShellProps) {
           </div>
         </header>
 
-        {/* Mobile 56px Compact Header (Stitch 1:1) */}
-        <header className="pwa-safe-top sticky top-0 z-20 flex min-h-[56px] items-center justify-between gap-2 border-b border-line bg-surface px-4 py-1.5 md:hidden">
+        {/* Mobile 56px Clean Centered Frosted Header (Stitch 1:1) */}
+        <header className="pwa-safe-top sticky top-0 z-20 flex min-h-[56px] items-center justify-center border-b border-line/70 bg-surface/80 px-4 py-2 shadow-sm backdrop-blur-md md:hidden">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-on">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-on shadow-sm">
               <SakurumaLogo className="h-[18px] w-[18px]" />
             </div>
-            <span className="text-base font-semibold text-ink">Sakuruma</span>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <PWAInstallButton compact />
-            {activeTab === 'dashboard' && (
-              <button
-                type="button"
-                onClick={() => setReportModalOpen(true)}
-                aria-label="Buka laporan bulanan"
-                className="tactile inline-flex h-[40px] w-[40px] items-center justify-center rounded-xl border border-accent/20 bg-accent-soft text-accent"
-              >
-                <MatIcon name="bar_chart" size={20} />
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={handleStartTour}
-              aria-label="Panduan fitur interaktif"
-              title="Panduan Fitur"
-              className="tactile inline-flex h-[40px] w-[40px] items-center justify-center rounded-xl border border-line bg-elevated text-ink"
-            >
-              <MatIcon name="help" size={20} />
-            </button>
-            <button
-              type="button"
-              data-tour="privacy-mobile"
-              onClick={toggleMaskAmounts}
-              aria-pressed={maskAmounts}
-              aria-label={maskAmounts ? 'Tampilkan nominal Rp' : 'Sembunyikan nominal Rp'}
-              className="tactile inline-flex h-[40px] w-[40px] items-center justify-center rounded-xl border border-line bg-elevated text-ink"
-            >
-              <MatIcon name={maskAmounts ? 'visibility_off' : 'visibility'} size={20} />
-            </button>
-            <button
-              type="button"
-              onClick={(e) => toggleTheme(e)}
-              aria-label={theme === 'dark' ? 'Ganti ke mode terang' : 'Ganti ke mode gelap'}
-              className="tactile inline-flex h-[40px] w-[40px] items-center justify-center rounded-xl border border-line bg-elevated text-ink"
-            >
-              <MatIcon name={theme === 'dark' ? 'light_mode' : 'dark_mode'} size={20} />
-            </button>
-            <div
-              title={userDisplayName}
-              aria-label={`Akun aktif: ${userDisplayName}`}
-              className="ml-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-soft text-xs font-semibold text-accent"
-            >
-              {userInitial}
-            </div>
+            <span className="text-base font-bold tracking-tight text-ink">Sakuruma</span>
           </div>
         </header>
 
-        {/* Mobile Month + Sync & Scope Strip on Finance Tabs (Dashboard renders inline or here consistently) */}
-        <div data-tour="month-scope-mobile" className="flex flex-col gap-2.5 px-4 pt-4 md:hidden">
+        {/* Mobile Month + Sync Strip (Non-Dashboard tabs keep compact Privacy/Theme controls & Scope tabs) */}
+        <div data-tour="month-scope-mobile" className="flex flex-col gap-2.5 px-4 pt-3.5 md:hidden">
           <div className="flex items-center justify-between gap-2">
-            <div className="inline-flex items-center gap-1 rounded-full border border-line bg-surface p-1">
+            <div className="inline-flex items-center gap-1 rounded-full border border-line bg-surface p-1 shadow-xs">
               <button
                 type="button"
                 onClick={() => setMonthKey(shiftMonthKey(monthKey, -1))}
                 aria-label="Bulan sebelumnya"
-                className="tactile flex h-8 w-8 items-center justify-center rounded-full text-muted"
+                className="tactile flex h-8 w-8 items-center justify-center rounded-full text-muted hover:text-ink"
               >
                 <MatIcon name="chevron_left" size={18} />
               </button>
@@ -465,19 +417,44 @@ export function AppShell({ children }: AppShellProps) {
                 type="button"
                 onClick={() => setMonthKey(shiftMonthKey(monthKey, 1))}
                 aria-label="Bulan berikutnya"
-                className="tactile flex h-8 w-8 items-center justify-center rounded-full text-muted"
+                className="tactile flex h-8 w-8 items-center justify-center rounded-full text-muted hover:text-ink"
               >
                 <MatIcon name="chevron_right" size={18} />
               </button>
             </div>
 
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-pastel-sage-line bg-pastel-sage px-2.5 py-1 text-[11px] font-medium text-pastel-sage-ink">
-              <span className="h-2 w-2 rounded-full bg-pastel-sage-ink" />
-              <span>Tersinkron</span>
-            </span>
+            <div className="flex items-center gap-1.5">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-pastel-sage-line bg-pastel-sage px-2.5 py-1 text-[11px] font-medium text-pastel-sage-ink">
+                <span className="h-1.5 w-1.5 rounded-full bg-pastel-sage-ink" />
+                <span>Tersinkron</span>
+              </span>
+
+              {activeTab !== 'dashboard' && (
+                <>
+                  <button
+                    type="button"
+                    data-tour="privacy-mobile"
+                    onClick={toggleMaskAmounts}
+                    aria-pressed={maskAmounts}
+                    aria-label={maskAmounts ? 'Tampilkan nominal Rp' : 'Sembunyikan nominal Rp'}
+                    className="tactile inline-flex h-[38px] w-[38px] items-center justify-center rounded-full border border-line bg-surface text-ink shadow-xs"
+                  >
+                    <MatIcon name={maskAmounts ? 'visibility_off' : 'visibility'} size={18} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => toggleTheme(e)}
+                    aria-label={theme === 'dark' ? 'Ganti ke mode terang' : 'Ganti ke mode gelap'}
+                    className="tactile inline-flex h-[38px] w-[38px] items-center justify-center rounded-full border border-line bg-surface text-ink shadow-xs"
+                  >
+                    <MatIcon name={theme === 'dark' ? 'light_mode' : 'dark_mode'} size={18} />
+                  </button>
+                </>
+              )}
+            </div>
           </div>
 
-          {(activeTab === 'dashboard' || activeTab === 'transactions' || activeTab === 'wallets') && (
+          {(activeTab === 'transactions' || activeTab === 'wallets') && (
             <div
               role="tablist"
               aria-label="Filter cakupan dompet"
@@ -561,26 +538,28 @@ export function AppShell({ children }: AppShellProps) {
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => navigateFromMore('drafts')}
-                  className={`tactile col-span-2 flex items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-left ${
-                    activeTab === 'drafts'
-                      ? 'border-accent/40 bg-accent-soft/60'
-                      : 'border-line bg-canvas'
-                  }`}
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent shadow-sm">
-                      <MatIcon name="inbox" size={20} />
-                    </span>
-                    <div className="flex flex-col">
-                      <span className="text-sm font-semibold text-ink">Inbox Draft</span>
-                      <span className="text-xs text-muted">Konfirmasi mutasi email &amp; notif Android</span>
+                {!isChildRole && (
+                  <button
+                    type="button"
+                    onClick={() => navigateFromMore('drafts')}
+                    className={`tactile col-span-2 flex items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-left ${
+                      activeTab === 'drafts'
+                        ? 'border-accent/40 bg-accent-soft/60'
+                        : 'border-line bg-canvas'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent shadow-sm">
+                        <MatIcon name="inbox" size={20} />
+                      </span>
+                      <div className="flex flex-col">
+                        <span className="text-sm font-semibold text-ink">Inbox Draft</span>
+                        <span className="text-xs text-muted">Konfirmasi mutasi email &amp; notif Android</span>
+                      </div>
                     </div>
-                  </div>
-                  <MatIcon name="arrow_forward" size={20} className="text-muted" />
-                </button>
+                    <MatIcon name="arrow_forward" size={20} className="text-muted" />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => navigateFromMore('goals')}
@@ -597,37 +576,41 @@ export function AppShell({ children }: AppShellProps) {
                   <span className="text-xs text-muted">Rencana &amp; mimpi kita</span>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => navigateFromMore('wallets')}
-                  className={`tactile flex flex-col items-start gap-2 rounded-2xl border p-3.5 text-left ${
-                    activeTab === 'wallets'
-                      ? 'border-pastel-sky-line bg-pastel-sky'
-                      : 'border-pastel-sky-line/70 bg-pastel-sky/65'
-                  }`}
-                >
-                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-surface text-pastel-sky-ink shadow-sm">
-                    <MatIcon name="account_balance_wallet" size={20} />
-                  </span>
-                  <span className="text-sm font-semibold text-ink">Dompet</span>
-                  <span className="text-xs text-muted">Saldo bersama &amp; pribadi</span>
-                </button>
+                {!isChildRole && (
+                  <button
+                    type="button"
+                    onClick={() => navigateFromMore('wallets')}
+                    className={`tactile flex flex-col items-start gap-2 rounded-2xl border p-3.5 text-left ${
+                      activeTab === 'wallets'
+                        ? 'border-pastel-sky-line bg-pastel-sky'
+                        : 'border-pastel-sky-line/70 bg-pastel-sky/65'
+                    }`}
+                  >
+                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-surface text-pastel-sky-ink shadow-sm">
+                      <MatIcon name="account_balance_wallet" size={20} />
+                    </span>
+                    <span className="text-sm font-semibold text-ink">Dompet</span>
+                    <span className="text-xs text-muted">Saldo bersama &amp; pribadi</span>
+                  </button>
+                )}
 
-                <button
-                  type="button"
-                  onClick={() => navigateFromMore('couple')}
-                  className={`tactile flex flex-col items-start gap-2 rounded-2xl border p-3.5 text-left ${
-                    activeTab === 'couple'
-                      ? 'border-pastel-blush-line bg-pastel-blush'
-                      : 'border-pastel-blush-line/70 bg-pastel-blush/65'
-                  }`}
-                >
-                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-surface text-pastel-blush-ink shadow-sm">
-                    <MatIcon name="favorite" size={20} />
-                  </span>
-                  <span className="text-sm font-semibold text-ink">Berdua</span>
-                  <span className="text-xs text-muted">Check-in &amp; roulette</span>
-                </button>
+                {!isChildRole && (
+                  <button
+                    type="button"
+                    onClick={() => navigateFromMore('couple')}
+                    className={`tactile flex flex-col items-start gap-2 rounded-2xl border p-3.5 text-left ${
+                      activeTab === 'couple'
+                        ? 'border-pastel-blush-line bg-pastel-blush'
+                        : 'border-pastel-blush-line/70 bg-pastel-blush/65'
+                    }`}
+                  >
+                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-surface text-pastel-blush-ink shadow-sm">
+                      <MatIcon name="favorite" size={20} />
+                    </span>
+                    <span className="text-sm font-semibold text-ink">Berdua</span>
+                    <span className="text-xs text-muted">Check-in &amp; roulette</span>
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -642,7 +625,7 @@ export function AppShell({ children }: AppShellProps) {
                     <MatIcon name="diversity_3" size={20} />
                   </span>
                   <span className="text-sm font-semibold text-ink">Keluarga</span>
-                  <span className="text-xs text-muted">Pertanyaan &amp; deck kartu</span>
+                  <span className="text-xs text-muted">Ular Tangga &amp; deck kartu</span>
                 </button>
               </div>
 
@@ -662,7 +645,7 @@ export function AppShell({ children }: AppShellProps) {
                 <MatIcon name="arrow_forward" size={20} className="text-muted" />
               </button>
 
-              {user?.role === 'ADMIN' && (
+              {user?.role === 'ADMIN' && !isChildRole && (
                 <button
                   type="button"
                   onClick={() => navigateFromMore('settings')}
@@ -680,30 +663,46 @@ export function AppShell({ children }: AppShellProps) {
                 </button>
               )}
 
-              <button
-                type="button"
-                onClick={handleStartTour}
-                className="tactile flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-line bg-canvas px-4 text-xs font-semibold text-ink hover:bg-accent-soft hover:text-accent"
-              >
-                <MatIcon name="help" size={18} />
-                <span>Panduan Fitur Interaktif</span>
-              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    setReportModalOpen(true);
+                  }}
+                  className="tactile flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-line bg-canvas px-3 text-xs font-semibold text-ink hover:bg-accent-soft hover:text-accent"
+                >
+                  <MatIcon name="bar_chart" size={18} />
+                  <span>Laporan</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleStartTour}
+                  className="tactile flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-line bg-canvas px-3 text-xs font-semibold text-ink hover:bg-accent-soft hover:text-accent"
+                >
+                  <MatIcon name="help" size={18} />
+                  <span>Panduan</span>
+                </button>
+              </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setMoreOpen(false);
-                  if (hasRegisteredPin) {
-                    lockAppNow();
-                  } else {
-                    openPinSetup();
-                  }
-                }}
-                className="tactile flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-line bg-canvas px-4 text-xs font-semibold text-ink hover:bg-accent-soft hover:text-accent"
-              >
-                <MatIcon name={hasRegisteredPin ? 'lock' : 'pin'} size={18} />
-                <span>{hasRegisteredPin ? 'Kunci Aplikasi (PIN Cepat)' : 'Atur PIN Cepat 6 Digit'}</span>
-              </button>
+              <div className="flex items-center justify-between gap-2">
+                <PWAInstallButton />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    if (hasRegisteredPin) {
+                      lockAppNow();
+                    } else {
+                      openPinSetup();
+                    }
+                  }}
+                  className="tactile flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl border border-line bg-canvas px-3 text-xs font-semibold text-ink hover:bg-accent-soft hover:text-accent"
+                >
+                  <MatIcon name={hasRegisteredPin ? 'lock' : 'pin'} size={18} />
+                  <span>{hasRegisteredPin ? 'Kunci PIN' : 'Atur PIN 6 Digit'}</span>
+                </button>
+              </div>
 
               <button
                 type="button"
@@ -721,58 +720,65 @@ export function AppShell({ children }: AppShellProps) {
         )}
       </AnimatePresence>
 
-      {/* Fixed 5-Slot Mobile Bottom Navigation Bar (Stitch 1:1) */}
+      {/* Floating Blurred 5-Slot Mobile Bottom Nav Pill (Stitch 1:1) */}
       <nav
         data-tour="nav-mobile"
         aria-label="Navigasi bawah"
-        className="pwa-safe-bottom fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 items-center border-t border-line bg-surface px-2 py-1.5 md:hidden"
+        className="fixed inset-x-3 bottom-3 z-30 mb-[env(safe-area-inset-bottom,0px)] grid grid-cols-5 items-end gap-1 rounded-2xl border border-line/80 bg-surface/85 px-2 py-1.5 shadow-xl backdrop-blur-md md:hidden"
       >
         <button
           type="button"
           onClick={() => setActiveTab('dashboard')}
           aria-current={activeTab === 'dashboard' ? 'page' : undefined}
-          className={`tactile flex min-h-[44px] flex-col items-center justify-center ${
-            activeTab === 'dashboard' ? 'text-accent' : 'text-muted'
+          className={`tactile flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl py-1 transition-colors ${
+            activeTab === 'dashboard' ? 'bg-accent-soft/75 text-accent' : 'text-muted hover:text-ink'
           }`}
         >
-          <MatIcon name="home" size={22} filled={activeTab === 'dashboard'} />
-          <span className="text-[11px] font-medium">Ringkasan</span>
+          <MatIcon name="grid_view" size={20} filled={activeTab === 'dashboard'} />
+          <span className="text-[10px] font-semibold">Ringkasan</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('transactions')}
           aria-current={activeTab === 'transactions' ? 'page' : undefined}
-          className={`tactile flex min-h-[44px] flex-col items-center justify-center ${
-            activeTab === 'transactions' ? 'text-accent' : 'text-muted'
+          className={`tactile flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl py-1 transition-colors ${
+            activeTab === 'transactions' ? 'bg-accent-soft/75 text-accent' : 'text-muted hover:text-ink'
           }`}
         >
-          <MatIcon name="receipt_long" size={22} filled={activeTab === 'transactions'} />
-          <span className="text-[11px] font-medium">Transaksi</span>
+          <MatIcon name="receipt_long" size={20} filled={activeTab === 'transactions'} />
+          <span className="text-[10px] font-semibold">Transaksi</span>
         </button>
 
-        <div className="flex items-center justify-center">
+        <div className="flex flex-col items-center justify-end">
           <button
             type="button"
             data-tour="quick-entry-mobile"
             onClick={() => openQuickEntry({ txType: 'EXPENSE' })}
             aria-label="Catat transaksi baru"
-            className="tactile inline-flex h-12 w-12 items-center justify-center rounded-full bg-accent text-accent-on shadow-md"
+            className="tactile -mt-5 inline-flex h-12 w-12 items-center justify-center rounded-full border-2 border-surface bg-accent text-accent-on shadow-lg"
           >
             <MatIcon name="add" size={24} />
           </button>
+          <span className="mt-0.5 text-[10px] font-semibold text-accent">Catat</span>
         </div>
 
         <button
           type="button"
-          onClick={() => setActiveTab('budgets')}
-          aria-current={activeTab === 'budgets' ? 'page' : undefined}
-          className={`tactile flex min-h-[44px] flex-col items-center justify-center ${
-            activeTab === 'budgets' ? 'text-accent' : 'text-muted'
+          onClick={() => setActiveTab(isChildRole ? 'wallets' : 'budgets')}
+          aria-current={activeTab === (isChildRole ? 'wallets' : 'budgets') ? 'page' : undefined}
+          className={`tactile flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl py-1 transition-colors ${
+            activeTab === (isChildRole ? 'wallets' : 'budgets')
+              ? 'bg-accent-soft/75 text-accent'
+              : 'text-muted hover:text-ink'
           }`}
         >
-          <MatIcon name="pie_chart" size={22} filled={activeTab === 'budgets'} />
-          <span className="text-[11px] font-medium">Anggaran</span>
+          <MatIcon
+            name="account_balance_wallet"
+            size={20}
+            filled={activeTab === (isChildRole ? 'wallets' : 'budgets')}
+          />
+          <span className="text-[10px] font-semibold">{isChildRole ? 'Dompet' : 'Anggaran'}</span>
         </button>
 
         <button
@@ -780,12 +786,12 @@ export function AppShell({ children }: AppShellProps) {
           data-tour="more-mobile"
           onClick={() => setMoreOpen(true)}
           aria-expanded={moreOpen}
-          className={`tactile flex min-h-[44px] flex-col items-center justify-center ${
-            isMoreActive || moreOpen ? 'text-accent' : 'text-muted'
+          className={`tactile flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl py-1 transition-colors ${
+            isMoreActive || moreOpen ? 'bg-accent-soft/75 text-accent' : 'text-muted hover:text-ink'
           }`}
         >
-          <MatIcon name="grid_view" size={22} filled={isMoreActive || moreOpen} />
-          <span className="text-[11px] font-medium">Lainnya</span>
+          <MatIcon name="more_horiz" size={20} filled={isMoreActive || moreOpen} />
+          <span className="text-[10px] font-semibold">Lainnya</span>
         </button>
       </nav>
 

@@ -1,0 +1,300 @@
+<!DOCTYPE html><html lang="id" data-theme="light"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Catat Transaksi — Sakuruma</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#AE421F',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#FBEAE3',
+        'light-on-primary-container': '#AE421F',
+        'light-background': '#FAF7F2',
+        'light-on-background': '#231F1C',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#231F1C',
+        'light-surface-variant': '#F3EDE4',
+        'light-on-surface-variant': '#5C544D',
+        'light-outline': '#5C544D',
+        'light-outline-variant': '#E2D9CE',
+        'light-income': '#1E6F50',
+        'light-income-container': '#E6F4EE',
+        'light-on-income-container': '#1E6F50',
+        'light-expense': '#B42318',
+        'light-expense-container': '#FDECEB',
+        'light-on-expense-container': '#B42318',
+        'light-warning': '#9A5B00',
+        'light-warning-container': '#FEF3DF',
+        'light-on-warning-container': '#9A5B00',
+        'dark-primary': '#E57A54',
+        'dark-on-primary': '#191715',
+        'dark-primary-container': '#3A261F',
+        'dark-on-primary-container': '#E57A54',
+        'dark-background': '#191715',
+        'dark-on-background': '#F5EFE8',
+        'dark-surface': '#221F1D',
+        'dark-on-surface': '#F5EFE8',
+        'dark-surface-variant': '#2C2825',
+        'dark-on-surface-variant': '#BFB5AA',
+        'dark-outline': '#BFB5AA',
+        'dark-outline-variant': '#3A342F',
+        'dark-income': '#5CD6A3',
+        'dark-income-container': '#1B332A',
+        'dark-on-income-container': '#5CD6A3',
+        'dark-expense': '#FF8075',
+        'dark-expense-container': '#3B1E1C',
+        'dark-on-expense-container': '#FF8075',
+        'dark-warning': '#F5B951',
+        'dark-warning-container': '#382A14',
+        'dark-on-warning-container': '#F5B951',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '48px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body antialiased">
+  <div class="min-h-[884px] w-full relative flex flex-col justify-end bg-light-background dark:bg-dark-background" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Subtle Blurred Dashboard Backdrop -->
+    <div aria-hidden="true" class="fixed inset-0 pointer-events-none select-none overflow-hidden px-gutter-md pt-4 opacity-50 blur-[2px]">
+      <div class="flex items-center justify-center pb-4">
+        <span class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Sakuruma</span>
+      </div>
+      <div class="rounded-2xl bg-dark-surface text-dark-on-surface p-gutter-md flex flex-col gap-3">
+        <span class="font-label text-label-sm text-dark-on-surface-variant">SISA JATAH · SEMUA</span>
+        <span class="font-display text-display-lg-mobile tabular-nums">Rp 4.860.000</span>
+      </div>
+    </div>
+
+    <!-- Scrim -->
+    <div aria-hidden="true" class="fixed inset-0 bg-dark-background/55 backdrop-blur-sm z-20"></div>
+
+    <!-- Quick-Entry Bottom Sheet Modal -->
+    <section role="dialog" aria-modal="true" aria-labelledby="modal-title" class="relative z-30 w-full rounded-t-3xl bg-light-surface dark:bg-dark-surface border-t border-light-outline-variant dark:border-dark-outline-variant shadow-2xl px-gutter-md pt-3 pb-gutter-lg flex flex-col gap-3.5">
+      <!-- Drag Handle -->
+      <div class="w-10 h-1 rounded-full bg-light-outline-variant dark:bg-dark-outline-variant mx-auto"></div>
+
+      <!-- Modal Header -->
+      <header class="flex items-center justify-between gap-2">
+        <div class="flex flex-col">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase tracking-wider text-light-primary dark:text-dark-primary">Catat Secepat Mungkin</span>
+          <h1 id="modal-title" data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">Catat Transaksi</h1>
+        </div>
+        <button type="button" aria-label="Tutup modal" class="w-[44px] h-[44px] rounded-full bg-light-surface-variant dark:bg-dark-surface-variant text-light-on-surface dark:text-dark-on-surface flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+        </button>
+      </header>
+
+      <!-- Type Switcher: Pengeluaran / Pemasukan / Transfer -->
+      <div role="tablist" aria-label="Jenis transaksi" class="grid grid-cols-3 gap-1 p-1 rounded-full bg-light-surface-variant dark:bg-dark-surface-variant border border-light-outline-variant dark:border-dark-outline-variant">
+        <button type="button" data-type="expense" class="tx-type min-h-[44px] rounded-full bg-light-surface dark:bg-dark-surface text-light-expense dark:text-dark-expense shadow-sm font-label text-label-md">
+          <span data-design-text-token="label-md">Pengeluaran</span>
+        </button>
+        <button type="button" data-type="income" class="tx-type min-h-[44px] rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-md">
+          <span data-design-text-token="label-md">Pemasukan</span>
+        </button>
+        <button type="button" data-type="transfer" class="tx-type min-h-[44px] rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-md">
+          <span data-design-text-token="label-md">Transfer</span>
+        </button>
+      </div>
+
+      <!-- Nominal Box + Quick-Amount Chips -->
+      <div class="rounded-2xl bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant p-3.5 flex flex-col gap-3">
+        <div class="flex items-center justify-between gap-2">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">Nominal</span>
+          <div class="inline-flex items-center gap-1 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant p-0.5">
+            <button type="button" data-scope="Bersama" class="tx-scope px-2.5 py-1 rounded-full bg-dark-surface text-dark-on-surface font-label text-label-sm">Bersama</button>
+            <button type="button" data-scope="Pribadi" class="tx-scope px-2.5 py-1 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm">Pribadi</button>
+          </div>
+        </div>
+
+        <div class="flex items-baseline justify-between gap-2">
+          <span id="amount-display" data-design-text-token="display-lg-mobile" class="font-display text-display-lg-mobile text-light-on-surface dark:text-dark-on-surface tabular-nums">Rp 125.000</span>
+          <button id="reset-amount" type="button" class="text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm px-2 py-1 rounded-full bg-light-surface-variant dark:bg-dark-surface-variant">Reset</button>
+        </div>
+
+        <!-- Quick-Amount Chips -->
+        <div class="grid grid-cols-4 gap-1.5">
+          <button type="button" data-add="25000" class="quick-amt min-h-[40px] rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-sm tabular-nums">+25rb</button>
+          <button type="button" data-add="50000" class="quick-amt min-h-[40px] rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-sm tabular-nums">+50rb</button>
+          <button type="button" data-add="100000" class="quick-amt min-h-[40px] rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-sm tabular-nums">+100rb</button>
+          <button type="button" data-add="250000" class="quick-amt min-h-[40px] rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-sm tabular-nums">+250rb</button>
+        </div>
+      </div>
+
+      <!-- Recent Category Chips -->
+      <div class="flex flex-col gap-2">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">Kategori Cepat</span>
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" class="tx-cat min-h-[40px] inline-flex items-center gap-1.5 px-3 rounded-full bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container border border-light-primary/30 font-label text-label-sm">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">shopping_basket</span>
+            <span data-design-text-token="label-sm">Belanja Dapur</span>
+          </button>
+          <button type="button" class="tx-cat min-h-[40px] inline-flex items-center gap-1.5 px-3 rounded-full bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-sm">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">bolt</span>
+            <span data-design-text-token="label-sm">Utilitas</span>
+          </button>
+          <button type="button" class="tx-cat min-h-[40px] inline-flex items-center gap-1.5 px-3 rounded-full bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-sm">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">restaurant</span>
+            <span data-design-text-token="label-sm">Makan Luar</span>
+          </button>
+          <button type="button" class="tx-cat min-h-[40px] inline-flex items-center gap-1.5 px-3 rounded-full bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-sm">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">directions_car</span>
+            <span data-design-text-token="label-sm">Transport</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Dompet & Tanggal -->
+      <div class="grid grid-cols-2 gap-2">
+        <label class="rounded-xl bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 flex flex-col gap-0.5">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Dompet</span>
+          <select class="border-0 bg-transparent p-0 font-label text-label-md text-light-on-surface dark:text-dark-on-surface focus:ring-0">
+            <option>Dompet Bersama · BCA</option>
+            <option>Pribadi · Suami</option>
+            <option>Pribadi · Istri</option>
+          </select>
+        </label>
+        <label class="rounded-xl bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 flex flex-col gap-0.5">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Tanggal</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface py-0.5">Hari ini · 7 Des</span>
+        </label>
+      </div>
+
+      <!-- Catatan & Struk Privat -->
+      <div class="flex items-center gap-2">
+        <input type="text" placeholder="Catatan singkat (mis. Sayur &amp; lauk)..." aria-label="Catatan transaksi" class="flex-1 min-h-[44px] rounded-xl bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant px-3 font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-0">
+        <button type="button" aria-label="Unggah struk privat" class="min-h-[44px] px-3 rounded-xl bg-light-surface-variant dark:bg-dark-surface-variant text-light-on-surface dark:text-dark-on-surface inline-flex items-center gap-1.5 shrink-0">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">receipt</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Struk</span>
+        </button>
+      </div>
+
+      <!-- Primary Submit Button -->
+      <button id="save-tx" type="button" class="w-full min-h-[48px] rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg shadow-md flex items-center justify-center gap-2 active:scale-[0.99] transition-transform">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">check_circle</span>
+        <span id="save-tx-label" data-design-text-token="label-lg">Simpan Transaksi</span>
+      </button>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      var amount = 125000;
+      var amountEl = document.getElementById('amount-display');
+      function renderAmount() {
+        amountEl.textContent = 'Rp ' + amount.toLocaleString('id-ID');
+      }
+      document.querySelectorAll('.quick-amt').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          amount += parseInt(btn.getAttribute('data-add') || '0', 10);
+          renderAmount();
+        });
+      });
+      document.getElementById('reset-amount').addEventListener('click', function () {
+        amount = 0;
+        renderAmount();
+      });
+
+      document.querySelectorAll('.tx-type').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          document.querySelectorAll('.tx-type').forEach(function (b) {
+            b.className = 'tx-type min-h-[44px] rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-md';
+          });
+          var t = btn.getAttribute('data-type');
+          var colorCls = t === 'income' ? 'text-light-income dark:text-dark-income' : (t === 'expense' ? 'text-light-expense dark:text-dark-expense' : 'text-light-primary dark:text-dark-primary');
+          btn.className = 'tx-type min-h-[44px] rounded-full bg-light-surface dark:bg-dark-surface shadow-sm font-label text-label-md ' + colorCls;
+        });
+      });
+
+      document.querySelectorAll('.tx-scope').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          document.querySelectorAll('.tx-scope').forEach(function (b) {
+            b.className = 'tx-scope px-2.5 py-1 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm';
+          });
+          btn.className = 'tx-scope px-2.5 py-1 rounded-full bg-dark-surface text-dark-on-surface font-label text-label-sm';
+        });
+      });
+
+      document.querySelectorAll('.tx-cat').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          document.querySelectorAll('.tx-cat').forEach(function (b) {
+            b.className = 'tx-cat min-h-[40px] inline-flex items-center gap-1.5 px-3 rounded-full bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-sm';
+          });
+          btn.className = 'tx-cat min-h-[40px] inline-flex items-center gap-1.5 px-3 rounded-full bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container border border-light-primary/30 font-label text-label-sm';
+        });
+      });
+
+      var saveBtn = document.getElementById('save-tx');
+      var saveLbl = document.getElementById('save-tx-label');
+      saveBtn.addEventListener('click', function () {
+        saveLbl.textContent = 'Tersimpan ke Google Sheets!';
+        setTimeout(function () { saveLbl.textContent = 'Simpan Transaksi'; }, 1800);
+      });
+    })();
+  </script>
+
+
+</body></html>

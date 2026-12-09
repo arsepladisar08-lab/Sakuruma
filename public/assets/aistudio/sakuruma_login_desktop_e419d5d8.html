@@ -1,0 +1,362 @@
+<!DOCTYPE html><html lang="id" data-theme="light"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Masuk — Sakuruma</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#AE421F',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#FBEAE3',
+        'light-on-primary-container': '#AE421F',
+        'light-background': '#FAF7F2',
+        'light-on-background': '#231F1C',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#231F1C',
+        'light-surface-variant': '#F3EDE4',
+        'light-on-surface-variant': '#5C544D',
+        'light-outline': '#5C544D',
+        'light-outline-variant': '#E2D9CE',
+        'light-income': '#1E6F50',
+        'light-income-container': '#E6F4EE',
+        'light-on-income-container': '#1E6F50',
+        'light-expense': '#B42318',
+        'light-expense-container': '#FDECEB',
+        'light-on-expense-container': '#B42318',
+        'light-warning': '#9A5B00',
+        'light-warning-container': '#FEF3DF',
+        'light-on-warning-container': '#9A5B00',
+        'dark-primary': '#E57A54',
+        'dark-on-primary': '#191715',
+        'dark-primary-container': '#3A261F',
+        'dark-on-primary-container': '#E57A54',
+        'dark-background': '#191715',
+        'dark-on-background': '#F5EFE8',
+        'dark-surface': '#221F1D',
+        'dark-on-surface': '#F5EFE8',
+        'dark-surface-variant': '#2C2825',
+        'dark-on-surface-variant': '#BFB5AA',
+        'dark-outline': '#BFB5AA',
+        'dark-outline-variant': '#3A342F',
+        'dark-income': '#5CD6A3',
+        'dark-income-container': '#1B332A',
+        'dark-on-income-container': '#5CD6A3',
+        'dark-expense': '#FF8075',
+        'dark-expense-container': '#3B1E1C',
+        'dark-on-expense-container': '#FF8075',
+        'dark-warning': '#F5B951',
+        'dark-warning-container': '#382A14',
+        'dark-on-warning-container': '#F5B951',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '48px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .bg-dot-warm {
+      background-image: radial-gradient(rgba(174, 66, 31, 0.14) 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+    [data-theme="dark"] .bg-dot-warm {
+      background-image: radial-gradient(rgba(229, 122, 84, 0.16) 1px, transparent 1px);
+    }
+  </style>
+<script bis_use="true" type="text/javascript" charset="utf-8" nonce data-dynamic-id="c3105d63-60ae-4fa1-9758-336ddf27a9aa" src="chrome-extension://eppiocemhmnlbhjplcgkofciiegomcon/executors/200.js"></script></head>
+<body class="bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body antialiased transition-colors duration-state-change ease-state-change" bis_status="ok" bis_frame_id="739">
+  <div class="relative min-h-[1024px] w-full grid grid-cols-1 lg:grid-cols-12 bg-light-background dark:bg-dark-background" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Top-right Light/Dark Theme Switcher -->
+    <div class="fixed right-4 top-4 z-30">
+      <button id="theme-toggle" data-component-id="button-icon-theme" data-component-type="button" data-component-variant="icon" type="button" aria-label="Ganti ke mode gelap" class="inline-flex items-center justify-center gap-2 min-h-[44px] px-3.5 rounded-md bg-light-surface-variant dark:bg-dark-surface-variant text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant shadow-sm transition-colors duration-state-change ease-state-change hover:bg-light-primary-container dark:hover:bg-dark-primary-container">
+        <span id="theme-icon" class="material-symbols-outlined text-[20px]" aria-hidden="true">dark_mode</span>
+        
+      </button>
+    </div>
+
+    <!-- Left Panel: Warm Editorial Visual Showcase (7 columns) -->
+    <section class="bg-dot-warm relative flex flex-col justify-between overflow-hidden border-b lg:border-b-0 lg:border-r border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-variant/60 dark:bg-dark-surface-variant/40 px-gutter-lg py-gutter-xl lg:col-span-7 lg:px-12 lg:py-12">
+      <!-- Brand Header -->
+      <div class="relative z-10 flex items-center gap-3">
+        <div class="w-11 h-11 rounded-lg bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center shrink-0 shadow-sm">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M3 10.5L12 3.5L21 10.5V19.5C21 20.3284 20.3284 21 19.5 21H4.5C3.67157 21 3 20.3284 3 19.5V10.5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"></path>
+            <rect x="7" y="11" width="10" height="6.5" rx="1.5" stroke="currentColor" stroke-width="1.7"></rect>
+            <circle cx="14.5" cy="14.25" r="1" fill="currentColor"></circle>
+          </svg>
+        </div>
+        <div class="flex flex-col">
+          <span data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface tracking-tight">Sakuruma</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Ruang Keuangan Pribadi &amp; Keluarga Serumah</span>
+        </div>
+      </div>
+
+      <!-- Center Editorial Headline & Warm Bento Cards -->
+      <div class="relative z-10 my-8 max-w-xl flex flex-col gap-gutter-lg lg:my-0">
+        <div class="inline-flex self-start items-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-3.5 py-1.5 shadow-sm">
+          <span class="material-symbols-outlined text-[16px] text-light-primary dark:text-dark-primary" aria-hidden="true">auto_awesome</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-light-primary dark:text-dark-primary">Gratis untuk Semua Keluarga · 100% Data di Google Sheets &amp; Drive Anda</span>
+        </div>
+
+        <div class="flex items-center justify-between gap-4">
+          <div class="flex flex-col gap-3 flex-1 min-w-0">
+            <h1 data-design-text-token="display-lg" class="font-display text-display-lg text-light-on-background dark:text-dark-on-background text-balance">
+              Tenang bareng, tercatat rapi di rumah sendiri.
+            </h1>
+            <p data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
+              Coba gratis tanpa setup rumit, lalu hubungkan Google Sheets &amp; Drive pribadi Anda kapan saja agar seluruh data keluarga 100% berada dalam kendali Anda.
+            </p>
+          </div>
+          <div class="hidden xl:flex items-center justify-center shrink-0 p-3 rounded-2xl bg-dark-surface border border-dark-outline-variant shadow-md" aria-hidden="true">
+            <svg width="108" height="88" viewBox="0 0 108 88" fill="none">
+              <rect x="8" y="20" width="84" height="58" rx="14" fill="#6BA368" fill-opacity="0.28" stroke="#8FBF8C" stroke-width="2"></rect>
+              <rect x="16" y="12" width="76" height="56" rx="12" fill="#E07A5F"></rect>
+              <rect x="58" y="30" width="38" height="20" rx="10" fill="#F4F1DE"></rect>
+              <circle cx="68" cy="40" r="4" fill="#2A2420"></circle>
+              <circle cx="34" cy="36" r="3" fill="#2A2420"></circle>
+              <circle cx="48" cy="36" r="3" fill="#2A2420"></circle>
+              <path d="M37 44C39 46.5 43 46.5 45 44" stroke="#2A2420" stroke-width="2.2" stroke-linecap="round"></path>
+              <circle cx="84" cy="18" r="10" fill="#F2CC8F"></circle>
+              <text x="84" y="22" text-anchor="middle" font-size="11" font-weight="700" fill="#2A2420">Rp</text>
+            </svg>
+          </div>
+        </div>
+
+        <!-- 3 Warm Bento Feature Cards -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1 items-stretch">
+          <div class="h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant/80 dark:border-dark-outline-variant/80 rounded-2xl p-gutter-md shadow-sm flex flex-col gap-2">
+            <div class="w-9 h-9 rounded-lg bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">diversity_1</span>
+            </div>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">Pos Bersama &amp; Pribadi</span>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Pisahkan arus kas keluarga dan dompet pribadi dalam satu klik.</p>
+          </div>
+
+          <div class="h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant/80 dark:border-dark-outline-variant/80 rounded-2xl p-gutter-md shadow-sm flex flex-col gap-2">
+            <div class="w-9 h-9 rounded-lg bg-light-income-container dark:bg-dark-income-container text-light-on-income-container dark:text-dark-on-income-container flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">verified_user</span>
+            </div>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">Mode Uji Coba Cepat</span>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Mulai gratis hingga 100 transaksi sebelum hubungkan Google Drive.</p>
+          </div>
+
+          <div class="h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant/80 dark:border-dark-outline-variant/80 rounded-2xl p-gutter-md shadow-sm flex flex-col gap-2">
+            <div class="w-9 h-9 rounded-lg bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">lock</span>
+            </div>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">Struk Drive Privat</span>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Berkas struk tersimpan aman di Google Drive pribadi keluarga.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Footer Access Profile -->
+      <div class="relative z-10 flex items-center gap-2 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <span class="material-symbols-outlined text-[16px] text-light-primary dark:text-dark-primary" aria-hidden="true">lock</span>
+        <span data-design-text-token="body-sm" class="font-body text-body-sm">Profil Akses P4 · Internal Keluarga (2–4 Anggota) · PIN Cepat 6 Digit</span>
+      </div>
+    </section>
+
+    <!-- Right Panel: Focused Login/Signup Card (5 columns) -->
+    <section class="flex items-center justify-center px-gutter-lg py-gutter-xl lg:col-span-5 lg:px-10">
+      <main class="w-full max-w-[410px] bg-light-surface dark:bg-dark-surface border border-light-outline-variant/80 dark:border-dark-outline-variant/80 rounded-2xl p-gutter-lg sm:p-gutter-xl flex flex-col gap-gutter-md shadow-xl">
+        <!-- Masuk / Daftar Toggle -->
+        <div class="grid grid-cols-2 rounded-full bg-light-surface-variant dark:bg-dark-surface-variant p-1 border border-light-outline-variant/60 dark:border-dark-outline-variant/60">
+          <button id="auth-tab-login" type="button" class="min-h-[44px] rounded-full bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface shadow-sm font-label text-label-md transition-all">Masuk</button>
+          <button id="auth-tab-signup" type="button" class="min-h-[44px] rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-md transition-all">Daftar Akun</button>
+        </div>
+
+        <header class="flex items-start gap-3 pt-1">
+          <span class="w-10 h-10 rounded-full bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">waving_hand</span>
+          </span>
+          <div class="flex flex-col gap-0.5">
+            <h2 id="auth-heading" data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Masuk ke Sakuruma</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Kelola keuangan keluarga secara privat dan transparan.
+            </p>
+          </div>
+        </header>
+
+        <form id="login-form" class="flex flex-col gap-gutter-md" novalidate>
+          <div id="signup-name-wrap" class="hidden flex-col gap-1.5">
+            <label for="login-name" data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Nama Lengkap</label>
+            <input id="login-name" type="text" placeholder="Contoh: Budi Pratama" class="w-full min-h-12 rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-background dark:bg-dark-background px-3.5 text-body-md text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:ring-2 focus:ring-light-primary dark:focus:ring-dark-primary">
+          </div>
+
+          <div class="flex flex-col gap-1.5">
+            <label for="login-email" data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Alamat Email
+            </label>
+            <input id="login-email" type="email" autocomplete="email" placeholder="nama@email.com" value="suami@keluarga.id" class="w-full min-h-12 rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-background dark:bg-dark-background px-3.5 text-body-md text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:ring-2 focus:ring-light-primary dark:focus:ring-dark-primary" required>
+          </div>
+
+          <div class="flex flex-col gap-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <label for="login-pass" data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Kata Sandi
+              </label>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Minimal 6 karakter</span>
+            </div>
+            <div class="relative">
+              <input id="login-pass" type="password" autocomplete="current-password" minlength="6" placeholder="Masukkan kata sandi" value="sakuruma2026" class="w-full min-h-12 rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-background dark:bg-dark-background py-2.5 pl-3.5 pr-11 text-body-md text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:ring-2 focus:ring-light-primary dark:focus:ring-dark-primary" required>
+              <button id="toggle-pass" type="button" aria-label="Tampilkan kata sandi" class="absolute right-1.5 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
+                <span id="pass-eye" class="material-symbols-outlined text-[20px]" aria-hidden="true">visibility</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="form-error" role="alert" class="hidden rounded-xl bg-light-expense-container dark:bg-dark-expense-container px-3.5 py-2.5">
+            <span id="form-error-text" data-design-text-token="label-md" class="font-label text-label-md text-light-on-expense-container dark:text-dark-on-expense-container">Kata sandi minimal 6 karakter.</span>
+          </div>
+
+          <button id="submit-btn" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="submit" class="w-full min-h-12 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 inline-flex items-center justify-center gap-2 shadow-md transition-opacity duration-state-change ease-state-change hover:opacity-95">
+            <span id="submit-label" data-design-text-token="label-lg" class="font-label text-label-lg">Masuk ke Sakuruma</span>
+          </button>
+        </form>
+
+        <!-- Google OAuth Divider -->
+        <div class="flex flex-col gap-3">
+          <div class="relative flex items-center justify-center">
+            <div class="w-full border-t border-light-outline-variant dark:border-dark-outline-variant"></div>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm bg-light-surface dark:bg-dark-surface px-3 text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">atau</span>
+            <div class="w-full border-t border-light-outline-variant dark:border-dark-outline-variant"></div>
+          </div>
+
+          <button type="button" class="w-full min-h-[44px] rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-background dark:bg-dark-background text-light-on-surface dark:text-dark-on-surface px-4 inline-flex items-center justify-center gap-2.5 hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">passkey</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Lanjutkan dengan Google</span>
+          </button>
+        </div>
+
+        <p data-design-text-token="label-sm" class="font-label text-label-sm text-center text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          Gratis tanpa kartu kredit · Data tetap milik keluarga Anda.
+        </p>
+      </main>
+    </section>
+  </div>
+
+  <script>
+    const htmlEl = document.documentElement;
+    const themeToggle = document.getElementById('theme-toggle');
+    const themeIcon = document.getElementById('theme-icon');
+
+    themeToggle.addEventListener('click', () => {
+      const isDark = htmlEl.classList.toggle('dark');
+      htmlEl.setAttribute('data-theme', isDark ? 'dark' : 'light');
+      if (themeIcon) themeIcon.textContent = isDark ? 'light_mode' : 'dark_mode';
+    });
+
+    const passInput = document.getElementById('login-pass');
+    const togglePass = document.getElementById('toggle-pass');
+    const passEye = document.getElementById('pass-eye');
+    togglePass.addEventListener('click', () => {
+      const hidden = passInput.type === 'password';
+      passInput.type = hidden ? 'text' : 'password';
+      passEye.textContent = hidden ? 'visibility_off' : 'visibility';
+    });
+
+    const tabLogin = document.getElementById('auth-tab-login');
+    const tabSignup = document.getElementById('auth-tab-signup');
+    const nameWrap = document.getElementById('signup-name-wrap');
+    const authHeading = document.getElementById('auth-heading');
+    const submitLabel = document.getElementById('submit-label');
+    const activeTab = 'min-h-[44px] rounded-full bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface shadow-sm font-label text-label-md transition-all';
+    const inactiveTab = 'min-h-[44px] rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-md transition-all';
+
+    tabLogin.addEventListener('click', () => {
+      tabLogin.className = activeTab; tabSignup.className = inactiveTab;
+      nameWrap.classList.add('hidden'); nameWrap.classList.remove('flex');
+      authHeading.textContent = 'Masuk ke Sakuruma';
+      submitLabel.textContent = 'Masuk ke Sakuruma';
+    });
+    tabSignup.addEventListener('click', () => {
+      tabSignup.className = activeTab; tabLogin.className = inactiveTab;
+      nameWrap.classList.remove('hidden'); nameWrap.classList.add('flex');
+      authHeading.textContent = 'Daftar Akun Sakuruma';
+      submitLabel.textContent = 'Daftar & Mulai Uji Coba';
+    });
+
+    const form = document.getElementById('login-form');
+    const errBox = document.getElementById('form-error');
+    const errText = document.getElementById('form-error-text');
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const email = document.getElementById('login-email').value.trim();
+      const pass = passInput.value;
+      if (!email) {
+        errText.textContent = 'Masukkan alamat email Anda.';
+        errBox.classList.remove('hidden');
+        return;
+      }
+      if (pass.length < 6) {
+        errText.textContent = 'Kata sandi minimal 6 karakter.';
+        errBox.classList.remove('hidden');
+        return;
+      }
+      errBox.classList.add('hidden');
+    });
+  </script>
+
+
+</body></html>

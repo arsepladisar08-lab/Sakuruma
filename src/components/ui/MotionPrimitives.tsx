@@ -89,6 +89,7 @@ export function SegmentedTabs<T extends string>({
   ariaLabel,
   className = '',
   activePillClass = 'bg-dark-surface text-dark-on-surface dark:bg-accent dark:text-accent-on shadow-sm',
+  activeTextClass = 'text-dark-on-surface dark:text-accent-on',
   size = 'md',
 }: {
   options: Array<SegmentedOption<T>>;
@@ -98,14 +99,16 @@ export function SegmentedTabs<T extends string>({
   ariaLabel: string;
   className?: string;
   activePillClass?: string;
+  activeTextClass?: string;
   size?: 'sm' | 'md';
 }) {
   const btnHeight = size === 'sm' ? 'min-h-[36px] px-3 text-xs' : 'min-h-[40px] px-4 text-xs';
+  const isFullWidth = className.includes('w-full');
   return (
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className={`inline-flex items-center gap-1 rounded-full border border-line bg-surface p-1 ${className}`}
+      className={`${isFullWidth ? 'flex' : 'inline-flex'} items-center gap-1 rounded-full border border-line bg-surface p-1 ${className}`}
     >
       {options.map((opt) => {
         const active = value === opt.id;
@@ -116,7 +119,7 @@ export function SegmentedTabs<T extends string>({
             type="button"
             aria-selected={active}
             onClick={() => onChange(opt.id)}
-            className={`relative inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full font-semibold transition-colors sm:flex-none ${btnHeight} ${
+            className={`relative inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full font-semibold transition-colors ${isFullWidth ? '' : 'sm:flex-none'} ${btnHeight} ${
               active ? '' : 'text-muted hover:text-ink'
             }`}
           >
@@ -127,7 +130,7 @@ export function SegmentedTabs<T extends string>({
                 className={`absolute inset-0 rounded-full ${activePillClass}`}
               />
             )}
-            <span className={`relative z-10 inline-flex items-center gap-1.5 ${active ? 'text-dark-on-surface dark:text-accent-on' : ''}`}>
+            <span className={`relative z-10 inline-flex items-center gap-1.5 ${active ? activeTextClass : ''}`}>
               {opt.icon}
               <span>{opt.label}</span>
             </span>

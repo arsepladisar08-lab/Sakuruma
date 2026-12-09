@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useApp } from '../context/AppContext';
 import { callGas, getCachedGas, isGasSuccess } from '../lib/gasClient';
-import { formatMonthLabel, formatShortDate } from '../lib/format';
+import { formatMonthLabel, formatShortDate, shiftMonthKey } from '../lib/format';
 import {
   formatMonthNameOnly,
   getCategoryMeta,
@@ -11,21 +11,26 @@ import {
   getToneClasses,
 } from '../lib/stitchHelpers';
 import { buildCategoryDonutSegments } from '../lib/chartData';
+import { buildBudgetCalendarMonth, getDefaultSelectedDay } from '../lib/budgetCalendar';
 import type { DashboardSummaryData, TransactionRecord } from '../types/contract';
 import { MoneyText } from '../components/ui/MoneyText';
 import { MatIcon } from '../components/ui/StitchGraphics';
 import { CategoryDonutChart } from '../components/charts/FinanceCharts';
 import {
   EASE_PREMIUM,
+  SPRING_SNAPPY,
   SegmentedTabs,
   StaggerContainer,
   StaggerItem,
 } from '../components/ui/MotionPrimitives';
 
+const WEEKDAY_LABELS = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+
 export default function BudgetsPage() {
   const {
     user,
     monthKey,
+    setMonthKey,
     maskAmounts,
     budgetsSubTab,
     setBudgetsSubTab,
@@ -52,6 +57,8 @@ export default function BudgetsPage() {
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [limitInput, setLimitInput] = useState('');
   const [saving, setSaving] = useState(false);
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [selectedDay, setSelectedDay] = useState<number>(1);
 
   const load = async () => {
     const cached = getCachedGas<DashboardSummaryData>('dashboard.summary', { month_key: monthKey });
@@ -111,6 +118,33 @@ export default function BudgetsPage() {
     }
     return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
   }, [incomeTxs]);
+
+  const allMonthTxs = useMemo(() => {
+    return txs.length > 0 ? txs : summary?.recent_transactions || [];
+  }, [txs, summary?.recent_transactions]);
+
+  const calendarMonth = useMemo(
+    () => buildBudgetCalendarMonth(monthKey, allMonthTxs),
+    [monthKey, allMonthTxs]
+  );
+
+  useEffect(() => {
+    setSelectedDay(getDefaultSelectedDay(calendarMonth));
+  }, [calendarMonth]);
+
+  useEffect(() => {
+    if (!calendarOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCalendarOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [calendarOpen]);
+
+  const selectedDayInfo = useMemo(
+    () => calendarMonth.days.find((d) => d.day === selectedDay) || calendarMonth.days[0] || null,
+    [calendarMonth, selectedDay]
+  );
 
   const budgetDonutSegments = useMemo(
     () => buildCategoryDonutSegments(summary?.budgets || [], txs, 5),
@@ -187,18 +221,29 @@ export default function BudgetsPage() {
           </p>
         </div>
 
-        <SegmentedTabs
-          value={budgetsSubTab}
-          onChange={setBudgetsSubTab}
-          layoutId="budgets-subtab-pill"
-          ariaLabel="Mode tampilan anggaran"
-          className="w-full sm:w-auto"
-          options={[
-            { id: 'bujet', label: 'Bujet' },
-            { id: 'masuk', label: 'Pemasukan' },
-            { id: 'tabung', label: 'Tabungan' },
-          ]}
-        />
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <button
+            type="button"
+            onClick={() => setCalendarOpen(true)}
+            className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-xs font-semibold text-ink shadow-sm transition-colors hover:border-accent/40 hover:text-accent"
+          >
+            <MatIcon name="calendar_month" size={18} className="text-accent" />
+            <span>Kalender</span>
+          </button>
+
+          <SegmentedTabs
+            value={budgetsSubTab}
+            onChange={setBudgetsSubTab}
+            layoutId="budgets-subtab-pill"
+            ariaLabel="Mode tampilan anggaran"
+            className="flex-1 sm:flex-none"
+            options={[
+              { id: 'bujet', label: 'Bujet' },
+              { id: 'masuk', label: 'Pemasukan' },
+              { id: 'tabung', label: 'Tabungan' },
+            ]}
+          />
+        </div>
       </section>
 
       <AnimatePresence mode="wait">
@@ -606,6 +651,225 @@ export default function BudgetsPage() {
             </div>
           )}
           </motion.section>
+        )}
+      </AnimatePresence>
+      {/* Interactive Kalender Anggaran Modal (Stitch 1:1) */}
+      <AnimatePresence>
+        {calendarOpen && (
+          <motion.div
+            key="budget-calendar-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18, ease: EASE_PREMIUM }}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="budget-calendar-title"
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+            onClick={() => setCalendarOpen(false)}
+          >
+            <motion.div
+              key="budget-calendar-card"
+              initial={{ opacity: 0, y: 24, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 20, scale: 0.97 }}
+              transition={SPRING_SNAPPY}
+              className="flex max-h-[90dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-t-[26px] border border-line bg-surface shadow-2xl sm:rounded-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Modal Header */}
+              <div className="flex items-center justify-between gap-2 border-b border-line px-5 py-4">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-pastel-peach text-pastel-peach-ink">
+                    <MatIcon name="calendar_month" size={20} />
+                  </span>
+                  <div className="flex flex-col">
+                    <h2 id="budget-calendar-title" className="text-base font-bold text-ink">
+                      Kalender Anggaran
+                    </h2>
+                    <span className="text-[11px] text-muted">
+                      Pantau arus masuk, tagihan &amp; pengeluaran harian
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCalendarOpen(false)}
+                  aria-label="Tutup kalender anggaran"
+                  className="tactile flex h-10 w-10 items-center justify-center rounded-full bg-elevated text-ink hover:bg-accent-soft hover:text-accent"
+                >
+                  <MatIcon name="close" size={20} />
+                </button>
+              </div>
+
+              {/* Scrollable Body */}
+              <div className="flex flex-col gap-4 overflow-y-auto p-5">
+                {/* Month Switcher */}
+                <div className="flex items-center justify-between rounded-full border border-line bg-elevated px-2 py-1">
+                  <button
+                    type="button"
+                    onClick={() => setMonthKey(shiftMonthKey(monthKey, -1))}
+                    aria-label="Bulan sebelumnya"
+                    className="tactile flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-surface hover:text-ink"
+                  >
+                    <MatIcon name="chevron_left" size={18} />
+                  </button>
+                  <span className="text-sm font-bold text-ink tabular-nums">{monthLabel}</span>
+                  <button
+                    type="button"
+                    onClick={() => setMonthKey(shiftMonthKey(monthKey, 1))}
+                    aria-label="Bulan berikutnya"
+                    className="tactile flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-surface hover:text-ink"
+                  >
+                    <MatIcon name="chevron_right" size={18} />
+                  </button>
+                </div>
+
+                {/* Weekday Headers + Day Grid */}
+                <div className="flex flex-col gap-1.5">
+                  <div className="grid grid-cols-7 text-center">
+                    {WEEKDAY_LABELS.map((wd) => (
+                      <span
+                        key={wd}
+                        className="py-1 text-[11px] font-semibold uppercase tracking-wide text-muted"
+                      >
+                        {wd}
+                      </span>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-7 gap-1">
+                    {Array.from({ length: calendarMonth.leadingEmptyDays }).map((_, i) => (
+                      <div key={`empty-${i}`} className="h-[42px]" aria-hidden="true" />
+                    ))}
+
+                    {calendarMonth.days.map((d) => {
+                      const isSelected = selectedDayInfo?.day === d.day;
+                      const dotClass =
+                        d.dotTone === 'income'
+                          ? 'bg-income'
+                          : d.dotTone === 'warning'
+                          ? 'bg-warning'
+                          : d.dotTone === 'primary'
+                          ? 'bg-accent'
+                          : null;
+
+                      return (
+                        <button
+                          key={d.dateKey}
+                          type="button"
+                          onClick={() => setSelectedDay(d.day)}
+                          aria-pressed={isSelected}
+                          className={`tactile relative flex h-[42px] flex-col items-center justify-center rounded-full text-xs font-semibold tabular-nums transition-colors ${
+                            isSelected
+                              ? 'bg-accent text-accent-on shadow-sm'
+                              : d.isToday
+                              ? 'border border-accent/50 bg-accent-soft/60 text-accent'
+                              : 'text-ink hover:bg-elevated'
+                          }`}
+                        >
+                          <span>{d.day}</span>
+                          {dotClass && (
+                            <span
+                              className={`mt-0.5 h-1.5 w-1.5 rounded-full ${
+                                isSelected ? 'bg-accent-on' : dotClass
+                              }`}
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Selected Day Agenda Card */}
+                {selectedDayInfo && (
+                  <div className="flex flex-col gap-2.5 rounded-2xl border border-line bg-canvas p-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-ink">
+                        {selectedDayInfo.day} {monthLabel}
+                      </span>
+                      <span className="text-[11px] font-medium text-muted">
+                        {selectedDayInfo.transactions.length > 0
+                          ? `${selectedDayInfo.transactions.length} catatan`
+                          : 'Tenang'}
+                      </span>
+                    </div>
+
+                    {selectedDayInfo.transactions.length === 0 ? (
+                      <p className="text-xs text-muted">
+                        Tidak ada jadwal tagihan atau catatan khusus pada tanggal ini.
+                      </p>
+                    ) : (
+                      <div className="flex flex-col divide-y divide-line">
+                        {selectedDayInfo.transactions.slice(0, 5).map((tx) => {
+                          const isOut =
+                            tx.tx_type === 'EXPENSE' || tx.tx_type === 'GOAL_CONTRIBUTION';
+                          const meta = getCategoryMeta(tx.category_key, tx.tx_type);
+                          return (
+                            <div
+                              key={tx.tx_id}
+                              className="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0"
+                            >
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <span
+                                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${getToneClasses(
+                                    meta.tone
+                                  )}`}
+                                >
+                                  <MatIcon name={meta.icon} size={16} />
+                                </span>
+                                <div className="flex min-w-0 flex-col">
+                                  <span className="truncate text-xs font-semibold text-ink">
+                                    {tx.note || tx.category_key}
+                                  </span>
+                                  <span className="truncate text-[11px] text-muted">
+                                    {tx.created_by_name || tx.created_by}
+                                  </span>
+                                </div>
+                              </div>
+                              <MoneyText
+                                amount={isOut ? -tx.amount : tx.amount}
+                                signed
+                                className={`shrink-0 text-xs font-bold tabular-nums ${
+                                  isOut ? 'text-expense' : 'text-income'
+                                }`}
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Footer Legend + Terapkan */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-surface px-5 py-3.5">
+                <div className="flex items-center gap-3 text-[11px] font-medium text-muted">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-2 w-2 rounded-full bg-income" />
+                    Masuk
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-2 w-2 rounded-full bg-warning" />
+                    Tagihan
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-2 w-2 rounded-full bg-accent" />
+                    Keluar
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCalendarOpen(false)}
+                  className="tactile inline-flex min-h-[40px] items-center justify-center rounded-full bg-accent px-5 text-xs font-semibold text-accent-on shadow-sm hover:opacity-95"
+                >
+                  Terapkan
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
         )}
       </AnimatePresence>
     </div>

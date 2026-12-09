@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Delete, Lock, LogOut, ShieldCheck, X } from 'lucide-react';
-import { SakurumaLogo } from '../ui/SakurumaLogo';
+import { useApp } from '../../context/AppContext';
 import { registerQuickPin, verifyQuickPin } from '../../lib/appPinLock';
 import { getSupabaseSession, saveSupabaseQuickPinHash } from '../../lib/supabaseClient';
 import type { UserProfile } from '../../types/contract';
+import { MatIcon } from '../ui/StitchGraphics';
 
 interface PinLockScreenProps {
   mode: 'unlock' | 'setup';
@@ -16,6 +16,18 @@ interface PinLockScreenProps {
 const PIN_LENGTH = 6;
 const MAX_ATTEMPTS = 5;
 
+const KEYPAD_KEYS: Array<{ digit: string; sub?: string }> = [
+  { digit: '1' },
+  { digit: '2', sub: 'ABC' },
+  { digit: '3', sub: 'DEF' },
+  { digit: '4', sub: 'GHI' },
+  { digit: '5', sub: 'JKL' },
+  { digit: '6', sub: 'MNO' },
+  { digit: '7', sub: 'PQRS' },
+  { digit: '8', sub: 'TUV' },
+  { digit: '9', sub: 'WXYZ' },
+];
+
 export function PinLockScreen({
   mode,
   user,
@@ -23,14 +35,21 @@ export function PinLockScreen({
   onSkipSetup,
   onLogout,
 }: PinLockScreenProps) {
+  const { theme, toggleTheme } = useApp();
   const [step, setStep] = useState<'enter' | 'confirm'>('enter');
   const [firstPin, setFirstPin] = useState('');
   const [digits, setDigits] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [attempts, setAttempts] = useState(0);
   const [checking, setChecking] = useState(false);
+  const [unlocked, setUnlocked] = useState(false);
+  const [shakeKey, setShakeKey] = useState(0);
 
   const userInitial = (user.display_name || user.email || 'S').trim().charAt(0).toUpperCase() || 'S';
+
+  const triggerShake = useCallback(() => {
+    setShakeKey((prev) => prev + 1);
+  }, []);
 
   const submitPin = useCallback(
     async (value: string) => {
@@ -42,12 +61,16 @@ export function PinLockScreen({
         const ok = await verifyQuickPin(user.user_id, value);
         setChecking(false);
         if (ok) {
-          onSuccess();
+          setUnlocked(true);
+          window.setTimeout(() => {
+            onSuccess();
+          }, 260);
           return;
         }
         const nextAttempts = attempts + 1;
         setAttempts(nextAttempts);
         setDigits('');
+        triggerShake();
         if (nextAttempts >= MAX_ATTEMPTS) {
           setError('Terlalu banyak percobaan salah. Silakan masuk ulang dengan akun Anda.');
           window.setTimeout(() => {
@@ -72,6 +95,7 @@ export function PinLockScreen({
         setDigits('');
         setFirstPin('');
         setStep('enter');
+        triggerShake();
         setError('Konfirmasi PIN tidak cocok. Silakan buat ulang 6 digit PIN Anda.');
         setChecking(false);
         return;
@@ -83,14 +107,17 @@ export function PinLockScreen({
         await saveSupabaseQuickPinHash(sbSession.user.id, pinHash);
       }
       setChecking(false);
-      onSuccess();
+      setUnlocked(true);
+      window.setTimeout(() => {
+        onSuccess();
+      }, 240);
     },
-    [attempts, checking, firstPin, mode, onLogout, onSuccess, step, user.user_id]
+    [attempts, checking, firstPin, mode, onLogout, onSuccess, step, triggerShake, user.user_id]
   );
 
   const pushDigit = useCallback(
     (d: string) => {
-      if (checking) return;
+      if (checking || unlocked) return;
       setError(null);
       setDigits((prev) => {
         if (prev.length >= PIN_LENGTH) return prev;
@@ -103,13 +130,22 @@ export function PinLockScreen({
         return next;
       });
     },
-    [checking, submitPin]
+    [checking, submitPin, unlocked]
   );
 
   const popDigit = useCallback(() => {
-    if (checking) return;
+    if (checking || unlocked) return;
     setDigits((prev) => prev.slice(0, -1));
-  }, [checking]);
+  }, [checking, unlocked]);
+
+  const clearDigits = useCallback(() => {
+    if (checking || unlocked) return;
+    if (digits.length > 0) {
+      setDigits('');
+      setError(null);
+      triggerShake();
+    }
+  }, [checking, digits.length, triggerShake, unlocked]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -117,163 +153,186 @@ export function PinLockScreen({
         pushDigit(e.key);
       } else if (e.key === 'Backspace') {
         popDigit();
+      } else if (e.key === 'Escape') {
+        clearDigits();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [popDigit, pushDigit]);
+  }, [clearDigits, popDigit, pushDigit]);
 
-  const title =
-    mode === 'unlock'
-      ? 'Masukkan PIN Cepat'
-      : step === 'enter'
-      ? 'Buat PIN Cepat (6 Digit)'
-      : 'Konfirmasi PIN Cepat';
+  const title = unlocked
+    ? 'Akses Terbuka'
+    : mode === 'unlock'
+    ? 'Masukkan PIN Cepat'
+    : step === 'enter'
+    ? 'Buat PIN Cepat (6 Digit)'
+    : 'Konfirmasi PIN Cepat';
 
-  const subtitle =
-    mode === 'unlock'
-      ? 'Sesi Anda tetap tersimpan. Masukkan PIN 6 digit untuk lanjut tanpa login ulang.'
-      : step === 'enter'
-      ? 'Aktifkan PIN 6 digit agar Anda cukup masukkan PIN saat membuka Sakuruma kembali.'
-      : 'Masukkan kembali 6 digit PIN yang sama untuk mengonfirmasi.';
-
-  const keypadRows = [
-    ['1', '2', '3'],
-    ['4', '5', '6'],
-    ['7', '8', '9'],
-  ];
+  const subtitle = unlocked
+    ? 'Selamat datang kembali di ruang keuangan serumah.'
+    : mode === 'unlock'
+    ? 'Sesi Anda tetap tersimpan. Masukkan 6 digit PIN untuk membuka ruang keluarga.'
+    : step === 'enter'
+    ? 'Aktifkan PIN 6 digit agar masuk berikutnya cepat tanpa login ulang.'
+    : 'Masukkan kembali 6 digit PIN yang sama untuk mengonfirmasi.';
 
   return (
     <div
-      className="pwa-safe-top pwa-safe-bottom pwa-safe-x fixed inset-0 z-50 flex min-h-[100dvh] flex-col items-center justify-center bg-canvas px-4 py-6"
+      className="pwa-safe-top pwa-safe-bottom pwa-safe-x fixed inset-0 z-50 flex min-h-[100dvh] flex-col items-center justify-center bg-canvas px-4 py-8 text-ink"
       role="dialog"
       aria-modal="true"
       aria-labelledby="quick-pin-title"
     >
-      <div className="animate-modal-pop card-surface relative flex w-full max-w-sm flex-col items-center rounded-3xl border border-line bg-surface p-6 shadow-xl">
-        {mode === 'setup' && onSkipSetup && (
-          <button
-            type="button"
-            onClick={onSkipSetup}
-            aria-label="Lewati pembuatan PIN sementara"
-            className="tactile absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full bg-elevated text-muted hover:text-ink"
+      {/* Top-right Theme Toggle */}
+      <button
+        type="button"
+        onClick={(e) => toggleTheme(e)}
+        aria-label={theme === 'dark' ? 'Ganti ke mode terang' : 'Ganti ke mode gelap'}
+        className="pwa-safe-top tactile fixed right-4 top-4 inline-flex h-[44px] w-[44px] items-center justify-center rounded-full border border-line bg-surface text-ink shadow-sm transition-colors hover:bg-accent-soft hover:text-accent"
+      >
+        <MatIcon name={theme === 'dark' ? 'light_mode' : 'dark_mode'} size={20} />
+      </button>
+
+      {/* Frameless Minimalist PIN Container (Stitch 1:1) */}
+      <main className="animate-page-enter flex w-full max-w-[360px] flex-col items-center gap-6">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <div
+            className={`flex h-14 w-14 items-center justify-center rounded-full shadow-sm transition-all duration-200 ${
+              unlocked
+                ? 'scale-110 bg-income-soft text-income'
+                : 'bg-accent-soft text-accent'
+            }`}
           >
-            <X className="h-4 w-4" />
-          </button>
-        )}
+            <MatIcon
+              name={unlocked ? 'lock_open' : mode === 'unlock' ? 'lock' : 'shield'}
+              size={28}
+              filled
+            />
+          </div>
 
-        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-accent text-accent-on shadow-sm">
-          {mode === 'unlock' ? <Lock className="h-5 w-5" /> : <ShieldCheck className="h-5 w-5" />}
-        </div>
+          <div className="flex flex-col gap-1">
+            <h1 id="quick-pin-title" className="text-[22px] font-bold tracking-tight text-ink">
+              {title}
+            </h1>
+            <p className="text-xs leading-relaxed text-muted">{subtitle}</p>
+          </div>
 
-        <h1 id="quick-pin-title" className="mt-4 text-center text-lg font-bold text-ink">
-          {title}
-        </h1>
-        <p className="mt-1 text-center text-xs leading-relaxed text-muted">{subtitle}</p>
-
-        {/* Signed-in identity badge */}
-        <div className="mt-4 flex items-center gap-2.5 rounded-full border border-line bg-canvas px-3.5 py-1.5">
-          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-accent-soft text-[11px] font-bold text-accent">
-            {userInitial}
-          </span>
-          <span className="max-w-[200px] truncate text-xs font-semibold text-ink">
-            {user.display_name || user.email}
-          </span>
+          {/* Signed-in Identity Pill */}
+          <div className="mt-0.5 inline-flex max-w-full items-center gap-2 rounded-full border border-line bg-surface px-3.5 py-1.5 shadow-sm">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent text-[11px] font-bold text-accent-on">
+              {userInitial}
+            </span>
+            <span className="truncate text-xs font-medium text-ink">
+              {user.display_name || 'Anggota'}
+              {user.email ? ` · ${user.email}` : ''}
+            </span>
+          </div>
         </div>
 
         {/* 6-Dot Indicator */}
-        <div className="mt-6 flex items-center gap-3" aria-label={`PIN ${digits.length} dari 6 digit`}>
-          {Array.from({ length: PIN_LENGTH }).map((_, i) => {
-            const filled = i < digits.length;
-            return (
-              <span
-                key={i}
-                className={`h-3.5 w-3.5 rounded-full border-2 transition-all duration-150 ${
-                  filled
-                    ? 'scale-110 border-accent bg-accent'
-                    : 'border-line bg-canvas'
-                }`}
-              />
-            );
-          })}
+        <div className="flex flex-col items-center gap-2">
+          <div
+            key={shakeKey}
+            className={`flex items-center gap-3.5 py-1 ${shakeKey > 0 ? 'animate-pin-shake' : ''}`}
+            aria-label={`PIN ${digits.length} dari 6 digit`}
+          >
+            {Array.from({ length: PIN_LENGTH }).map((_, i) => {
+              const filled = i < digits.length;
+              return (
+                <span
+                  key={i}
+                  className={`h-3.5 w-3.5 rounded-full transition-all duration-150 ${
+                    unlocked
+                      ? 'scale-125 bg-income'
+                      : filled
+                      ? 'scale-125 bg-accent'
+                      : 'border-2 border-line bg-transparent'
+                  }`}
+                />
+              );
+            })}
+          </div>
+
+          {error && (
+            <p role="alert" className="text-center text-xs font-semibold text-expense">
+              {error}
+            </p>
+          )}
         </div>
 
-        {error && (
-          <p role="alert" className="mt-3 text-center text-xs font-semibold text-expense">
-            {error}
-          </p>
-        )}
-
-        {/* Tactile Numeric Keypad */}
-        <div className="mt-6 grid w-full max-w-[260px] grid-cols-3 gap-2.5">
-          {keypadRows.flat().map((num) => (
+        {/* iPhone-Inspired Circular Numeric Keypad */}
+        <div className="grid w-full max-w-[276px] grid-cols-3 place-items-center gap-x-5 gap-y-4">
+          {KEYPAD_KEYS.map(({ digit, sub }) => (
             <button
-              key={num}
+              key={digit}
               type="button"
-              disabled={checking}
-              onClick={() => pushDigit(num)}
-              className="tactile flex h-14 items-center justify-center rounded-2xl border border-line bg-canvas text-lg font-bold text-ink hover:bg-elevated active:scale-95 disabled:opacity-50"
+              disabled={checking || unlocked}
+              onClick={() => pushDigit(digit)}
+              className="tactile flex h-16 w-16 flex-col items-center justify-center rounded-full border border-line/60 bg-elevated/80 text-ink shadow-sm transition-all hover:bg-accent-soft hover:text-accent active:scale-90 disabled:opacity-50"
             >
-              {num}
+              <span className="text-[22px] font-semibold leading-none tabular-nums">{digit}</span>
+              {sub && (
+                <span className="mt-0.5 text-[9px] font-medium tracking-[0.14em] text-muted">
+                  {sub}
+                </span>
+              )}
             </button>
           ))}
 
-          {mode === 'unlock' ? (
-            <button
-              type="button"
-              onClick={() => void onLogout()}
-              aria-label="Keluar atau ganti akun"
-              title="Ganti akun"
-              className="tactile flex h-14 items-center justify-center rounded-2xl border border-line bg-canvas text-xs font-semibold text-muted hover:bg-expense-soft hover:text-expense"
-            >
-              <LogOut className="h-5 w-5" />
-            </button>
-          ) : (
-            <div className="flex h-14 items-center justify-center text-muted">
-              <SakurumaLogo className="h-5 w-5 opacity-40" />
-            </div>
-          )}
+          <button
+            type="button"
+            disabled={checking || unlocked || digits.length === 0}
+            onClick={clearDigits}
+            className="tactile flex h-16 w-16 items-center justify-center rounded-full text-xs font-semibold text-muted transition-colors hover:bg-elevated hover:text-ink active:scale-90 disabled:opacity-40"
+          >
+            Hapus
+          </button>
 
           <button
             type="button"
-            disabled={checking}
+            disabled={checking || unlocked}
             onClick={() => pushDigit('0')}
-            className="tactile flex h-14 items-center justify-center rounded-2xl border border-line bg-canvas text-lg font-bold text-ink hover:bg-elevated active:scale-95 disabled:opacity-50"
+            className="tactile flex h-16 w-16 flex-col items-center justify-center rounded-full border border-line/60 bg-elevated/80 text-[22px] font-semibold text-ink shadow-sm tabular-nums transition-all hover:bg-accent-soft hover:text-accent active:scale-90 disabled:opacity-50"
           >
             0
           </button>
 
           <button
             type="button"
-            disabled={checking || digits.length === 0}
+            disabled={checking || unlocked || digits.length === 0}
             onClick={popDigit}
             aria-label="Hapus satu digit"
-            className="tactile flex h-14 items-center justify-center rounded-2xl border border-line bg-canvas text-ink hover:bg-elevated disabled:opacity-40"
+            className="tactile flex h-16 w-16 items-center justify-center rounded-full text-muted transition-colors hover:bg-elevated hover:text-ink active:scale-90 disabled:opacity-40"
           >
-            <Delete className="h-5 w-5" />
+            <MatIcon name="backspace" size={22} />
           </button>
         </div>
 
-        {mode === 'unlock' ? (
-          <button
-            type="button"
-            onClick={() => void onLogout()}
-            className="mt-5 text-xs font-semibold text-muted underline-offset-4 hover:text-accent hover:underline"
-          >
-            Lupa PIN? Masuk ulang dengan Google / Email
-          </button>
-        ) : (
-          onSkipSetup && (
+        {/* Footer Actions */}
+        <div className="flex flex-col items-center gap-2 pt-1">
+          {mode === 'unlock' ? (
             <button
               type="button"
-              onClick={onSkipSetup}
-              className="mt-5 text-xs font-semibold text-muted underline-offset-4 hover:text-ink hover:underline"
+              onClick={() => void onLogout()}
+              className="tactile inline-flex min-h-[40px] items-center gap-2 rounded-full border border-line bg-surface px-4 py-2 text-xs font-semibold text-muted shadow-xs transition-colors hover:bg-expense-soft hover:text-expense"
             >
-              Nanti saja
+              <MatIcon name="logout" size={16} />
+              <span>Ganti Akun / Keluar</span>
             </button>
-          )
-        )}
-      </div>
+          ) : (
+            onSkipSetup && (
+              <button
+                type="button"
+                onClick={onSkipSetup}
+                className="tactile inline-flex min-h-[40px] items-center gap-2 rounded-full border border-line bg-surface px-4 py-2 text-xs font-semibold text-muted shadow-xs transition-colors hover:bg-elevated hover:text-ink"
+              >
+                <span>Lewati sementara</span>
+              </button>
+            )
+          )}
+        </div>
+      </main>
     </div>
   );
 }

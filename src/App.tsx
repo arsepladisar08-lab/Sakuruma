@@ -59,27 +59,34 @@ function SakurumaRouter() {
     return <OnboardingFamilyPage />;
   }
 
+  const isChildRole = user.family_role === 'ANAK';
+  const safeTab =
+    (isChildRole && (activeTab === 'drafts' || activeTab === 'budgets' || activeTab === 'couple' || activeTab === 'settings')) ||
+    (activeTab === 'settings' && user.role !== 'ADMIN')
+      ? 'dashboard'
+      : activeTab;
+
   return (
     <AppShell>
       <Suspense fallback={<TabFallback />}>
         <AnimatePresence mode="wait">
           <motion.div
-            key={activeTab}
+            key={safeTab}
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.2, ease: EASE_PREMIUM }}
           >
-            {activeTab === 'dashboard' && <DashboardPage />}
-            {activeTab === 'transactions' && <TransactionsPage />}
-            {activeTab === 'drafts' && <InboxDraftsPage />}
-            {activeTab === 'wallets' && <WalletsPage />}
-            {activeTab === 'budgets' && <BudgetsPage />}
-            {activeTab === 'goals' && <GoalsPage />}
-            {activeTab === 'couple' && <CoupleSpacePage />}
-            {activeTab === 'family' && <FamilyHubPage />}
-            {activeTab === 'storage' && <StorageAndAccessPage />}
-            {activeTab === 'settings' && <AdminSettingsPage />}
+            {safeTab === 'dashboard' && <DashboardPage />}
+            {safeTab === 'transactions' && <TransactionsPage />}
+            {safeTab === 'drafts' && <InboxDraftsPage />}
+            {safeTab === 'wallets' && <WalletsPage />}
+            {safeTab === 'budgets' && <BudgetsPage />}
+            {safeTab === 'goals' && <GoalsPage />}
+            {safeTab === 'couple' && <CoupleSpacePage />}
+            {safeTab === 'family' && <FamilyHubPage />}
+            {safeTab === 'storage' && <StorageAndAccessPage />}
+            {safeTab === 'settings' && <AdminSettingsPage />}
           </motion.div>
         </AnimatePresence>
       </Suspense>

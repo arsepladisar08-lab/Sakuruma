@@ -4,6 +4,7 @@ import { formatDateTimeId, newIdempotencyKey } from '../lib/format';
 import { callGas, getCachedGas, isGasSuccess } from '../lib/gasClient';
 import { MoneyText } from '../components/ui/MoneyText';
 import { MatIcon } from '../components/ui/StitchGraphics';
+import { SegmentedTabs, StaggerContainer, StaggerItem } from '../components/ui/MotionPrimitives';
 import type {
   AppConfigData,
   DraftStatus,
@@ -26,12 +27,6 @@ interface DraftListPayload {
   drafts: InboxDraftRecord[];
   migration_required: boolean;
 }
-
-const STATUS_TABS: Array<{ value: DraftStatus; label: string }> = [
-  { value: 'PENDING', label: 'Menunggu' },
-  { value: 'APPROVED', label: 'Disetujui' },
-  { value: 'IGNORED', label: 'Diabaikan' },
-];
 
 const SOURCE_LABELS: Record<string, string> = {
   GMAIL_SYNC: 'Email Gmail',
@@ -227,9 +222,12 @@ export default function InboxDraftsPage() {
   return (
     <div className="flex flex-col gap-5">
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-ink sm:text-2xl">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-accent">
+            Auto-Sync Mutasi
+          </p>
+          <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-ink sm:text-[28px] sm:leading-[34px]">
             Inbox Konfirmasi Draft
           </h1>
           <p className="mt-1 text-sm text-muted">
@@ -241,37 +239,32 @@ export default function InboxDraftsPage() {
           type="button"
           onClick={() => void loadAll(false)}
           disabled={loading}
-          className="tactile inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line bg-surface px-3.5 text-xs font-semibold text-ink hover:bg-elevated disabled:opacity-60"
+          className="tactile inline-flex min-h-[44px] items-center gap-2 rounded-full border border-line bg-surface px-4 text-xs font-semibold text-ink shadow-xs hover:bg-elevated disabled:opacity-60"
         >
           <MatIcon name="refresh" size={18} />
           <span>Segarkan</span>
         </button>
       </div>
 
-      {/* Status Filter Tabs */}
-      <div
-        role="tablist"
-        aria-label="Filter status draft"
-        className="grid w-full max-w-md grid-cols-3 gap-1 rounded-2xl border border-line bg-elevated p-1"
-      >
-        {STATUS_TABS.map((tab) => {
-          const active = statusFilter === tab.value;
-          return (
-            <button
-              key={tab.value}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setStatusFilter(tab.value)}
-              className={`tactile min-h-[40px] rounded-xl px-3 text-xs font-semibold transition-colors ${
-                active ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink'
-              }`}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
+      {/* Status Filter Tabs (Animated SegmentedTabs) */}
+      <SegmentedTabs<DraftStatus>
+        value={statusFilter}
+        onChange={setStatusFilter}
+        layoutId="inbox-drafts-status-pill"
+        ariaLabel="Filter status draft"
+        className="w-full sm:w-fit"
+        options={[
+          {
+            id: 'PENDING',
+            label:
+              statusFilter === 'PENDING' && drafts.length > 0
+                ? `Menunggu (${drafts.length})`
+                : 'Menunggu',
+          },
+          { id: 'APPROVED', label: 'Disetujui' },
+          { id: 'IGNORED', label: 'Diabaikan' },
+        ]}
+      />
 
       {/* Migration Notice */}
       {migrationRequired && (
@@ -306,35 +299,38 @@ export default function InboxDraftsPage() {
           </p>
         </div>
       ) : (
-        <div className="flex flex-col gap-3.5">
-          {drafts.map((draft, idx) => {
+        <StaggerContainer className="flex flex-col gap-3.5">
+          {drafts.map((draft) => {
             const edit = getEditState(draft);
             const isPending = draft.status === 'PENDING';
             const isBusy = busyId === draft.draft_id;
             const isPairCandidate = transferPairIds.has(draft.draft_id);
             const filteredCats = activeCategories.filter((c) => c.kind === edit.tx_type);
             const sourceLabel = SOURCE_LABELS[draft.source_type] || draft.source_type || 'Auto-Sync';
+            const sourceBadgeClass =
+              draft.source_type === 'ANDROID_NOTIF'
+                ? 'border border-pastel-sky-line bg-pastel-sky text-pastel-sky-ink'
+                : 'border border-pastel-peach-line bg-pastel-peach text-pastel-peach-ink';
 
             return (
-              <article
-                key={draft.draft_id}
-                style={{ animationDelay: `${Math.min(idx * 45, 240)}ms` }}
-                className="animate-card-enter card-surface flex flex-col gap-3.5 rounded-2xl border border-line bg-surface p-4"
-              >
-                {/* Top Metadata Strip */}
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold text-accent">
-                      <MatIcon
-                        name={draft.source_type === 'ANDROID_NOTIF' ? 'notifications' : 'mail'}
-                        size={14}
-                      />
-                      <span>{sourceLabel}</span>
-                    </span>
-                    <span className="text-xs font-medium text-muted">
-                      {formatDateTimeId(draft.occurred_at || draft.created_at)}
-                    </span>
-                  </div>
+              <StaggerItem key={draft.draft_id}>
+                <article className="card-surface flex flex-col gap-3.5 rounded-2xl border border-line bg-surface p-4 sm:p-5">
+                  {/* Top Metadata Strip */}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${sourceBadgeClass}`}
+                      >
+                        <MatIcon
+                          name={draft.source_type === 'ANDROID_NOTIF' ? 'notifications' : 'mail'}
+                          size={14}
+                        />
+                        <span>{sourceLabel}</span>
+                      </span>
+                      <span className="text-xs font-medium text-muted">
+                        {formatDateTimeId(draft.occurred_at || draft.created_at)}
+                      </span>
+                    </div>
 
                   <div className="text-right">
                     <MoneyText
@@ -478,7 +474,7 @@ export default function InboxDraftsPage() {
                         type="button"
                         disabled={isBusy}
                         onClick={() => void handleIgnore(draft)}
-                        className="tactile inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-line bg-canvas px-4 text-xs font-semibold text-muted hover:bg-expense-soft hover:text-expense disabled:opacity-50"
+                        className="tactile inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-line bg-canvas px-4 text-xs font-semibold text-muted hover:bg-expense-soft hover:text-expense disabled:opacity-50"
                       >
                         <MatIcon name="close" size={18} />
                         <span>Abaikan</span>
@@ -487,7 +483,7 @@ export default function InboxDraftsPage() {
                         type="button"
                         disabled={isBusy}
                         onClick={() => void handleApprove(draft)}
-                        className="tactile inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-accent px-5 text-xs font-semibold text-accent-on hover:opacity-95 disabled:opacity-50"
+                        className="tactile inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-accent px-5 text-xs font-semibold text-accent-on shadow-sm hover:opacity-95 disabled:opacity-50"
                       >
                         <MatIcon name="check" size={18} />
                         <span>{isBusy ? 'Menyimpan...' : 'Setujui & Catat'}</span>
@@ -500,7 +496,7 @@ export default function InboxDraftsPage() {
                     <span
                       className={`rounded-full px-2.5 py-0.5 font-semibold ${
                         draft.status === 'APPROVED'
-                          ? 'bg-income-soft text-income'
+                          ? 'bg-pastel-sage text-pastel-sage-ink'
                           : 'bg-elevated text-muted'
                       }`}
                     >
@@ -508,10 +504,11 @@ export default function InboxDraftsPage() {
                     </span>
                   </div>
                 )}
-              </article>
+                </article>
+              </StaggerItem>
             );
           })}
-        </div>
+        </StaggerContainer>
       )}
     </div>
   );

@@ -1,0 +1,487 @@
+<!DOCTYPE html><html lang="id" data-theme="light"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hubungan Keluarga — Sakuruma</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#AE421F',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#FBEAE3',
+        'light-on-primary-container': '#AE421F',
+        'light-background': '#FAF7F2',
+        'light-on-background': '#231F1C',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#231F1C',
+        'light-surface-variant': '#F3EDE4',
+        'light-on-surface-variant': '#5C544D',
+        'light-outline': '#5C544D',
+        'light-outline-variant': '#E2D9CE',
+        'light-income': '#1E6F50',
+        'light-income-container': '#E6F4EE',
+        'light-on-income-container': '#1E6F50',
+        'light-expense': '#B42318',
+        'light-expense-container': '#FDECEB',
+        'light-on-expense-container': '#B42318',
+        'light-warning': '#9A5B00',
+        'light-warning-container': '#FEF3DF',
+        'light-on-warning-container': '#9A5B00',
+        'dark-primary': '#E57A54',
+        'dark-on-primary': '#191715',
+        'dark-primary-container': '#3A261F',
+        'dark-on-primary-container': '#E57A54',
+        'dark-background': '#191715',
+        'dark-on-background': '#F5EFE8',
+        'dark-surface': '#221F1D',
+        'dark-on-surface': '#F5EFE8',
+        'dark-surface-variant': '#2C2825',
+        'dark-on-surface-variant': '#BFB5AA',
+        'dark-outline': '#BFB5AA',
+        'dark-outline-variant': '#3A342F',
+        'dark-income': '#5CD6A3',
+        'dark-income-container': '#1B332A',
+        'dark-on-income-container': '#5CD6A3',
+        'dark-expense': '#FF8075',
+        'dark-expense-container': '#3B1E1C',
+        'dark-on-expense-container': '#FF8075',
+        'dark-warning': '#F5B951',
+        'dark-warning-container': '#382A14',
+        'dark-on-warning-container': '#F5B951',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '48px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body antialiased transition-colors duration-state-change ease-state-change">
+  <div class="min-h-[884px] w-full flex flex-col bg-light-background dark:bg-dark-background pb-28" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Clean Centered Mobile Header (Logo + Sakuruma only) -->
+    <header class="min-h-[56px] bg-light-surface/80 dark:bg-dark-surface/80 backdrop-blur-md border-b border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-gutter-md py-2 flex items-center justify-center sticky top-0 z-20 shadow-sm">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-md bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center shrink-0 shadow-sm">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M3 10.5L12 3.5L21 10.5V19.5C21 20.3284 20.3284 21 19.5 21H4.5C3.67157 21 3 20.3284 3 19.5V10.5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"></path>
+            <rect x="7" y="11" width="10" height="6.5" rx="1.5" stroke="currentColor" stroke-width="1.7"></rect>
+            <circle cx="14.5" cy="14.25" r="1" fill="currentColor"></circle>
+          </svg>
+        </div>
+        <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Sakuruma</span>
+      </div>
+    </header>
+
+    <!-- Main Mobile Content -->
+    <main class="flex-1 w-full px-gutter-md pt-gutter-md flex flex-col gap-gutter-md">
+      <div class="flex flex-col gap-1">
+        <h1 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">Hubungan Keluarga</h1>
+        <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-balance">Permainan obrolan ringan agar keluarga makin akrab setiap hari</p>
+      </div>
+
+      <!-- Sub-Tab Switcher -->
+      <div role="tablist" aria-label="Menu Hubungan Keluarga" class="grid grid-cols-2 p-1 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant gap-1 shadow-sm">
+        <button role="tab" id="tab-daily" aria-selected="false" class="inline-flex items-center justify-center gap-1.5 min-h-10 px-2 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">volunteer_activism</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Harian</span>
+        </button>
+        <button role="tab" id="tab-decks" aria-selected="true" class="inline-flex items-center justify-center gap-1.5 min-h-10 px-2 rounded-full bg-dark-surface text-dark-on-surface shadow-sm">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">casino</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Ular Tangga</span>
+        </button>
+      </div>
+
+      <!-- PANEL 1: PERTANYAAN HARIAN (hidden by default) -->
+      <section id="panel-daily" class="hidden flex flex-col gap-gutter-md">
+        <article class="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-xl p-gutter-md flex flex-col gap-3.5 shadow-sm">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm rounded-full bg-light-surface-variant dark:bg-dark-surface-variant px-2.5 py-1 text-light-on-surface-variant dark:text-dark-on-surface-variant">7 Des 2026</span>
+            <span class="inline-flex items-center gap-1 rounded-full bg-light-primary-container dark:bg-dark-primary-container px-2.5 py-1 text-light-on-primary-container dark:text-dark-on-primary-container tabular-nums">
+              <span class="material-symbols-outlined text-[14px]" aria-hidden="true">local_fire_department</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Streak: 6 hari</span>
+            </span>
+          </div>
+
+          <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">
+            Hal kecil apa dari pasangan yang diam-diam bikin kamu merasa disayang minggu ini?
+          </h2>
+
+          <textarea rows="3" placeholder="Ceritakan dengan santai..." class="w-full rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-background dark:bg-dark-background p-3 text-body-md text-light-on-surface dark:text-dark-on-surface"></textarea>
+
+          <button type="button" class="w-full min-h-[44px] rounded-md bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 inline-flex items-center justify-center gap-2">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">send</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Kirim Jawaban</span>
+          </button>
+
+          <div class="pt-3 border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="w-7 h-7 rounded-full bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container flex items-center justify-center font-label text-label-sm shrink-0">I</span>
+                <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">Istri</span>
+              </div>
+              <span class="inline-flex items-center gap-1 rounded-full bg-light-warning-container dark:bg-dark-warning-container px-2.5 py-0.5 text-light-on-warning-container dark:text-dark-on-warning-container">
+                <span class="material-symbols-outlined text-[14px]" aria-hidden="true">lock</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm">Terkunci</span>
+              </span>
+            </div>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm italic text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Tersembunyi sampai semua anggota aktif menjawab hari ini.
+            </p>
+          </div>
+        </article>
+      </section>
+
+      <!-- PANEL 2: PAPAN ULAR TANGGA MINI (6x6) -->
+      <section id="panel-decks" class="flex flex-col gap-gutter-md">
+        <!-- Board & Turn Card -->
+        <article class="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-xl p-gutter-md flex flex-col gap-3 shadow-md">
+          <!-- Turn & Player Status Header -->
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="inline-flex items-center gap-2 rounded-full bg-light-primary-container dark:bg-dark-primary-container px-3 py-1 text-light-on-primary-container dark:text-dark-on-primary-container">
+              <span class="w-2.5 h-2.5 rounded-full bg-light-primary dark:bg-dark-primary"></span>
+              <span id="turn-label" data-design-text-token="label-md" class="font-label text-label-md">Giliran: Suami</span>
+            </div>
+            <div class="flex items-center gap-1.5 text-label-sm font-label tabular-nums">
+              <span class="inline-flex items-center gap-1 rounded-full bg-light-surface-variant dark:bg-dark-surface-variant px-2 py-1 text-light-on-surface dark:text-dark-on-surface">
+                <span class="w-4 h-4 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary inline-flex items-center justify-center text-[10px]">S</span>
+                <span id="pos-suami">5/36</span>
+              </span>
+              <span class="inline-flex items-center gap-1 rounded-full bg-light-surface-variant dark:bg-dark-surface-variant px-2 py-1 text-light-on-surface dark:text-dark-on-surface">
+                <span class="w-4 h-4 rounded-full bg-light-income dark:bg-dark-income text-white inline-flex items-center justify-center text-[10px]">I</span>
+                <span id="pos-istri">11/36</span>
+              </span>
+            </div>
+          </div>
+
+          <!-- 6x6 Zigzag Snakes & Ladders Grid (36 Tiles) -->
+          <div id="snl-board" class="grid grid-cols-6 gap-1 bg-light-surface-variant/60 dark:bg-dark-surface-variant/60 p-1.5 rounded-xl border border-light-outline-variant/80 dark:border-dark-outline-variant/80" aria-label="Papan Ular Tangga Mini 36 petak"></div>
+
+          <!-- Visual Dice + Event Status Strip -->
+          <div class="rounded-xl bg-light-background dark:bg-dark-background border border-light-outline-variant/80 dark:border-dark-outline-variant/80 p-2.5 flex items-center gap-3">
+            <div id="dice-face" aria-label="Dadu angka 5" class="w-12 h-12 rounded-xl bg-light-surface dark:bg-dark-surface border-2 border-light-outline-variant dark:border-dark-outline-variant shadow-md grid grid-cols-3 grid-rows-3 place-items-center p-1.5 shrink-0 transition-transform duration-200"></div>
+            <div class="flex flex-col gap-0.5 min-w-0 flex-1">
+              <span id="snl-event-text" data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
+                Lempar dadu untuk melangkah &amp; buka kartu kejutan!
+              </span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Database Kartu: Kebenaran, Tantangan, Guyonan, Pertanyaan, Pernyataan
+              </span>
+            </div>
+          </div>
+
+          <!-- Roll Dice & Reset Controls -->
+          <div class="flex items-center gap-2">
+            <button id="roll-dice-btn" type="button" class="flex-1 min-h-[48px] rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg inline-flex items-center justify-center gap-2 shadow-lg active:scale-95 transition-transform">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">casino</span>
+              <span>Lempar Dadu</span>
+            </button>
+            <button id="reset-board-btn" type="button" aria-label="Ulangi papan permainan" class="w-12 h-12 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-center active:scale-90 transition-transform">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">refresh</span>
+            </button>
+          </div>
+        </article>
+      </section>
+    </main>
+
+    <!-- Floating Top-Layer Card Modal (Cannot be reshuffled) -->
+    <div id="card-modal" role="dialog" aria-modal="true" aria-labelledby="modal-card-prompt" class="fixed inset-0 z-50 hidden bg-black/45 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="relative w-full max-w-[360px] pb-2.5 pr-2.5">
+        <div aria-hidden="true" class="absolute inset-0 translate-x-2.5 translate-y-2.5 rounded-2xl bg-light-warning-container dark:bg-dark-warning-container border border-light-warning/30 opacity-90"></div>
+        <div aria-hidden="true" class="absolute inset-0 translate-x-1 translate-y-1 rounded-2xl bg-light-income-container dark:bg-dark-income-container border border-light-income/30 opacity-95"></div>
+
+        <article class="relative z-10 bg-light-surface dark:bg-dark-surface border-2 border-light-outline-variant dark:border-dark-outline-variant rounded-2xl p-5 flex flex-col gap-4 shadow-2xl">
+          <div class="flex items-center justify-between gap-2">
+            <span id="modal-card-type" data-design-text-token="label-sm" class="font-label text-label-sm rounded-full bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container px-3 py-1">Tantangan</span>
+            <span id="modal-turn-info" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">Suami · Petak 9</span>
+          </div>
+
+          <div class="flex flex-col gap-2 py-2">
+            <h3 id="modal-card-prompt" data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">
+              Peluk pasanganmu selama 15 detik tanpa bicara, lalu ucapkan satu hal yang kamu syukuri hari ini.
+            </h3>
+            <p id="modal-card-hint" data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Kartu terkunci untuk giliran ini — selesaikan sebelum lanjut!
+            </p>
+          </div>
+
+          <div class="flex items-center gap-2 pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant">
+            <button id="close-card-modal" type="button" class="flex-1 min-h-12 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md inline-flex items-center justify-center gap-1.5 shadow-md active:scale-95 transition-transform">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">check_circle</span>
+              <span>Selesai &amp; Lanjut</span>
+            </button>
+            <button id="fav-card-btn" type="button" aria-label="Favoritkan kartu" class="w-11 h-11 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-background dark:bg-dark-background text-light-primary dark:text-dark-primary flex items-center justify-center">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">favorite_border</span>
+            </button>
+          </div>
+        </article>
+      </div>
+    </div>
+
+    <!-- Floating Blurred & Transparent 5-Slot Mobile Navigation Pill -->
+    <nav aria-label="Navigasi bawah" class="fixed bottom-3 inset-x-3 z-30 rounded-2xl bg-light-surface/85 dark:bg-dark-surface/85 backdrop-blur-md border border-light-outline-variant/80 dark:border-dark-outline-variant/80 shadow-xl px-2 py-1.5 grid grid-cols-5 items-end gap-1">
+      <a href="#dasbor" class="flex flex-col items-center justify-center min-h-[48px] py-1 px-1 rounded-xl text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <span class="material-symbols-outlined text-[21px]" aria-hidden="true">grid_view</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm">Ringkasan</span>
+      </a>
+      <a href="#transaksi" class="flex flex-col items-center justify-center min-h-[48px] py-1 px-1 rounded-xl text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <span class="material-symbols-outlined text-[21px]" aria-hidden="true">receipt_long</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm">Transaksi</span>
+      </a>
+      <div class="flex flex-col items-center justify-end -mt-5">
+        <button type="button" aria-label="Catat transaksi baru" class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary border-2 border-light-surface dark:border-dark-surface shadow-lg active:scale-95 transition-transform">
+          <span class="material-symbols-outlined text-[24px]" aria-hidden="true">add</span>
+        </button>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface pt-0.5">Catat</span>
+      </div>
+      <a href="#anggaran" class="flex flex-col items-center justify-center min-h-[48px] py-1 px-1 rounded-xl text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <span class="material-symbols-outlined text-[21px]" aria-hidden="true">account_balance_wallet</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm">Anggaran</span>
+      </a>
+      <a href="#lainnya" aria-current="page" class="flex flex-col items-center justify-center min-h-[48px] py-1 px-1 rounded-xl bg-light-primary-container/75 dark:bg-dark-primary-container/60 text-light-primary dark:text-dark-primary">
+        <span class="material-symbols-outlined text-[21px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">more_horiz</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm">Lainnya</span>
+      </a>
+    </nav>
+  </div>
+
+  <script>
+    (function () {
+      var html = document.documentElement;
+      var themeToggle = document.getElementById('theme-toggle');
+      if (themeToggle) {
+        themeToggle.addEventListener('click', function () {
+          var isDark = html.classList.toggle('dark');
+          html.setAttribute('data-theme', isDark ? 'dark' : 'light');
+          var themeIcon = document.getElementById('theme-icon');
+          if (themeIcon) themeIcon.textContent = isDark ? 'light_mode' : 'dark_mode';
+        });
+      }
+      var tabDaily = document.getElementById('tab-daily');
+      var tabDecks = document.getElementById('tab-decks');
+      var panelDaily = document.getElementById('panel-daily');
+      var panelDecks = document.getElementById('panel-decks');
+      function setTab(active) {
+        var isDaily = active === 'daily';
+        tabDaily.setAttribute('aria-selected', String(isDaily));
+        tabDecks.setAttribute('aria-selected', String(!isDaily));
+        tabDaily.className = 'inline-flex items-center justify-center gap-1.5 min-h-10 px-2 rounded-full ' + (isDaily ? 'bg-dark-surface text-dark-on-surface shadow-sm' : 'text-light-on-surface-variant dark:text-dark-on-surface-variant');
+        tabDecks.className = 'inline-flex items-center justify-center gap-1.5 min-h-10 px-2 rounded-full ' + (!isDaily ? 'bg-dark-surface text-dark-on-surface shadow-sm' : 'text-light-on-surface-variant dark:text-dark-on-surface-variant');
+        panelDaily.classList.toggle('hidden', !isDaily);
+        panelDecks.classList.toggle('hidden', isDaily);
+      }
+      tabDaily.addEventListener('click', function () { setTab('daily'); });
+      tabDecks.addEventListener('click', function () { setTab('decks'); });
+
+      // 6x6 Zigzag Snakes & Ladders (36 tiles)
+      var boardOrder = [
+        36, 35, 34, 33, 32, 31,
+        25, 26, 27, 28, 29, 30,
+        24, 23, 22, 21, 20, 19,
+        13, 14, 15, 16, 17, 18,
+        12, 11, 10, 9, 8, 7,
+        1, 2, 3, 4, 5, 6
+      ];
+      var ladders = { 3: 14, 9: 21, 19: 31 };
+      var snakes = { 16: 6, 27: 11, 34: 22 };
+      var pos = { suami: 5, istri: 11 };
+      var turn = 'suami';
+
+      // Database-ready varied card deck (Kebenaran, Tantangan, Guyonan, Pertanyaan, Pernyataan)
+      var cardDatabase = [
+        { type: 'Kebenaran', badge: 'bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container', prompt: 'Jujur, jajanan atau belanja impulsif apa bulan ini yang sebenarnya nggak terlalu perlu tapi bikin kamu senyum?', hint: 'Jawab jujur tanpa dihakimi ya!' },
+        { type: 'Tantangan', badge: 'bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container', prompt: 'Peluk pasanganmu selama 15 detik tanpa bicara, lalu bisikkan satu hal yang kamu syukuri hari ini.', hint: 'Selesaikan tantangan langsung sekarang!' },
+        { type: 'Guyonan', badge: 'bg-light-income-container dark:bg-dark-income-container text-light-on-income-container dark:text-dark-on-income-container', prompt: 'Tebak-tebakan: Tanggal berapa yang paling disukai dompet keluarga? Tanggal muda atau tanggal tua yang diskonannya banyak?', hint: 'Wajib kasih alasan paling receh!' },
+        { type: 'Pertanyaan', badge: 'bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container', prompt: 'Kalau tabungan darurat kita sudah aman 100%, pengalaman apa yang paling ingin kita wujudkan bersama tahun depan?', hint: 'Obrolan ringan soal mimpi keluarga.' },
+        { type: 'Pernyataan', badge: 'bg-light-surface-variant dark:bg-dark-surface-variant text-light-on-surface dark:text-dark-on-surface', prompt: 'Pernah atau tidak pernah: diam-diam cek saldo cuma buat mastiin angka aman sebelum tidur?', hint: 'Keduanya jawab bareng: Pernah / Tidak!' },
+        { type: 'Tantangan', badge: 'bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container', prompt: 'Pijat bahu pasangan selama 30 detik sambil sebutkan 3 sifat baiknya minggu ini.', hint: 'Hadiah kecil pelepas lelah.' },
+        { type: 'Kebenaran', badge: 'bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container', prompt: 'Hal kecil apa dari pasangan yang diam-diam paling bikin kamu tenang saat pulang ke rumah?', hint: 'Ceritakan dengan jujur dan santai.' },
+        { type: 'Guyonan', badge: 'bg-light-income-container dark:bg-dark-income-container text-light-on-income-container dark:text-dark-on-income-container', prompt: 'Kalau keuangan rumah tangga kita jadi judul film, kira-kira judulnya apa minggu ini?', hint: 'Boleh komedi, drama, atau aksi!' },
+        { type: 'Pernyataan', badge: 'bg-light-surface-variant dark:bg-dark-surface-variant text-light-on-surface dark:text-dark-on-surface', prompt: 'Setuju atau tidak: ngopi berdua di teras rumah lebih seru daripada nongkrong mahal di kafe?', hint: 'Bahas santai pilihan masing-masing.' }
+      ];
+
+      var pipLayouts = {
+        1: [4],
+        2: [0, 8],
+        3: [0, 4, 8],
+        4: [0, 2, 6, 8],
+        5: [0, 2, 4, 6, 8],
+        6: [0, 2, 3, 5, 6, 8]
+      };
+
+      function renderDice(val) {
+        var face = document.getElementById('dice-face');
+        face.setAttribute('aria-label', 'Dadu angka ' + val);
+        face.innerHTML = '';
+        var active = pipLayouts[val] || pipLayouts[1];
+        for (var i = 0; i < 9; i++) {
+          var dot = document.createElement('span');
+          dot.className = active.indexOf(i) !== -1
+            ? 'w-2 h-2 rounded-full bg-light-primary dark:bg-dark-primary'
+            : 'w-2 h-2';
+          face.appendChild(dot);
+        }
+      }
+
+      function renderBoard() {
+        var board = document.getElementById('snl-board');
+        board.innerHTML = '';
+        boardOrder.forEach(function (num) {
+          var isLadder = ladders[num] !== undefined;
+          var isSnake = snakes[num] !== undefined;
+          var isGoal = num === 36;
+          var tileClass = 'relative min-h-[46px] rounded-md p-1 flex flex-col justify-between border transition-colors ';
+          if (isGoal) {
+            tileClass += 'bg-light-primary-container dark:bg-dark-primary-container border-light-primary/40 dark:border-dark-primary/40';
+          } else if (isLadder) {
+            tileClass += 'bg-light-income-container dark:bg-dark-income-container border-light-income/30 dark:border-dark-income/30';
+          } else if (isSnake) {
+            tileClass += 'bg-light-warning-container dark:bg-dark-warning-container border-light-warning/30 dark:border-dark-warning/30';
+          } else {
+            tileClass += 'bg-light-surface dark:bg-dark-surface border-light-outline-variant/80 dark:border-dark-outline-variant/80';
+          }
+          var badge = '';
+          if (isGoal) badge = '<span class="text-[9px] font-label text-light-on-primary-container dark:text-dark-on-primary-container">Finis</span>';
+          else if (isLadder) badge = '<span class="text-[9px] font-label text-light-on-income-container dark:text-dark-on-income-container">↑' + ladders[num] + '</span>';
+          else if (isSnake) badge = '<span class="text-[9px] font-label text-light-on-warning-container dark:text-dark-on-warning-container">↓' + snakes[num] + '</span>';
+
+          var tokens = '';
+          if (pos.suami === num) tokens += '<span class="w-4 h-4 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary text-[9px] font-label inline-flex items-center justify-center shadow-sm">S</span>';
+          if (pos.istri === num) tokens += '<span class="w-4 h-4 rounded-full bg-light-income dark:bg-dark-income text-white text-[9px] font-label inline-flex items-center justify-center shadow-sm">I</span>';
+
+          var cell = document.createElement('div');
+          cell.className = tileClass;
+          cell.innerHTML =
+            '<div class="flex items-center justify-between gap-0.5">' +
+              '<span class="font-label text-[10px] leading-none tabular-nums text-light-on-surface dark:text-dark-on-surface">' + num + '</span>' +
+              badge +
+            '</div>' +
+            '<div class="flex items-center gap-0.5 min-h-[16px]">' + tokens + '</div>';
+          board.appendChild(cell);
+        });
+        document.getElementById('pos-suami').textContent = pos.suami + '/36';
+        document.getElementById('pos-istri').textContent = pos.istri + '/36';
+        document.getElementById('turn-label').textContent = 'Giliran: ' + (turn === 'suami' ? 'Suami' : 'Istri');
+      }
+
+      var cardModal = document.getElementById('card-modal');
+      var favBtn = document.getElementById('fav-card-btn');
+      function openTurnCardModal(playerLabel, tileNum) {
+        var card = cardDatabase[Math.floor(Math.random() * cardDatabase.length)];
+        var typeEl = document.getElementById('modal-card-type');
+        typeEl.textContent = card.type;
+        typeEl.className = 'font-label text-label-sm rounded-full px-3 py-1 ' + card.badge;
+        document.getElementById('modal-turn-info').textContent = playerLabel + ' · Petak ' + tileNum;
+        document.getElementById('modal-card-prompt').textContent = card.prompt;
+        document.getElementById('modal-card-hint').textContent = card.hint;
+        favBtn.querySelector('span').textContent = 'favorite_border';
+        cardModal.classList.remove('hidden');
+      }
+
+      document.getElementById('close-card-modal').addEventListener('click', function () {
+        cardModal.classList.add('hidden');
+      });
+      favBtn.addEventListener('click', function () {
+        var icon = favBtn.querySelector('span');
+        icon.textContent = icon.textContent === 'favorite' ? 'favorite_border' : 'favorite';
+      });
+
+      document.getElementById('roll-dice-btn').addEventListener('click', function () {
+        var roll = Math.floor(Math.random() * 6) + 1;
+        var diceFace = document.getElementById('dice-face');
+        diceFace.classList.add('scale-110', 'rotate-12');
+        setTimeout(function () { diceFace.classList.remove('scale-110', 'rotate-12'); }, 220);
+        renderDice(roll);
+
+        var playerLabel = turn === 'suami' ? 'Suami' : 'Istri';
+        var nextPos = Math.min(36, pos[turn] + roll);
+        var msg = playerLabel + ' dapat dadu ' + roll + ', maju ke petak ' + nextPos + '.';
+        if (ladders[nextPos]) {
+          msg = playerLabel + ' naik tangga ke petak ' + ladders[nextPos] + '!';
+          nextPos = ladders[nextPos];
+        } else if (snakes[nextPos]) {
+          msg = playerLabel + ' kena ular, turun ke petak ' + snakes[nextPos] + '.';
+          nextPos = snakes[nextPos];
+        } else if (nextPos === 36) {
+          msg = playerLabel + ' sampai di Petak 36! Menang!';
+        }
+        pos[turn] = nextPos;
+        turn = turn === 'suami' ? 'istri' : 'suami';
+        document.getElementById('snl-event-text').textContent = msg;
+        renderBoard();
+        openTurnCardModal(playerLabel, nextPos);
+      });
+
+      document.getElementById('reset-board-btn').addEventListener('click', function () {
+        pos = { suami: 1, istri: 1 };
+        turn = 'suami';
+        renderDice(1);
+        document.getElementById('snl-event-text').textContent = 'Permainan diulang dari Petak 1!';
+        renderBoard();
+      });
+
+      renderDice(5);
+      renderBoard();
+    })();
+  </script>
+
+
+</body></html>

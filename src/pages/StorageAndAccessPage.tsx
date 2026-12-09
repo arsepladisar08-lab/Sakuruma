@@ -1,18 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import {
-  CheckCircle2,
-  Cloud,
-  Copy,
-  Database,
-  Download,
-  ExternalLink,
-  Plus,
-  Shield,
-  Trash2,
-} from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { formatDateTimeId, formatIdr } from '../lib/format';
 import { setActiveGasApiUrl } from '../lib/gasClient';
+import { MatIcon } from '../components/ui/StitchGraphics';
 import {
   deleteTrialTransaction,
   fetchTrialTransactions,
@@ -56,6 +46,7 @@ export default function StorageAndAccessPage() {
 
   // Super Admin platform stats (aggregate only, zero personal transaction peek)
   const [adminStats, setAdminStats] = useState<PlatformAdminStats | null>(null);
+  const [copiedCode, setCopiedCode] = useState(false);
 
   const loadTrial = useCallback(async () => {
     if (!user?.family_id) return;
@@ -85,6 +76,8 @@ export default function StorageAndAccessPage() {
     if (!user?.invite_code) return;
     try {
       await navigator.clipboard.writeText(user.invite_code);
+      setCopiedCode(true);
+      window.setTimeout(() => setCopiedCode(false), 1800);
       showToast(`Kode undangan ${user.invite_code} disalin.`, 'success');
     } catch {
       showToast('Gagal menyalin kode. Salin manual dari layar.', 'info');
@@ -192,7 +185,10 @@ export default function StorageAndAccessPage() {
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <h1 className="text-xl font-bold tracking-tight text-ink sm:text-2xl">
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-accent">
+          Privasi &amp; Database Rumah
+        </p>
+        <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-ink sm:text-[28px] sm:leading-[34px]">
           Penyimpanan Data &amp; Keluarga
         </h1>
         <p className="mt-1 text-sm text-muted">
@@ -203,10 +199,10 @@ export default function StorageAndAccessPage() {
 
       {/* Super Admin Platform Panel (STRICTLY arsepladisar08@gmail.com) */}
       {isSuperAdmin && adminStats && (
-        <section className="card-surface rounded-2xl border border-accent/30 bg-accent-soft/40 p-5">
-          <div className="flex items-center gap-2 text-accent">
-            <Shield className="h-5 w-5" />
-            <h2 className="text-sm font-bold uppercase tracking-wider">
+        <section className="card-surface rounded-2xl border border-pastel-peach-line bg-pastel-peach/45 p-5">
+          <div className="flex items-center gap-2 text-pastel-peach-ink">
+            <MatIcon name="shield" size={20} />
+            <h2 className="text-xs font-bold uppercase tracking-wider sm:text-sm">
               Panel Admin Utama Sakuruma (Agregat Tanpa Intip Transaksi)
             </h2>
           </div>
@@ -251,20 +247,20 @@ export default function StorageAndAccessPage() {
             </strong>
           </p>
           <span
-            className={`mt-2 inline-flex w-fit items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
+            className={`mt-2 inline-flex w-fit items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
               storageMode === 'BYO_SHEETS'
-                ? 'bg-income-soft text-income'
-                : 'bg-warning-soft text-warning'
+                ? 'border-pastel-sage-line bg-pastel-sage text-pastel-sage-ink'
+                : 'border-pastel-butter-line bg-pastel-butter text-pastel-butter-ink'
             }`}
           >
             {storageMode === 'BYO_SHEETS' ? (
               <>
-                <CheckCircle2 className="h-3.5 w-3.5" />
+                <MatIcon name="check_circle" size={16} />
                 <span>Database Aktif: Google Sheets Pribadi (Unlimited)</span>
               </>
             ) : (
               <>
-                <Cloud className="h-3.5 w-3.5" />
+                <MatIcon name="cloud" size={16} />
                 <span>Mode Uji Coba ({trialRows.length}/{trialLimit} transaksi)</span>
               </>
             )}
@@ -272,21 +268,21 @@ export default function StorageAndAccessPage() {
         </div>
 
         {user?.invite_code && (
-          <div className="flex flex-col justify-center gap-2 rounded-2xl border border-line bg-canvas p-4">
-            <span className="text-xs font-semibold text-muted">
+          <div className="flex flex-col justify-center gap-2 rounded-2xl border border-pastel-sky-line bg-pastel-sky/40 p-4">
+            <span className="text-xs font-semibold text-pastel-sky-ink">
               Kode Undangan Keluarga (untuk Istri &amp; Anak)
             </span>
             <div className="flex items-center justify-between gap-2">
-              <code className="font-mono text-lg font-bold tracking-widest text-accent">
+              <code className="font-mono text-lg font-bold tracking-widest text-ink">
                 {user.invite_code}
               </code>
               <button
                 type="button"
                 onClick={() => void copyInviteCode()}
-                className="tactile inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-ink hover:bg-accent-soft hover:text-accent"
+                className="tactile inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 text-xs font-semibold text-ink shadow-xs hover:bg-accent-soft hover:text-accent"
               >
-                <Copy className="h-3.5 w-3.5" />
-                <span>Salin</span>
+                <MatIcon name={copiedCode ? 'check' : 'content_copy'} size={16} />
+                <span>{copiedCode ? 'Tersalin!' : 'Salin'}</span>
               </button>
             </div>
           </div>
@@ -299,7 +295,7 @@ export default function StorageAndAccessPage() {
           <div className="flex items-start justify-between gap-3">
             <div>
               <h2 className="flex items-center gap-2 text-base font-bold text-ink">
-                <Database className="h-5 w-5 text-accent" />
+                <MatIcon name="database" size={20} className="text-accent" />
                 <span>Hubungkan Google Sheets &amp; Drive Pribadi (Gratis Selamanya)</span>
               </h2>
               <p className="mt-1 text-xs leading-relaxed text-muted">
@@ -362,9 +358,9 @@ export default function StorageAndAccessPage() {
               <button
                 type="submit"
                 disabled={savingConn}
-                className="tactile inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-accent px-5 text-xs font-semibold text-accent-on hover:opacity-95 disabled:opacity-50"
+                className="tactile inline-flex min-h-[44px] items-center gap-2 rounded-full bg-accent px-5 text-xs font-semibold text-accent-on shadow-sm hover:opacity-95 disabled:opacity-50"
               >
-                <ExternalLink className="h-4 w-4" />
+                <MatIcon name="open_in_new" size={18} />
                 <span>{savingConn ? 'Menyimpan...' : 'Aktifkan Google Sheets Pribadi'}</span>
               </button>
 
@@ -372,9 +368,9 @@ export default function StorageAndAccessPage() {
                 <button
                   type="button"
                   onClick={handleExportTrialCsv}
-                  className="tactile inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line bg-canvas px-4 text-xs font-semibold text-ink hover:bg-elevated"
+                  className="tactile inline-flex min-h-[44px] items-center gap-2 rounded-full border border-line bg-canvas px-4 text-xs font-semibold text-ink hover:bg-elevated"
                 >
-                  <Download className="h-4 w-4 text-accent" />
+                  <MatIcon name="download" size={18} className="text-accent" />
                   <span>Unduh CSV Data Uji Coba ({trialRows.length})</span>
                 </button>
               )}
@@ -384,7 +380,7 @@ export default function StorageAndAccessPage() {
                   type="button"
                   onClick={() => void handleSwitchBackTrial()}
                   disabled={savingConn}
-                  className="tactile inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line bg-canvas px-4 text-xs font-semibold text-muted hover:text-ink"
+                  className="tactile inline-flex min-h-[44px] items-center gap-2 rounded-full border border-line bg-canvas px-4 text-xs font-semibold text-muted hover:text-ink"
                 >
                   <span>Kembali ke Mode Uji Coba</span>
                 </button>
@@ -464,9 +460,9 @@ export default function StorageAndAccessPage() {
           <button
             type="submit"
             disabled={savingTx || trialRows.length >= trialLimit}
-            className="tactile inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-semibold text-accent-on hover:opacity-95 disabled:opacity-50"
+            className="tactile inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-accent px-4 text-xs font-semibold text-accent-on shadow-sm hover:opacity-95 disabled:opacity-50"
           >
-            <Plus className="h-4 w-4" />
+            <MatIcon name="add" size={18} />
             <span>{savingTx ? 'Menyimpan...' : 'Catat Uji Coba'}</span>
           </button>
         </form>
@@ -508,7 +504,7 @@ export default function StorageAndAccessPage() {
                     aria-label="Hapus transaksi uji coba"
                     className="tactile flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-expense-soft hover:text-expense"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <MatIcon name="delete" size={16} />
                   </button>
                 </div>
               </li>
