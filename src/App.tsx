@@ -3,6 +3,7 @@ import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { AppProvider, useApp } from './context/AppContext';
 import { AppShell } from './components/layout/AppShell';
 import { TransactionDrawer } from './components/tx/TransactionDrawer';
+import { PinLockScreen } from './components/security/PinLockScreen';
 import { LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { EASE_PREMIUM } from './components/ui/MotionPrimitives';
@@ -27,7 +28,7 @@ function TabFallback() {
 }
 
 function SakurumaRouter() {
-  const { user, authLoading, activeTab } = useApp();
+  const { user, authLoading, activeTab, pinLocked, pinSetupOpen, unlockWithPin, completePinSetup, skipPinSetup, logout } = useApp();
 
   if (authLoading) {
     return (
@@ -39,6 +40,17 @@ function SakurumaRouter() {
 
   if (!user) {
     return <LoginPage />;
+  }
+
+  if (pinLocked) {
+    return (
+      <PinLockScreen
+        mode="unlock"
+        user={user}
+        onSuccess={unlockWithPin}
+        onLogout={logout}
+      />
+    );
   }
 
   return (
@@ -65,6 +77,15 @@ function SakurumaRouter() {
         </AnimatePresence>
       </Suspense>
       <TransactionDrawer />
+      {pinSetupOpen && (
+        <PinLockScreen
+          mode="setup"
+          user={user}
+          onSuccess={completePinSetup}
+          onSkipSetup={skipPinSetup}
+          onLogout={logout}
+        />
+      )}
     </AppShell>
   );
 }

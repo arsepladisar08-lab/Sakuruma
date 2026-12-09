@@ -5,6 +5,7 @@ import { formatMonthLabel, shiftMonthKey } from '../../lib/format';
 import { IS_SIMULATION_MODE } from '../../lib/gasClient';
 import type { ScopeFilter } from '../../types/contract';
 import { SakurumaLogo } from '../ui/SakurumaLogo';
+import { OfflineIndicator, PWAInstallButton } from '../pwa/PwaControls';
 import { MatIcon } from '../ui/StitchGraphics';
 import { EASE_PREMIUM, SPRING_SNAPPY } from '../ui/MotionPrimitives';
 
@@ -35,6 +36,9 @@ export function AppShell({ children }: AppShellProps) {
     maskAmounts,
     toggleMaskAmounts,
     openQuickEntry,
+    hasRegisteredPin,
+    lockAppNow,
+    openPinSetup,
     logout,
     toast,
   } = useApp();
@@ -86,7 +90,7 @@ export function AppShell({ children }: AppShellProps) {
   };
 
   return (
-    <div className="min-h-screen bg-canvas text-ink">
+    <div className="pwa-safe-x min-h-[100dvh] bg-canvas text-ink">
       {/* Fixed 240px Desktop Left Sidebar (Stitch 1:1, with optional Ctrl+B rail collapse) */}
       <aside
         aria-label="Navigasi utama"
@@ -193,6 +197,15 @@ export function AppShell({ children }: AppShellProps) {
             </button>
             <button
               type="button"
+              onClick={hasRegisteredPin ? lockAppNow : openPinSetup}
+              aria-label={hasRegisteredPin ? 'Kunci aplikasi dengan PIN' : 'Atur PIN cepat 6 digit'}
+              title={hasRegisteredPin ? 'Kunci layar (PIN)' : 'Atur PIN cepat'}
+              className="tactile inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl px-3 text-muted transition-colors hover:bg-accent-soft hover:text-accent"
+            >
+              <MatIcon name={hasRegisteredPin ? 'lock' : 'pin'} size={20} />
+            </button>
+            <button
+              type="button"
               onClick={logout}
               aria-label="Keluar dari Sakuruma"
               title="Keluar"
@@ -206,7 +219,7 @@ export function AppShell({ children }: AppShellProps) {
 
       {/* Main Content Column */}
       <div
-        className={`flex min-h-screen flex-col pb-24 transition-[padding] duration-200 ease-out md:pb-10 ${
+        className={`flex min-h-[100dvh] flex-col pb-[calc(6rem+env(safe-area-inset-bottom,0px))] transition-[padding] duration-200 ease-out md:pb-10 ${
           sidebarCollapsed ? 'md:pl-[76px]' : 'md:pl-[240px]'
         }`}
       >
@@ -281,6 +294,8 @@ export function AppShell({ children }: AppShellProps) {
               })}
             </div>
 
+            <PWAInstallButton />
+
             <button
               type="button"
               onClick={toggleMaskAmounts}
@@ -304,7 +319,7 @@ export function AppShell({ children }: AppShellProps) {
         </header>
 
         {/* Mobile 56px Compact Header (Stitch 1:1) */}
-        <header className="sticky top-0 z-20 flex min-h-[56px] items-center justify-between gap-2 border-b border-line bg-surface px-4 py-1.5 md:hidden">
+        <header className="pwa-safe-top sticky top-0 z-20 flex min-h-[56px] items-center justify-between gap-2 border-b border-line bg-surface px-4 py-1.5 md:hidden">
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-on">
               <SakurumaLogo className="h-[18px] w-[18px]" />
@@ -313,6 +328,7 @@ export function AppShell({ children }: AppShellProps) {
           </div>
 
           <div className="flex items-center gap-1.5">
+            <PWAInstallButton compact />
             {activeTab === 'dashboard' && (
               <button
                 type="button"
@@ -417,7 +433,7 @@ export function AppShell({ children }: AppShellProps) {
         </div>
 
         {/* Main Workspace Container */}
-        <main className="mx-auto flex w-full max-w-[1200px] flex-1 flex-col px-4 py-4 md:px-6 md:py-6">
+        <main className="mx-auto flex w-full max-w-[1360px] flex-1 flex-col px-4 py-4 md:px-6 md:py-6">
           {children}
         </main>
       </div>
@@ -572,6 +588,22 @@ export function AppShell({ children }: AppShellProps) {
                 type="button"
                 onClick={() => {
                   setMoreOpen(false);
+                  if (hasRegisteredPin) {
+                    lockAppNow();
+                  } else {
+                    openPinSetup();
+                  }
+                }}
+                className="tactile flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-line bg-canvas px-4 text-xs font-semibold text-ink hover:bg-accent-soft hover:text-accent"
+              >
+                <MatIcon name={hasRegisteredPin ? 'lock' : 'pin'} size={18} />
+                <span>{hasRegisteredPin ? 'Kunci Aplikasi (PIN Cepat)' : 'Atur PIN Cepat 6 Digit'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreOpen(false);
                   void logout();
                 }}
                 className="tactile flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-line bg-canvas px-4 text-xs font-semibold text-expense hover:bg-expense-soft"
@@ -587,7 +619,7 @@ export function AppShell({ children }: AppShellProps) {
       {/* Fixed 5-Slot Mobile Bottom Navigation Bar (Stitch 1:1) */}
       <nav
         aria-label="Navigasi bawah"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 items-center border-t border-line bg-surface px-2 py-1.5 md:hidden"
+        className="pwa-safe-bottom fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 items-center border-t border-line bg-surface px-2 py-1.5 md:hidden"
       >
         <button
           type="button"
@@ -648,6 +680,8 @@ export function AppShell({ children }: AppShellProps) {
           <span className="text-[11px] font-medium">Lainnya</span>
         </button>
       </nav>
+
+      <OfflineIndicator />
 
       {/* Toast Notification */}
       <AnimatePresence>

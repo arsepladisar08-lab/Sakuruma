@@ -3,6 +3,13 @@ import { useApp } from '../context/AppContext';
 import { callGas, GOOGLE_CLIENT_ID, IS_SIMULATION_MODE, isGasSuccess } from '../lib/gasClient';
 import type { UserProfile } from '../types/contract';
 import { SakurumaLogo } from '../components/ui/SakurumaLogo';
+import { PWAInstallButton } from '../components/pwa/PwaControls';
+import {
+  fetchMySupabaseProfile,
+  signInSupabaseEmail,
+  signInSupabaseGoogle,
+  signUpSupabaseEmail,
+} from '../lib/supabaseClient';
 import { MatIcon, PocketWalletIllustration } from '../components/ui/StitchGraphics';
 
 interface GisCredentialResponse {
@@ -48,6 +55,11 @@ export function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [gisError, setGisError] = useState<string | null>(null);
+  const [authMode, setAuthMode] = useState<'gas' | 'supabase'>('gas');
+  const [sbIsSignup, setSbIsSignup] = useState(false);
+  const [sbFullName, setSbFullName] = useState('');
+  const [sbPassword, setSbPassword] = useState('');
+  const [sbInfo, setSbInfo] = useState<string | null>(null);
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
 
   const handleGoogleCredential = useCallback(
@@ -171,10 +183,67 @@ export function LoginPage() {
     }
   };
 
+  const handleSupabaseSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setSbInfo(null);
+    if (!email.trim() || sbPassword.length < 6) {
+      setError('Email wajib diisi dan kata sandi minimal 6 karakter.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const authRes = sbIsSignup
+        ? await signUpSupabaseEmail(email, sbPassword, sbFullName)
+        : await signInSupabaseEmail(email, sbPassword);
+
+      if (authRes.error) {
+        setError(authRes.error.message || 'Gagal autentikasi Supabase.');
+        setLoading(false);
+        return;
+      }
+
+      const sbUser = authRes.data.user;
+      if (!authRes.data.session || !sbUser) {
+        setSbInfo('Akun dibuat. Jika Confirm Email masih aktif di Supabase, silakan konfirmasi email lalu masuk.');
+        setLoading(false);
+        return;
+      }
+
+      const profile = await fetchMySupabaseProfile(sbUser.id);
+      const mapped: UserProfile = {
+        user_id: sbUser.id,
+        email: profile?.email || sbUser.email || email.trim(),
+        display_name:
+          profile?.display_name || sbFullName.trim() || (sbUser.email || 'Anggota').split('@')[0],
+        role: profile?.role === 'ADMIN' ? 'ADMIN' : 'MEMBER',
+        status: 'ACTIVE',
+        created_at: profile?.created_at || new Date().toISOString(),
+        last_login_at: new Date().toISOString(),
+      };
+      setLoading(false);
+      loginSuccess(authRes.data.session.access_token, mapped);
+    } catch {
+      setError('Tidak dapat terhubung ke server Supabase.');
+      setLoading(false);
+    }
+  };
+
+  const handleSupabaseGoogle = async () => {
+    setError(null);
+    setLoading(true);
+    const { error: oauthErr } = await signInSupabaseGoogle();
+    if (oauthErr) {
+      setError(oauthErr.message || 'Gagal membuka login Google via Supabase.');
+      setLoading(false);
+    }
+  };
+
   return (
-    <div className="relative grid min-h-screen w-full grid-cols-1 bg-canvas text-ink lg:grid-cols-12">
+    <div className="pwa-safe-top pwa-safe-bottom relative grid min-h-[100dvh] w-full grid-cols-1 bg-canvas text-ink lg:grid-cols-12">
       {/* Top-right Light/Dark Theme Switcher (Stitch 1:1) */}
-      <div className="fixed right-3 top-3 z-30 lg:right-4 lg:top-4">
+      <div className="pwa-safe-top fixed right-3 top-3 z-30 flex items-center gap-2 lg:right-4 lg:top-4">
+        <PWAInstallButton />
         <button
           type="button"
           onClick={(e) => toggleTheme(e)}
@@ -304,7 +373,148 @@ export function LoginPage() {
             </div>
           </header>
 
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
+          {/* Hybrid Auth Mode Switcher: Keluarga (Sheets GAS) vs Akun Supabase */}
+          <div
+            role="tablist"
+            aria-label="Pilih metode autentikasi"
+            className="grid grid-cols-2 gap-1 rounded-xl border border-line bg-elevated p-1"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={authMode === 'gas'}
+              onClick={() => {
+                setAuthMode('gas');
+                setError(null);
+                setSbInfo(null);
+              }}
+              className={`tactile min-h-[38px] rounded-lg text-xs font-semibold transition-colors ${
+                authMode === 'gas' ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink'
+              }`}
+            >
+              Passphrase / Sheets
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={authMode === 'supabase'}
+              onClick={() => {
+                setAuthMode('supabase');
+                setError(null);
+                setSbInfo(null);
+              }}
+              className={`tactile min-h-[38px] rounded-lg text-xs font-semibold transition-colors ${
+                authMode === 'supabase' ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink'
+              }`}
+            >
+              Akun Supabase
+            </button>
+          </div>
+
+          {authMode === 'supabase' ? (
+            <form onSubmit={(e) => void handleSupabaseSubmit(e)} className="flex flex-col gap-3.5" noValidate>
+              {sbIsSignup && (
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="sb-name" className="text-xs font-semibold text-muted">
+                    Nama Lengkap
+                  </label>
+                  <input
+                    id="sb-name"
+                    type="text"
+                    placeholder="Nama panggilan di rumah"
+                    value={sbFullName}
+                    onChange={(e) => setSbFullName(e.target.value)}
+                    className="min-h-[48px] w-full rounded-xl border border-line bg-canvas px-3.5 text-sm text-ink transition focus:border-accent"
+                  />
+                </div>
+              )}
+
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="sb-email" className="text-xs font-semibold text-muted">
+                  Email Akun
+                </label>
+                <input
+                  id="sb-email"
+                  type="email"
+                  autoComplete="email"
+                  placeholder="nama@email.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="min-h-[48px] w-full rounded-xl border border-line bg-canvas px-3.5 text-sm text-ink transition focus:border-accent"
+                  required
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="sb-pass" className="text-xs font-semibold text-muted">
+                  Kata Sandi (min. 6 karakter)
+                </label>
+                <input
+                  id="sb-pass"
+                  type={showPass ? 'text' : 'password'}
+                  autoComplete={sbIsSignup ? 'new-password' : 'current-password'}
+                  placeholder="Masukkan kata sandi"
+                  value={sbPassword}
+                  onChange={(e) => setSbPassword(e.target.value)}
+                  className="min-h-[48px] w-full rounded-xl border border-line bg-canvas px-3.5 text-sm text-ink transition focus:border-accent"
+                  required
+                />
+              </div>
+
+              {error && (
+                <div
+                  role="alert"
+                  className="animate-pin-shake rounded-xl bg-expense-soft px-3.5 py-2.5 text-xs font-semibold text-expense"
+                >
+                  {error}
+                </div>
+              )}
+
+              {sbInfo && (
+                <div
+                  role="status"
+                  className="rounded-xl bg-income-soft px-3.5 py-2.5 text-xs font-semibold text-income"
+                >
+                  {sbInfo}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="tactile inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-accent-on transition-opacity hover:opacity-95 disabled:opacity-50"
+              >
+                {loading
+                  ? 'Memproses akun...'
+                  : sbIsSignup
+                  ? 'Daftar & Masuk Otomatis'
+                  : 'Masuk dengan Supabase'}
+              </button>
+
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => void handleSupabaseGoogle()}
+                className="tactile inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-line bg-canvas px-4 text-xs font-semibold text-ink hover:bg-elevated disabled:opacity-50"
+              >
+                <MatIcon name="account_circle" size={18} className="text-accent" />
+                <span>Lanjutkan dengan Google (Supabase OAuth)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSbIsSignup((v) => !v);
+                  setError(null);
+                  setSbInfo(null);
+                }}
+                className="text-center text-xs font-semibold text-accent hover:underline"
+              >
+                {sbIsSignup ? 'Sudah punya akun? Masuk di sini' : 'Belum punya akun? Daftar baru'}
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
             <div className="flex flex-col gap-1.5">
               <label htmlFor="login-email" className="text-xs font-semibold text-muted">
                 Email Anggota
@@ -368,8 +578,9 @@ export function LoginPage() {
               {loading ? 'Memverifikasi sesi...' : 'Masuk ke Sakuruma'}
             </button>
           </form>
+          )}
 
-          {GOOGLE_CLIENT_ID.length > 0 && (
+          {authMode === 'gas' && GOOGLE_CLIENT_ID.length > 0 && (
             <div className="flex flex-col gap-3">
               <div className="relative flex items-center justify-center">
                 <div className="w-full border-t border-line" />

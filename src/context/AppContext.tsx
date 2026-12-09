@@ -10,6 +10,21 @@ import {
   setSessionToken,
 } from '../lib/gasClient';
 import { getCurrentMonthKey } from '../lib/format';
+import {
+  dismissQuickPinPrompt,
+  hasQuickPin,
+  isQuickPinPromptDismissed,
+  isSessionUnlocked,
+  lockSessionNow,
+  markSessionUnlocked,
+  syncRemoteQuickPinHash,
+} from '../lib/appPinLock';
+import {
+  fetchMySupabaseProfile,
+  getSupabaseSession,
+  signOutSupabase,
+  supabase,
+} from '../lib/supabaseClient';
 import type { AppBootstrapData, ScopeFilter, UserProfile } from '../types/contract';
 
 export type ThemeMode = 'light' | 'dark';
@@ -53,6 +68,14 @@ interface AppContextValue {
   triggerRefresh: () => void;
   loginSuccess: (token: string, profile: UserProfile) => void;
   logout: () => Promise<void>;
+  pinLocked: boolean;
+  pinSetupOpen: boolean;
+  hasRegisteredPin: boolean;
+  unlockWithPin: () => void;
+  openPinSetup: () => void;
+  completePinSetup: () => void;
+  skipPinSetup: () => void;
+  lockAppNow: () => void;
   toast: ToastMessage | null;
   showToast: (text: string, tone?: 'success' | 'error' | 'info') => void;
 }
@@ -73,6 +96,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [scope, setScope] = useState<ScopeFilter>('ALL');
   const [refreshTick, setRefreshTick] = useState(0);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [pinLocked, setPinLocked] = useState(false);
+  const [pinSetupOpen, setPinSetupOpen] = useState(false);
+  const [hasRegisteredPin, setHasRegisteredPin] = useState(false);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerPresetGoalId, setDrawerPresetGoalId] = useState<string | null>(null);
@@ -111,6 +137,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     document.documentElement.classList.toggle('dark', theme === 'dark');
+    const metaTheme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.content = theme === 'dark' ? '#191715' : '#FAF7F2';
+    }
     try {
       localStorage.setItem(THEME_PREF_KEY, theme);
     } catch {
@@ -230,6 +260,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     (token: string, profile: UserProfile) => {
       setSessionToken(token);
       setCachedGas('auth.me', {}, { user: profile });
+      markSessionUnlocked(profile.user_id);
+      const registered = hasQuickPin(profile.user_id);
+      setHasRegisteredPin(registered);
+      setPinLocked(false);
+      setPinSetupOpen(!registered && !isQuickPinPromptDismissed(profile.user_id));
       setUser(profile);
       setActiveTab('dashboard');
       // Hangatkan cache seluruh tab di latar belakang dalam 1 request bootstrap
@@ -244,12 +279,49 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logout = useCallback(async () => {
-    await callGas('auth.logout');
+    if (user?.user_id) {
+      lockSessionNow(user.user_id);
+    }
+    await Promise.all([callGas('auth.logout'), signOutSupabase()]);
     clearSession();
     setUser(null);
+    setPinLocked(false);
+    setPinSetupOpen(false);
+    setHasRegisteredPin(false);
     setActiveTab('dashboard');
     showToast('Anda telah keluar dari Sakuruma.', 'info');
+  }, [showToast, user]);
+
+  const unlockWithPin = useCallback(() => {
+    if (user?.user_id) markSessionUnlocked(user.user_id);
+    setPinLocked(false);
+  }, [user]);
+
+  const openPinSetup = useCallback(() => {
+    setPinSetupOpen(true);
+  }, []);
+
+  const completePinSetup = useCallback(() => {
+    setHasRegisteredPin(true);
+    setPinSetupOpen(false);
+    setPinLocked(false);
+    showToast('PIN cepat 6 digit aktif. Selanjutnya cukup masuk pakai PIN.', 'success');
   }, [showToast]);
+
+  const skipPinSetup = useCallback(() => {
+    if (user?.user_id) dismissQuickPinPrompt(user.user_id);
+    setPinSetupOpen(false);
+  }, [user]);
+
+  const lockAppNow = useCallback(() => {
+    if (!user?.user_id) return;
+    if (!hasQuickPin(user.user_id)) {
+      setPinSetupOpen(true);
+      return;
+    }
+    lockSessionNow(user.user_id);
+    setPinLocked(true);
+  }, [user]);
 
   useEffect(() => {
     registerSessionExpiredHandler(() => {
@@ -266,6 +338,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // Lapisan 2 (SWR): Jika profil sesi sudah ada di cache lokal, buka aplikasi seketika (< 50ms)
     const cachedMe = getCachedGas<{ user: UserProfile }>('auth.me');
     if (cachedMe?.user) {
+      const uid = cachedMe.user.user_id;
+      const registered = hasQuickPin(uid);
+      setHasRegisteredPin(registered);
+      if (registered && !isSessionUnlocked(uid)) {
+        setPinLocked(true);
+      }
       setUser(cachedMe.user);
       setAuthLoading(false);
     }
@@ -273,6 +351,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // Sinkronisasi latar belakang 1-call app.bootstrap (dengan fallback aman ke auth.me jika backend lama)
     callGas<AppBootstrapData>('app.bootstrap', { month_key: getCurrentMonthKey() }).then((res) => {
       if (isGasSuccess(res) && res.data?.user) {
+        const uid = res.data.user.user_id;
+        const registered = hasQuickPin(uid);
+        setHasRegisteredPin(registered);
+        if (registered && !isSessionUnlocked(uid)) {
+          setPinLocked(true);
+        }
         setUser(res.data.user);
         setAuthLoading(false);
         setRefreshTick((t) => t + 1);
@@ -299,6 +383,77 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setAuthLoading(false);
     });
   }, [showToast]);
+
+  // Sinkronisasi sesi Supabase Auth & hash PIN lintas perangkat (Google Sheets tetap database utama)
+  useEffect(() => {
+    let active = true;
+
+    const hydrateFromSupabase = async () => {
+      const sbSession = await getSupabaseSession();
+      if (!active || !sbSession?.user) return;
+
+      const sbUser = sbSession.user;
+      const profile = await fetchMySupabaseProfile(sbUser.id);
+      if (!active) return;
+
+      const effectiveUserId = user?.user_id || sbUser.id;
+      if (profile?.quick_pin_hash) {
+        syncRemoteQuickPinHash(effectiveUserId, profile.quick_pin_hash);
+        setHasRegisteredPin(true);
+        if (!isSessionUnlocked(effectiveUserId)) {
+          setPinLocked(true);
+        }
+      }
+
+      if (!getSessionToken() && !user) {
+        const mappedProfile: UserProfile = {
+          user_id: sbUser.id,
+          email: profile?.email || sbUser.email || '',
+          display_name:
+            profile?.display_name ||
+            String(sbUser.user_metadata?.full_name || sbUser.email || 'Anggota'),
+          role: profile?.role === 'ADMIN' ? 'ADMIN' : 'MEMBER',
+          status: 'ACTIVE',
+          created_at: profile?.created_at || sbUser.created_at || new Date().toISOString(),
+          last_login_at: new Date().toISOString(),
+        };
+        setUser(mappedProfile);
+        setAuthLoading(false);
+      }
+    };
+
+    void hydrateFromSupabase();
+    const { data: authSub } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) {
+        void hydrateFromSupabase();
+      }
+    });
+
+    return () => {
+      active = false;
+      authSub.subscription.unsubscribe();
+    };
+  }, [user]);
+
+  // Kunci otomatis jika PWA ditinggal di latar belakang > 5 menit (ketika PIN cepat aktif)
+  useEffect(() => {
+    if (!user?.user_id || !hasRegisteredPin) return;
+    let hiddenAt = 0;
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenAt = Date.now();
+      } else if (document.visibilityState === 'visible' && hiddenAt > 0) {
+        const elapsed = Date.now() - hiddenAt;
+        hiddenAt = 0;
+        if (elapsed >= 5 * 60 * 1000) {
+          lockSessionNow(user.user_id);
+          setPinLocked(true);
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [user, hasRegisteredPin]);
 
   return (
     <AppContext.Provider
@@ -330,6 +485,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         triggerRefresh,
         loginSuccess,
         logout,
+        pinLocked,
+        pinSetupOpen,
+        hasRegisteredPin,
+        unlockWithPin,
+        openPinSetup,
+        completePinSetup,
+        skipPinSetup,
+        lockAppNow,
         toast,
         showToast,
       }}

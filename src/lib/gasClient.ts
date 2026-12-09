@@ -39,13 +39,13 @@ export function registerSessionExpiredHandler(fn: () => void): void {
 export function getSessionToken(): string | null {
   if (memoryToken) return memoryToken;
   try {
-    const stored = sessionStorage.getItem(SESSION_KEY);
+    const stored = localStorage.getItem(SESSION_KEY) || sessionStorage.getItem(SESSION_KEY);
     if (stored) {
       memoryToken = stored;
       return stored;
     }
   } catch {
-    // Ignore restricted sessionStorage environments
+    // Ignore restricted storage environments
   }
   return null;
 }
@@ -54,12 +54,14 @@ export function setSessionToken(token: string | null): void {
   memoryToken = token;
   try {
     if (token) {
+      localStorage.setItem(SESSION_KEY, token);
       sessionStorage.setItem(SESSION_KEY, token);
     } else {
+      localStorage.removeItem(SESSION_KEY);
       sessionStorage.removeItem(SESSION_KEY);
     }
   } catch {
-    // Ignore restricted sessionStorage environments
+    // Ignore restricted storage environments
   }
 }
 
