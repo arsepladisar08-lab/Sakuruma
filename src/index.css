@@ -173,10 +173,18 @@
 }
 
 .tactile {
-  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease-out, opacity 150ms ease-out;
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms ease-out,
+    border-color 180ms ease-out,
+    box-shadow 200ms ease-out,
+    opacity 150ms ease-out;
+}
+.tactile:hover:not(:disabled) {
+  transform: translateY(-1px);
 }
 .tactile:active:not(:disabled) {
-  transform: scale(0.98);
+  transform: scale(0.972);
 }
 
 /* Micro-Interaction Keyframes */

@@ -3,21 +3,14 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useApp } from '../context/AppContext';
 import { callGas, getCachedGas, isGasSuccess } from '../lib/gasClient';
 import { newIdempotencyKey } from '../lib/format';
-import { cycleDeckIndex } from '../lib/stitchHelpers';
 import { getLocalDateKey, getPromptById, pickDailyPromptByDate } from '../data/familyPrompts';
-import { FAMILY_CARDS, FAMILY_DECKS } from '../data/familyDecks';
 import type {
   DailyDaySnapshot,
-  FamilyCardItem,
   FamilyDailyStateData,
-  FamilyDeckId,
   FamilyFavoritesData,
 } from '../types/family';
 import {
-  BOARD_ORDER,
   DICE_PIP_LAYOUTS,
-  LADDERS,
-  SNAKES,
   SNL_CARDS,
   type SnlCardItem,
   type SnlGameState,
@@ -26,19 +19,18 @@ import {
   pickTurnCard,
   resolveSnakesLaddersTurn,
 } from '../lib/snakesLadders';
+import { SnakesLaddersBoard } from '../components/family/SnakesLaddersBoard';
 import { MatIcon } from '../components/ui/StitchGraphics';
 import {
   EASE_PREMIUM,
+  SPRING_PLAYFUL,
   SPRING_SNAPPY,
   SegmentedTabs,
   StaggerContainer,
   StaggerItem,
 } from '../components/ui/MotionPrimitives';
-import { SwipeableCardStack } from '../components/ui/SwipeableCardStack';
 
 type HubTab = 'daily' | 'board';
-type BoardSubView = 'snl' | 'decks';
-type DeckFilter = 'all' | 'favorites' | FamilyDeckId;
 
 const SNL_TONE_CLASSES: Record<SnlCardItem['tone'], string> = {
   peach: 'border-pastel-peach-line bg-pastel-peach text-pastel-peach-ink',
@@ -115,11 +107,14 @@ export default function FamilyHubPage() {
   const [submittingAnswer, setSubmittingAnswer] = useState<boolean>(false);
   const [expandedDateKey, setExpandedDateKey] = useState<string | null>(null);
 
-  // --- Bagian B: Ular Tangga Mini 6x6 + Deck Kartu Percakapan ---
-  const [boardView, setBoardView] = useState<BoardSubView>('snl');
+  // --- Bagian B: Ular Tangga Mini 6x6 ---
+  const [snlStarted, setSnlStarted] = useState<boolean>(false);
   const [snlState, setSnlState] = useState<SnlGameState>(() => createInitialSnlState());
   const [snlRolling, setSnlRolling] = useState<boolean>(false);
   const [lastSnlCardId, setLastSnlCardId] = useState<string | null>(null);
+  const [lastEventKind, setLastEventKind] = useState<'move' | 'ladder' | 'snake' | 'win' | null>(
+    null
+  );
   const [activeSnlTurn, setActiveSnlTurn] = useState<{
     card: SnlCardItem;
     actorLabel: string;
@@ -127,11 +122,7 @@ export default function FamilyHubPage() {
     eventKind: 'move' | 'ladder' | 'snake' | 'win';
   } | null>(null);
 
-  const [deckFilter, setDeckFilter] = useState<DeckFilter>('all');
   const [favoriteIds, setFavoriteIds] = useState<string[]>(() => loadLocalFavorites());
-  const [cardIndex, setCardIndex] = useState<number>(0);
-  const [showFollowUp, setShowFollowUp] = useState<boolean>(false);
-  const [passPhoneMode, setPassPhoneMode] = useState<boolean>(false);
 
   const loadDailyState = useCallback(async () => {
     const cached = getCachedGas<FamilyDailyStateData>('family.daily_state', {
@@ -204,46 +195,6 @@ export default function FamilyHubPage() {
     }
   };
 
-  // --- Logika Deck Kartu ---
-  const filteredCards: FamilyCardItem[] = useMemo(() => {
-    if (deckFilter === 'all') return [...FAMILY_CARDS];
-    if (deckFilter === 'favorites') {
-      const set = new Set(favoriteIds);
-      return FAMILY_CARDS.filter((c) => set.has(c.card_id));
-    }
-    return FAMILY_CARDS.filter((c) => c.deck_id === deckFilter);
-  }, [deckFilter, favoriteIds]);
-
-  useEffect(() => {
-    setCardIndex(0);
-    setShowFollowUp(false);
-  }, [deckFilter]);
-
-  const safeIndex = filteredCards.length > 0 ? cardIndex % filteredCards.length : 0;
-
-  const handleIndexChange = (nextIndex: number) => {
-    setCardIndex(nextIndex);
-    setShowFollowUp(false);
-  };
-
-  const handleNextCard = () => {
-    if (filteredCards.length <= 1) return;
-    setCardIndex((prev) => cycleDeckIndex(prev, 1, filteredCards.length));
-    setShowFollowUp(false);
-  };
-
-  const handlePrevCard = () => {
-    if (filteredCards.length <= 1) return;
-    setCardIndex((prev) => cycleDeckIndex(prev, -1, filteredCards.length));
-    setShowFollowUp(false);
-  };
-
-  const handleRandomCard = () => {
-    if (filteredCards.length <= 1) return;
-    setCardIndex(secureRandomIndex(filteredCards.length, safeIndex));
-    setShowFollowUp(false);
-  };
-
   const handleToggleFavoriteById = async (cardId: string, deckId: string) => {
     const exists = favoriteIds.includes(cardId);
     const optimistic = exists
@@ -262,17 +213,22 @@ export default function FamilyHubPage() {
     }
   };
 
-  const handleToggleFavorite = async (card: FamilyCardItem) => {
-    await handleToggleFavoriteById(card.card_id, card.deck_id);
+  const handleStartSnl = () => {
+    setSnlState(createInitialSnlState());
+    setLastEventKind(null);
+    setActiveSnlTurn(null);
+    setSnlRolling(false);
+    setSnlStarted(true);
   };
 
   const handleRollDice = () => {
-    if (snlRolling || activeSnlTurn) return;
+    if (!snlStarted || snlRolling || activeSnlTurn) return;
     setSnlRolling(true);
     const roll = secureRandomIndex(6) + 1;
     window.setTimeout(() => {
       const resolution = resolveSnakesLaddersTurn(snlState, roll);
       setSnlState(resolution.nextState);
+      setLastEventKind(resolution.eventKind);
       setSnlRolling(false);
       const pickedCard = pickTurnCard(SNL_CARDS, lastSnlCardId, (len) => secureRandomIndex(len));
       setLastSnlCardId(pickedCard.card_id);
@@ -283,13 +239,14 @@ export default function FamilyHubPage() {
           finalTile: resolution.finalTile,
           eventKind: resolution.eventKind,
         });
-      }, 280);
-    }, 360);
+      }, 340);
+    }, 380);
   };
 
   const handleResetSnl = () => {
     setSnlRolling(false);
     setActiveSnlTurn(null);
+    setLastEventKind(null);
     setSnlState(createInitialSnlState());
   };
 
@@ -603,501 +560,231 @@ export default function FamilyHubPage() {
         )}
 
         {/* =================================================================== */}
-        {/* TAB 2: ULAR TANGGA MINI 6x6 + DECK KARTU PERCAKAPAN                 */}
+        {/* TAB 2: ULAR TANGGA MINI 6x6                                         */}
         {/* =================================================================== */}
         {hubTab === 'board' && (
           <motion.section
             key="family-tab-board"
-            initial={{ opacity: 0, y: 8 }}
+            initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.22, ease: EASE_PREMIUM }}
-            className="flex flex-col gap-5"
+            transition={{ duration: 0.24, ease: EASE_PREMIUM }}
+            className="mx-auto flex w-full max-w-[640px] flex-col gap-4"
           >
-            {/* Sub-View Switcher: Papan 6x6 vs Deck Kartu */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="inline-flex items-center gap-1 rounded-full border border-line bg-elevated p-1">
-                <button
-                  type="button"
-                  onClick={() => setBoardView('snl')}
-                  className={`tactile inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition-colors ${
-                    boardView === 'snl'
-                      ? 'bg-surface text-ink shadow-sm'
-                      : 'text-muted hover:text-ink'
-                  }`}
+            {/* Playful Start Banner OR Active Dice & Turn Controls — Positioned ABOVE the Mini Board */}
+            <AnimatePresence mode="wait" initial={false}>
+              {!snlStarted ? (
+                <motion.div
+                  key="snl-start-card"
+                  initial={{ opacity: 0, y: -8, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -10, scale: 0.97 }}
+                  transition={SPRING_PLAYFUL}
+                  className="card-surface relative overflow-hidden rounded-[24px] border-pastel-peach-line/90 bg-gradient-to-br from-pastel-peach/45 via-surface to-pastel-butter/40 p-5 sm:p-6"
                 >
-                  <MatIcon name="casino" size={16} className="text-accent" />
-                  <span>Papan 6×6</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setBoardView('decks')}
-                  className={`tactile inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition-colors ${
-                    boardView === 'decks'
-                      ? 'bg-surface text-ink shadow-sm'
-                      : 'text-muted hover:text-ink'
-                  }`}
-                >
-                  <MatIcon name="style" size={16} className="text-pastel-lavender-ink" />
-                  <span>Deck Kartu ({FAMILY_CARDS.length})</span>
-                </button>
-              </div>
-
-              {boardView === 'snl' && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-pastel-peach-line bg-pastel-peach px-3 py-1 text-xs font-semibold text-pastel-peach-ink">
-                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent text-[10px] font-bold text-accent-on">
-                      S
-                    </span>
-                    <span className="tabular-nums">Petak {snlState.positions.suami}/36</span>
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-pastel-lavender-line bg-pastel-lavender px-3 py-1 text-xs font-semibold text-pastel-lavender-ink">
-                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-pastel-lavender-ink text-[10px] font-bold text-white">
-                      I
-                    </span>
-                    <span className="tabular-nums">Petak {snlState.positions.istri}/36</span>
-                  </span>
-                </div>
-              )}
-            </div>
-
-            {boardView === 'snl' ? (
-              <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
-                {/* 6x6 Zigzag Snakes & Ladders Board (7 cols) */}
-                <div className="card-surface flex flex-col gap-4 rounded-[22px] p-4 sm:p-6 lg:col-span-7">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-col">
-                      <h2 className="text-base font-bold text-ink sm:text-lg">
-                        Papan Ular Tangga Mini
-                      </h2>
-                      <p className="text-xs text-muted">
-                        Setiap lemparan dadu memunculkan 1 kartu obrolan atau tantangan terkunci.
-                      </p>
+                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-start gap-3.5">
+                      <motion.span
+                        animate={{ rotate: [0, -8, 8, 0] }}
+                        transition={{ duration: 2.8, repeat: Infinity, repeatDelay: 2, ease: 'easeInOut' }}
+                        className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-pastel-peach-line bg-surface text-accent shadow-sm"
+                      >
+                        <MatIcon name="casino" size={26} />
+                      </motion.span>
+                      <div className="flex flex-col gap-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h2 className="text-base font-extrabold tracking-tight text-ink sm:text-lg">
+                            Ular Tangga Keluarga
+                          </h2>
+                          <span className="inline-flex items-center gap-1 rounded-full bg-surface/90 px-2.5 py-0.5 text-[11px] font-bold text-pastel-peach-ink shadow-xs">
+                            <span>S vs I</span>
+                          </span>
+                        </div>
+                        <p className="text-xs leading-relaxed text-muted">
+                          Main berdua di satu layar! Lempar dadu, panjat tangga, hindari ular, dan
+                          buka kartu obrolan seru setiap giliran.
+                        </p>
+                      </div>
                     </div>
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-accent/30 bg-accent-soft px-3 py-1 text-xs font-bold text-accent">
-                      <MatIcon name="stars" size={15} />
+
+                    <motion.button
+                      type="button"
+                      data-testid="snl-start-btn"
+                      whileHover={{ y: -2, scale: 1.02 }}
+                      whileTap={{ scale: 0.96 }}
+                      transition={SPRING_SNAPPY}
+                      onClick={handleStartSnl}
+                      className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-full bg-accent px-6 text-sm font-bold text-accent-on shadow-md hover:opacity-95"
+                    >
+                      <MatIcon name="play_arrow" size={22} filled />
+                      <span>Mulai Permainan</span>
+                    </motion.button>
+                  </div>
+                </motion.div>
+              ) : (
+                <motion.div
+                  key="snl-active-controls"
+                  data-testid="snl-controls-panel"
+                  initial={{ opacity: 0, y: -12, scale: 0.97 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -8, scale: 0.97 }}
+                  transition={SPRING_PLAYFUL}
+                  className="card-surface flex flex-col gap-3.5 rounded-[24px] border-pastel-peach-line/80 bg-gradient-to-br from-surface via-surface to-pastel-butter/25 p-4 shadow-md sm:p-5"
+                >
+                  {/* Top Row: Turn Status & Compact Player Progress Pills */}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <motion.span
+                      key={snlState.winner ? `win-${snlState.winner}` : `turn-${snlState.turn}`}
+                      initial={{ scale: 0.92, opacity: 0.7 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      transition={SPRING_PLAYFUL}
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-extrabold ${
+                        snlState.winner
+                          ? 'border-pastel-peach-line bg-pastel-peach text-pastel-peach-ink'
+                          : snlState.turn === 'suami'
+                          ? 'border-accent/30 bg-accent-soft text-accent'
+                          : 'border-pastel-lavender-line bg-pastel-lavender text-pastel-lavender-ink'
+                      }`}
+                    >
+                      <MatIcon name={snlState.winner ? 'emoji_events' : 'stars'} size={15} filled />
                       <span>
                         {snlState.winner
-                          ? `Pemenang: ${getPlayerLabel(snlState.winner)}`
-                          : `Giliran: ${getPlayerLabel(snlState.turn)}`}
+                          ? `Pemenang: ${getPlayerLabel(snlState.winner)}!`
+                          : `Giliran ${getPlayerLabel(snlState.turn)}`}
                       </span>
-                    </span>
-                  </div>
+                    </motion.span>
 
-                  {/* 6x6 Grid */}
-                  <div
-                    role="grid"
-                    aria-label="Papan Ular Tangga 6 kali 6"
-                    className="grid grid-cols-6 gap-1.5 sm:gap-2"
-                  >
-                    {BOARD_ORDER.map((tile) => {
-                      const isGoal = tile === 36;
-                      const ladderDest = LADDERS[tile];
-                      const snakeDest = SNAKES[tile];
-                      const hasSuami = snlState.positions.suami === tile;
-                      const hasIstri = snlState.positions.istri === tile;
-
-                      const tileTone = isGoal
-                        ? 'border-pastel-peach-line bg-pastel-peach text-pastel-peach-ink'
-                        : ladderDest !== undefined
-                        ? 'border-pastel-sage-line bg-pastel-sage/75 text-pastel-sage-ink'
-                        : snakeDest !== undefined
-                        ? 'border-pastel-butter-line bg-pastel-butter/75 text-pastel-butter-ink'
-                        : 'border-line/80 bg-canvas text-muted';
-
-                      return (
-                        <div
-                          key={tile}
-                          role="gridcell"
-                          className={`relative flex aspect-square flex-col justify-between rounded-xl border p-1.5 transition-colors sm:p-2 ${tileTone}`}
-                        >
-                          <div className="flex items-start justify-between gap-0.5 leading-none">
-                            <span className="text-[10px] font-bold tabular-nums sm:text-xs">
-                              {tile}
-                            </span>
-                            {isGoal && (
-                              <span className="text-[9px] font-bold uppercase tracking-tight">
-                                Finis
-                              </span>
-                            )}
-                            {ladderDest !== undefined && (
-                              <span className="text-[9px] font-bold tabular-nums">
-                                ↑{ladderDest}
-                              </span>
-                            )}
-                            {snakeDest !== undefined && (
-                              <span className="text-[9px] font-bold tabular-nums">
-                                ↓{snakeDest}
-                              </span>
-                            )}
-                          </div>
-
-                          {/* Animated Gliding Player Tokens */}
-                          <div className="flex items-center justify-end gap-0.5">
-                            {hasSuami && (
-                              <motion.span
-                                layoutId="snl-token-suami"
-                                transition={SPRING_SNAPPY}
-                                title="Posisi Suami"
-                                className="flex h-5 w-5 items-center justify-center rounded-full bg-accent text-[10px] font-bold text-accent-on shadow-sm ring-2 ring-surface sm:h-6 sm:w-6"
-                              >
-                                S
-                              </motion.span>
-                            )}
-                            {hasIstri && (
-                              <motion.span
-                                layoutId="snl-token-istri"
-                                transition={SPRING_SNAPPY}
-                                title="Posisi Istri"
-                                className="flex h-5 w-5 items-center justify-center rounded-full bg-pastel-lavender-ink text-[10px] font-bold text-white shadow-sm ring-2 ring-surface sm:h-6 sm:w-6"
-                              >
-                                I
-                              </motion.span>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {/* Legend */}
-                  <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium text-muted">
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="h-2.5 w-2.5 rounded-sm bg-pastel-sage-ink" />
-                      Tangga (3→14, 9→21, 19→31)
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="h-2.5 w-2.5 rounded-sm bg-pastel-butter-ink" />
-                      Ular (16→6, 27→11, 34→22)
-                    </span>
-                  </div>
-                </div>
-
-                {/* Dice Control & Turn Status Panel (5 cols) */}
-                <div className="card-surface flex flex-col gap-5 rounded-[22px] p-5 sm:p-6 lg:col-span-5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-muted">
-                      Kontrol Dadu &amp; Giliran
-                    </span>
-                    <span className="rounded-full bg-elevated px-2.5 py-0.5 text-[11px] font-semibold text-muted tabular-nums">
-                      Dadu: {snlState.dice}
-                    </span>
-                  </div>
-
-                  {/* Visual 3x3 Pip Dice */}
-                  <div className="flex flex-col items-center gap-4 rounded-2xl border border-line bg-canvas p-6 text-center">
-                    <motion.div
-                      animate={
-                        snlRolling
-                          ? { rotate: [0, -18, 22, -12, 0], scale: [1, 1.12, 0.94, 1.06, 1] }
-                          : { rotate: 0, scale: 1 }
-                      }
-                      transition={{ duration: 0.36, ease: EASE_PREMIUM }}
-                      aria-label={`Angka dadu ${snlState.dice}`}
-                      className="grid h-20 w-20 grid-cols-3 grid-rows-3 place-items-center rounded-2xl border-2 border-pastel-peach-line bg-surface p-3 shadow-md"
-                    >
-                      {Array.from({ length: 9 }).map((_, idx) => {
-                        const active = (DICE_PIP_LAYOUTS[snlState.dice] || []).includes(idx);
-                        return (
-                          <span
-                            key={idx}
-                            className={`h-3 w-3 rounded-full transition-all ${
-                              active ? 'scale-100 bg-accent' : 'scale-0 bg-transparent'
-                            }`}
-                          />
-                        );
-                      })}
-                    </motion.div>
-
-                    <p className="min-h-[40px] text-sm font-semibold leading-relaxed text-ink">
-                      {snlState.eventText}
-                    </p>
-                  </div>
-
-                  {/* Action Buttons */}
-                  <div className="flex items-center gap-2.5">
-                    <button
-                      type="button"
-                      disabled={snlRolling || Boolean(activeSnlTurn)}
-                      onClick={handleRollDice}
-                      className="tactile inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-accent-on shadow-sm hover:opacity-95 disabled:opacity-50"
-                    >
-                      <MatIcon
-                        name="casino"
-                        size={20}
-                        className={snlRolling ? 'animate-spin' : ''}
-                      />
-                      <span>
-                        {snlRolling
-                          ? 'Melempar Dadu...'
-                          : snlState.winner
-                          ? 'Main Ronde Baru'
-                          : `Lempar Dadu (${getPlayerLabel(snlState.turn)})`}
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold transition-all ${
+                          !snlState.winner && snlState.turn === 'suami'
+                            ? 'border-accent bg-pastel-peach text-pastel-peach-ink shadow-xs'
+                            : 'border-line bg-canvas text-muted'
+                        }`}
+                      >
+                        <span className="flex h-4 w-4 items-center justify-center rounded-full bg-accent text-[9px] font-extrabold text-accent-on">
+                          S
+                        </span>
+                        <span className="tabular-nums">{snlState.positions.suami}/36</span>
                       </span>
-                    </button>
 
-                    <button
-                      type="button"
-                      onClick={handleResetSnl}
-                      aria-label="Ulang permainan ular tangga"
-                      className="tactile inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-full border border-line bg-surface px-4 text-xs font-semibold text-ink hover:bg-elevated"
-                    >
-                      <MatIcon name="restart_alt" size={18} />
-                      <span>Ulang</span>
-                    </button>
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold transition-all ${
+                          !snlState.winner && snlState.turn === 'istri'
+                            ? 'border-pastel-lavender-ink bg-pastel-lavender text-pastel-lavender-ink shadow-xs'
+                            : 'border-line bg-canvas text-muted'
+                        }`}
+                      >
+                        <span className="flex h-4 w-4 items-center justify-center rounded-full bg-pastel-lavender-ink text-[9px] font-extrabold text-white">
+                          I
+                        </span>
+                        <span className="tabular-nums">{snlState.positions.istri}/36</span>
+                      </span>
+                    </div>
                   </div>
 
-                  <div className="rounded-xl border border-pastel-sky-line bg-pastel-sky/50 px-3.5 py-2.5 text-xs leading-relaxed text-pastel-sky-ink">
-                    Main berdua di satu layar: lempar dadu bergantian dan jawab kartu kejutan yang
-                    muncul sebelum lanjut ke giliran berikutnya.
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="flex flex-col gap-4">
-            {/* Bar Filter Deck + Mode Satu HP Bergantian */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setDeckFilter('all')}
-                  className={`min-h-[42px] rounded-full px-3.5 text-xs font-semibold transition active:scale-[0.97] ${
-                    deckFilter === 'all'
-                      ? 'bg-dark-surface text-dark-on-surface dark:bg-accent dark:text-accent-on'
-                      : 'border border-line bg-surface text-ink hover:bg-elevated'
-                  }`}
-                >
-                  Semua ({FAMILY_CARDS.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDeckFilter('favorites')}
-                  className={`inline-flex min-h-[42px] items-center gap-1 rounded-full px-3.5 text-xs font-semibold transition active:scale-[0.97] ${
-                    deckFilter === 'favorites'
-                      ? 'bg-dark-surface text-dark-on-surface dark:bg-accent dark:text-accent-on'
-                      : 'border border-line bg-surface text-ink hover:bg-elevated'
-                  }`}
-                >
-                  <MatIcon
-                    name="favorite"
-                    size={16}
-                    filled={deckFilter === 'favorites'}
-                    className={deckFilter === 'favorites' ? '' : 'text-pastel-blush-ink'}
-                  />
-                  <span>Favorit ({favoriteIds.length})</span>
-                </button>
-                {FAMILY_DECKS.map((deck) => (
-                  <button
-                    key={deck.deck_id}
-                    type="button"
-                    onClick={() => setDeckFilter(deck.deck_id)}
-                    className={`min-h-[42px] rounded-full px-3.5 text-xs font-semibold transition active:scale-[0.97] ${
-                      deckFilter === deck.deck_id
-                        ? 'bg-dark-surface text-dark-on-surface dark:bg-accent dark:text-accent-on'
-                        : 'border border-line bg-surface text-ink hover:bg-elevated'
-                    }`}
-                  >
-                    {deck.title}
-                  </button>
-                ))}
-              </div>
+                  {/* Middle Row: Interactive 3D-Feel Pip Dice + Playful Event Feed + Roll Action */}
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                    <div className="flex flex-1 items-center gap-3.5">
+                      {/* Tactile Bouncy Pip Dice */}
+                      <motion.button
+                        type="button"
+                        disabled={snlRolling || Boolean(activeSnlTurn)}
+                        onClick={handleRollDice}
+                        whileHover={{ scale: 1.06, rotate: -3 }}
+                        whileTap={{ scale: 0.92 }}
+                        animate={
+                          snlRolling
+                            ? {
+                                rotate: [0, -24, 28, -18, 12, 0],
+                                y: [0, -10, 2, -6, 0],
+                                scale: [1, 1.14, 0.92, 1.08, 1],
+                              }
+                            : { rotate: 0, y: 0, scale: 1 }
+                        }
+                        transition={{ duration: 0.38, ease: EASE_PREMIUM }}
+                        aria-label={`Lempar dadu. Angka saat ini ${snlState.dice}`}
+                        className="grid h-16 w-16 shrink-0 grid-cols-3 grid-rows-3 place-items-center rounded-2xl border-2 border-pastel-peach-line bg-surface p-2.5 shadow-[0_6px_0_0_rgba(224,122,95,0.22)] transition-shadow hover:shadow-[0_8px_0_0_rgba(224,122,95,0.28)] disabled:opacity-60"
+                      >
+                        {Array.from({ length: 9 }).map((_, idx) => {
+                          const active = (DICE_PIP_LAYOUTS[snlState.dice] || []).includes(idx);
+                          return (
+                            <motion.span
+                              key={idx}
+                              animate={{ scale: active ? 1 : 0, opacity: active ? 1 : 0 }}
+                              transition={SPRING_SNAPPY}
+                              className="h-2.5 w-2.5 rounded-full bg-accent"
+                            />
+                          );
+                        })}
+                      </motion.button>
 
-              <button
-                type="button"
-                onClick={() => setPassPhoneMode((v) => !v)}
-                aria-pressed={passPhoneMode}
-                className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition active:scale-[0.97] ${
-                  passPhoneMode
-                    ? 'border-pastel-lavender-line bg-pastel-lavender text-pastel-lavender-ink'
-                    : 'border-line bg-surface text-ink hover:bg-elevated'
-                }`}
-              >
-                <MatIcon name="smartphone" size={18} />
-                <span>{passPhoneMode ? 'Mode Satu HP: Aktif' : 'Mode Satu HP Bergantian'}</span>
-              </button>
-            </div>
+                      {/* Dynamic Playful Event Banner */}
+                      <div
+                        className={`flex min-h-[60px] flex-1 items-center rounded-2xl border px-3.5 py-2.5 text-xs font-semibold leading-snug transition-colors ${
+                          lastEventKind === 'ladder'
+                            ? 'border-pastel-sage-line bg-pastel-sage/75 text-pastel-sage-ink'
+                            : lastEventKind === 'snake'
+                            ? 'border-pastel-blush-line bg-pastel-blush/75 text-pastel-blush-ink'
+                            : lastEventKind === 'win'
+                            ? 'border-pastel-peach-line bg-pastel-peach text-pastel-peach-ink'
+                            : 'border-line bg-canvas text-ink'
+                        }`}
+                      >
+                        <span>{snlState.eventText}</span>
+                      </div>
+                    </div>
 
-            <AnimatePresence initial={false}>
-              {passPhoneMode && (
-                <motion.div
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: 'auto' }}
-                  exit={{ opacity: 0, height: 0 }}
-                  transition={{ duration: 0.2, ease: EASE_PREMIUM }}
-                  className="overflow-hidden"
-                >
-                  <div className="rounded-2xl border border-pastel-lavender-line bg-pastel-lavender/45 px-4 py-3 text-xs font-medium text-pastel-lavender-ink">
-                    Mode Satu HP Bergantian aktif — bacakan kartu dengan suara keras, lalu giliran anggota berikutnya
-                    menjawab lisan tanpa mengetik. Geser kartu kiri/kanan untuk lanjut ke kartu berikutnya.
+                    {/* Roll & Reset Actions */}
+                    <div className="flex shrink-0 items-center gap-2">
+                      <motion.button
+                        type="button"
+                        data-testid="snl-roll-btn"
+                        disabled={snlRolling || Boolean(activeSnlTurn)}
+                        whileHover={{ y: -1.5, scale: 1.02 }}
+                        whileTap={{ scale: 0.96 }}
+                        transition={SPRING_SNAPPY}
+                        onClick={handleRollDice}
+                        className="inline-flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-full bg-accent px-5 text-xs font-bold text-accent-on shadow-md hover:opacity-95 disabled:opacity-50 sm:flex-none sm:text-sm"
+                      >
+                        <MatIcon
+                          name="casino"
+                          size={19}
+                          className={snlRolling ? 'animate-spin' : ''}
+                        />
+                        <span>
+                          {snlRolling
+                            ? 'Melempar...'
+                            : snlState.winner
+                            ? 'Main Lagi'
+                            : 'Lempar Dadu'}
+                        </span>
+                      </motion.button>
+
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.94 }}
+                        onClick={handleResetSnl}
+                        aria-label="Ulang permainan ular tangga"
+                        title="Ulang permainan"
+                        className="inline-flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-full border border-line bg-canvas text-ink transition-colors hover:bg-elevated"
+                      >
+                        <MatIcon name="restart_alt" size={20} />
+                      </motion.button>
+                    </div>
                   </div>
                 </motion.div>
               )}
             </AnimatePresence>
 
-            {/* Physics-Driven Swipeable 3-Layer Conversation Card Deck */}
-            {filteredCards.length === 0 ? (
-              <div className="rounded-[20px] border border-pastel-blush-line bg-pastel-blush/20 px-6 py-12 text-center">
-                <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-pastel-blush text-pastel-blush-ink">
-                  <MatIcon name="favorite" size={24} />
-                </span>
-                <p className="mt-3 text-sm font-bold text-ink">Belum ada kartu favorit</p>
-                <p className="mt-1 text-xs text-muted">
-                  Ketuk ikon hati pada kartu percakapan yang kamu suka untuk menyimpannya di sini.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setDeckFilter('all')}
-                  className="mt-4 inline-flex min-h-[44px] items-center rounded-xl bg-accent px-4 text-xs font-semibold text-accent-on transition active:scale-[0.98]"
-                >
-                  Lihat Semua Deck
-                </button>
-              </div>
-            ) : (
-              <div className="flex flex-col gap-4">
-                <SwipeableCardStack
-                  items={filteredCards}
-                  activeIndex={safeIndex}
-                  onIndexChange={handleIndexChange}
-                  getKey={(item) => item.card_id}
-                  layerThemes={['peach', 'lavender', 'butter']}
-                  minHeightClass={passPhoneMode ? 'min-h-[320px] sm:min-h-[360px]' : 'min-h-[280px]'}
-                  ariaLabel="Tumpukan kartu percakapan keluarga. Geser kiri atau kanan untuk berganti kartu."
-                  testId="family-deck-stack"
-                  renderCard={(card, idx, { isDragging }) => {
-                    const deckMeta = FAMILY_DECKS.find((d) => d.deck_id === card.deck_id) ?? null;
-                    const fav = favoriteIds.includes(card.card_id);
-                    return (
-                      <div className="flex h-full flex-col justify-between gap-4 p-6 sm:p-8">
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="inline-flex items-center gap-2">
-                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-pastel-peach text-pastel-peach-ink">
-                              <MatIcon name="auto_awesome" size={18} />
-                            </span>
-                            <span
-                              className={`rounded-full px-3 py-1 text-[11px] font-semibold ${
-                                deckMeta?.toneClass || 'bg-pastel-peach text-pastel-peach-ink'
-                              }`}
-                            >
-                              {deckMeta?.title || card.deck_id}
-                            </span>
-                          </div>
-                          <span className="rounded-full bg-surface/80 px-2.5 py-0.5 text-xs font-semibold text-muted tabular-nums">
-                            {idx + 1} / {filteredCards.length}
-                          </span>
-                        </div>
-
-                        <div className="mx-auto my-3 flex max-w-2xl flex-col items-center gap-3 text-center">
-                          <p
-                            className={`font-bold leading-relaxed text-ink text-balance ${
-                              passPhoneMode ? 'text-2xl sm:text-[26px]' : 'text-xl sm:text-[22px]'
-                            }`}
-                          >
-                            {card.prompt}
-                          </p>
-
-                          <AnimatePresence mode="wait" initial={false}>
-                            {showFollowUp ? (
-                              <motion.p
-                                key="followup-open"
-                                initial={{ opacity: 0, y: 4 }}
-                                animate={{ opacity: 1, y: 0 }}
-                                exit={{ opacity: 0, y: -4 }}
-                                transition={{ duration: 0.18, ease: EASE_PREMIUM }}
-                                className="rounded-xl border border-pastel-butter-line bg-pastel-butter/60 px-4 py-3 text-xs font-medium leading-relaxed text-pastel-butter-ink"
-                              >
-                                Pertanyaan lanjutan: {card.follow_up}
-                              </motion.p>
-                            ) : (
-                              <motion.span
-                                key="followup-hint"
-                                initial={{ opacity: 0 }}
-                                animate={{ opacity: 1 }}
-                                exit={{ opacity: 0 }}
-                                className="text-[11px] font-medium text-muted"
-                              >
-                                Geser kartu kiri/kanan untuk ganti · Ketuk tombol di bawah untuk pertanyaan lanjutan
-                              </motion.span>
-                            )}
-                          </AnimatePresence>
-                        </div>
-
-                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/80 pt-3">
-                          <button
-                            type="button"
-                            onPointerDown={(e) => e.stopPropagation()}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (!isDragging) setShowFollowUp((v) => !v);
-                            }}
-                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-ink transition hover:bg-elevated active:scale-[0.98]"
-                          >
-                            <MatIcon name={showFollowUp ? 'visibility_off' : 'tips_and_updates'} size={16} />
-                            <span>{showFollowUp ? 'Tutup Lanjutan' : 'Pertanyaan Lanjutan'}</span>
-                          </button>
-
-                          <div className="flex items-center gap-2">
-                            <span className="hidden text-[11px] font-medium text-muted sm:inline">
-                              {deckMeta?.subtitle}
-                            </span>
-                            <button
-                              type="button"
-                              onPointerDown={(e) => e.stopPropagation()}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleToggleFavorite(card);
-                              }}
-                              aria-label={fav ? 'Hapus dari favorit' : 'Tandai sebagai favorit'}
-                              className={`inline-flex h-11 w-11 items-center justify-center rounded-xl border transition active:scale-[0.95] ${
-                                fav
-                                  ? 'border-pastel-blush-line bg-pastel-blush text-pastel-blush-ink'
-                                  : 'border-line bg-surface text-muted hover:text-ink'
-                              }`}
-                            >
-                              <MatIcon name="favorite" size={18} filled={fav} />
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  }}
-                />
-
-                {/* Kontrol Navigasi Kartu */}
-                <div className="grid grid-cols-3 gap-2">
-                  <button
-                    type="button"
-                    aria-label="Kartu sebelumnya"
-                    onClick={handlePrevCard}
-                    disabled={filteredCards.length <= 1}
-                    className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-ink transition hover:bg-elevated active:scale-[0.98] disabled:opacity-50"
-                  >
-                    <MatIcon name="chevron_left" size={18} />
-                    <span>Sebelumnya</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleRandomCard}
-                    disabled={filteredCards.length <= 1}
-                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-accent px-3 text-xs font-semibold text-accent-on transition hover:opacity-95 active:scale-[0.98] disabled:opacity-50"
-                  >
-                    <MatIcon name="shuffle" size={18} />
-                    <span>Acak Kartu</span>
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Kartu berikutnya"
-                    onClick={handleNextCard}
-                    disabled={filteredCards.length <= 1}
-                    className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-ink transition hover:bg-elevated active:scale-[0.98] disabled:opacity-50"
-                  >
-                    <span>Berikutnya</span>
-                    <MatIcon name="chevron_right" size={18} />
-                  </button>
-                </div>
-              </div>
-            )}
-              </div>
-            )}
+            {/* Playful 6x6 Mini Snakes & Ladders Board with SVG Ladders & Snakes */}
+            <div className="card-surface rounded-[26px] p-3.5 sm:p-5">
+              <SnakesLaddersBoard
+                state={snlState}
+                started={snlStarted}
+                lastEventKind={lastEventKind}
+              />
+            </div>
           </motion.section>
         )}
       </AnimatePresence>

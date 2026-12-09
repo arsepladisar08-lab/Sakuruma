@@ -11,7 +11,16 @@ import {
 import { cycleDeckIndex } from '../../lib/stitchHelpers';
 import { SPRING_CARD } from './MotionPrimitives';
 
-export type StackLayerTheme = 'lavender' | 'sky' | 'peach' | 'sage' | 'butter' | 'surface';
+export type StackLayerTheme =
+  | 'lavender'
+  | 'sky'
+  | 'peach'
+  | 'sage'
+  | 'butter'
+  | 'surface'
+  | 'dark'
+  | 'darkMid'
+  | 'darkBack';
 
 const LAYER_STYLES: Record<StackLayerTheme, string> = {
   lavender: 'border-pastel-lavender-line bg-pastel-lavender',
@@ -20,6 +29,9 @@ const LAYER_STYLES: Record<StackLayerTheme, string> = {
   sage: 'border-pastel-sage-line bg-pastel-sage',
   butter: 'border-pastel-butter-line bg-pastel-butter',
   surface: 'border-line bg-surface',
+  dark: 'border-dark-outline-variant bg-dark-surface text-dark-on-surface',
+  darkMid: 'border-dark-outline-variant bg-[#24201E] text-dark-on-surface',
+  darkBack: 'border-dark-outline-variant/80 bg-[#302B28] text-dark-on-surface',
 };
 
 interface SwipeableCardStackProps<T> {
@@ -46,6 +58,7 @@ interface FrontCardProps {
   canSwipe: boolean;
   frontTheme: string;
   dragProgress: MotionValue<number>;
+  onDragDirectionChange: (dir: 1 | -1) => void;
   onGoNext: () => void;
   onGoPrev: () => void;
   children: (isDragging: boolean) => React.ReactNode;
@@ -53,20 +66,31 @@ interface FrontCardProps {
 
 /**
  * Isolated per-card motion layer so entering and exiting cards never share
- * the same horizontal MotionValue during AnimatePresence transitions.
+ * the same horizontal MotionValue during AnimatePresence popLayout transitions.
  */
 const SwipeableFrontCard = forwardRef<HTMLDivElement, FrontCardProps>(function SwipeableFrontCard(
-  { direction, canSwipe, frontTheme, dragProgress, onGoNext, onGoPrev, children },
+  {
+    direction,
+    canSwipe,
+    frontTheme,
+    dragProgress,
+    onDragDirectionChange,
+    onGoNext,
+    onGoPrev,
+    children,
+  },
   ref
 ) {
   const [isDragging, setIsDragging] = useState(false);
   const localX = useMotionValue(0);
-  const rotate = useTransform(localX, [-220, 0, 220], [-7, 0, 7]);
-  const nextCueOpacity = useTransform(localX, [-110, -32, 0], [1, 0.45, 0]);
-  const prevCueOpacity = useTransform(localX, [0, 32, 110], [0, 0.45, 1]);
+  const rotate = useTransform(localX, [-220, 0, 220], [-8, 0, 8]);
+  const nextCueOpacity = useTransform(localX, [-110, -28, 0], [1, 0.5, 0]);
+  const prevCueOpacity = useTransform(localX, [0, 28, 110], [0, 0.5, 1]);
 
   useMotionValueEvent(localX, 'change', (v) => {
-    dragProgress.set(Math.min(1, Math.abs(v) / 140));
+    dragProgress.set(Math.min(1, Math.abs(v) / 135));
+    if (v > 14) onDragDirectionChange(-1);
+    else if (v < -14) onDragDirectionChange(1);
   });
 
   useEffect(() => {
@@ -80,8 +104,8 @@ const SwipeableFrontCard = forwardRef<HTMLDivElement, FrontCardProps>(function S
     setIsDragging(false);
     if (!canSwipe) return;
     const currentX = localX.get();
-    const swipedLeft = info.offset.x < -56 || currentX < -56 || info.velocity.x < -380;
-    const swipedRight = info.offset.x > 56 || currentX > 56 || info.velocity.x > 380;
+    const swipedLeft = info.offset.x < -54 || currentX < -54 || info.velocity.x < -360;
+    const swipedRight = info.offset.x > 54 || currentX > 54 || info.velocity.x > 360;
     if (swipedLeft) {
       onGoNext();
     } else if (swipedRight) {
@@ -95,7 +119,7 @@ const SwipeableFrontCard = forwardRef<HTMLDivElement, FrontCardProps>(function S
       custom={direction}
       drag={canSwipe ? 'x' : false}
       dragConstraints={{ left: 0, right: 0 }}
-      dragElastic={0.72}
+      dragElastic={0.78}
       dragMomentum={false}
       onDragStart={() => setIsDragging(true)}
       onDragEnd={handleDragEnd}
@@ -105,31 +129,35 @@ const SwipeableFrontCard = forwardRef<HTMLDivElement, FrontCardProps>(function S
         boxShadow: isDragging ? 'var(--shadow-elevated)' : 'var(--shadow-card)',
       }}
       variants={{
-        enter: (dir: number) => ({
-          x: dir > 0 ? 48 : -48,
-          y: 8,
-          scale: 0.95,
-          opacity: 0,
-        }),
+        enter: {
+          x: 0,
+          y: 14,
+          scale: 0.94,
+          opacity: 0.92,
+          zIndex: 3,
+        },
         center: {
           x: 0,
           y: 0,
           scale: 1,
           opacity: 1,
+          zIndex: 3,
           transition: SPRING_CARD,
         },
         exit: (dir: number) => ({
-          x: dir > 0 ? -220 : 220,
-          y: 10,
-          scale: 0.94,
+          x: dir > 0 ? -250 : 250,
+          y: -8,
+          rotate: dir > 0 ? -9 : 9,
+          scale: 0.95,
           opacity: 0,
-          transition: { duration: 0.18, ease: [0.32, 0.72, 0, 1] },
+          zIndex: 5,
+          transition: { duration: 0.24, ease: [0.22, 1, 0.36, 1] },
         }),
       }}
       initial="enter"
       animate="center"
       exit="exit"
-      className={`relative z-[3] h-full w-full rounded-[22px] border ${frontTheme} ${
+      className={`relative h-full w-full rounded-[22px] border ${frontTheme} ${
         canSwipe ? 'cursor-grab active:cursor-grabbing' : ''
       }`}
     >
@@ -157,9 +185,11 @@ const SwipeableFrontCard = forwardRef<HTMLDivElement, FrontCardProps>(function S
   );
 });
 
+const NOOP = () => {};
+
 /**
- * Interactive 3-layer physics-driven Swipeable Card Stack with depth scale,
- * real-time drag tilt, directional cue, and spring-promoted background layers.
+ * Interactive 3-layer physics-driven Swipeable Card Stack with authentic next-card
+ * peek rendering underneath, real-time drag tilt, directional cue, and spring-promoted depth.
  */
 export function SwipeableCardStack<T>({
   items,
@@ -174,28 +204,31 @@ export function SwipeableCardStack<T>({
   testId,
 }: SwipeableCardStackProps<T>) {
   const [direction, setDirection] = useState<number>(1);
+  const [peekDirection, setPeekDirection] = useState<1 | -1>(1);
 
   const count = items.length;
   const safeIndex = count > 0 ? ((activeIndex % count) + count) % count : 0;
 
-  // Shared normalized drag progress drives background depth promotion cleanly
+  // Shared normalized drag progress drives symmetric real-time promotion of the visible next card underneath
   const dragProgress = useMotionValue(0);
-  const midScale = useTransform(dragProgress, [0, 1], [0.96, 0.988]);
-  const midY = useTransform(dragProgress, [0, 1], [10, 4]);
-  const midX = useTransform(dragProgress, [0, 1], [8, 3]);
-  const backScale = useTransform(dragProgress, [0, 1], [0.92, 0.955]);
-  const backY = useTransform(dragProgress, [0, 1], [20, 12]);
-  const backX = useTransform(dragProgress, [0, 1], [16, 9]);
+  const midScale = useTransform(dragProgress, [0, 1], [0.94, 0.995]);
+  const midY = useTransform(dragProgress, [0, 1], [14, 1]);
+  const midOpacity = useTransform(dragProgress, [0, 1], [0.92, 1]);
+
+  const backScale = useTransform(dragProgress, [0, 1], [0.885, 0.94]);
+  const backY = useTransform(dragProgress, [0, 1], [25, 14]);
 
   const goNext = () => {
     if (count <= 1) return;
     setDirection(1);
+    setPeekDirection(1);
     onIndexChange(cycleDeckIndex(safeIndex, 1, count));
   };
 
   const goPrev = () => {
     if (count <= 1) return;
     setDirection(-1);
+    setPeekDirection(-1);
     onIndexChange(cycleDeckIndex(safeIndex, -1, count));
   };
 
@@ -205,6 +238,9 @@ export function SwipeableCardStack<T>({
   const activeKey = getKey(activeItem, safeIndex);
   const hasSecond = count > 1;
   const hasThird = count > 2;
+
+  const peekIndex = hasSecond ? cycleDeckIndex(safeIndex, peekDirection, count) : safeIndex;
+  const peekItem = items[peekIndex];
 
   const frontTheme = LAYER_STYLES[layerThemes[0]];
   const midTheme = LAYER_STYLES[layerThemes[1]];
@@ -225,41 +261,53 @@ export function SwipeableCardStack<T>({
           goPrev();
         }
       }}
-      className={`relative isolate select-none pb-5 pr-4 outline-none ${className}`}
+      className={`relative isolate select-none pb-7 outline-none ${className}`}
     >
       <div className={`relative w-full ${minHeightClass}`}>
-        {/* Depth Layer 3 (Furthest Back Card) */}
+        {/* Depth Layer 3 (Furthest Back Card Shell) */}
         <motion.div
           aria-hidden="true"
           style={{
             scale: backScale,
             y: backY,
-            x: backX,
-            opacity: hasThird ? 0.82 : 0.48,
+            opacity: hasThird ? 0.86 : 0.45,
           }}
           className={`pointer-events-none absolute inset-0 z-[1] rounded-[22px] border shadow-sm transition-colors ${backTheme}`}
         />
 
-        {/* Depth Layer 2 (Middle Peek Card) */}
+        {/* Depth Layer 2 (Real Next/Prev Card Clearly Visible Underneath) */}
         <motion.div
           aria-hidden="true"
+          data-testid={testId ? `${testId}-peek-card` : undefined}
           style={{
             scale: midScale,
             y: midY,
-            x: midX,
-            opacity: hasSecond ? 0.94 : 0.68,
+            opacity: hasSecond ? midOpacity : 0.65,
           }}
-          className={`pointer-events-none absolute inset-0 z-[2] rounded-[22px] border shadow-sm transition-colors ${midTheme}`}
-        />
+          className={`pointer-events-none absolute inset-0 z-[2] overflow-hidden rounded-[22px] border shadow-sm transition-colors ${midTheme}`}
+        >
+          {hasSecond && (
+            <div className="h-full w-full opacity-95">
+              {renderCard(peekItem, peekIndex, {
+                goNext: NOOP,
+                goPrev: NOOP,
+                isDragging: false,
+              })}
+            </div>
+          )}
+        </motion.div>
 
-        {/* Depth Layer 1 (Active Interactive Front Card) */}
-        <AnimatePresence initial={false} mode="wait" custom={direction}>
+        {/* Depth Layer 1 (Active Interactive Front Card — non-blocking popLayout transition) */}
+        <AnimatePresence initial={false} mode="popLayout" custom={direction}>
           <SwipeableFrontCard
             key={activeKey}
             direction={direction}
             canSwipe={count > 1}
             frontTheme={frontTheme}
             dragProgress={dragProgress}
+            onDragDirectionChange={(d) => {
+              if (d !== peekDirection) setPeekDirection(d);
+            }}
             onGoNext={goNext}
             onGoPrev={goPrev}
           >

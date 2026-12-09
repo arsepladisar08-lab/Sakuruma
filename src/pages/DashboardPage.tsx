@@ -305,10 +305,6 @@ export function DashboardPage() {
     SCOPE_DECK.findIndex((s) => s.key === scope)
   );
   const activeScopeCard = SCOPE_DECK[activeScopeIndex] || SCOPE_DECK[0];
-  const cycleScopeDeck = (dir: 1 | -1) => {
-    const nextIdx = (activeScopeIndex + dir + SCOPE_DECK.length) % SCOPE_DECK.length;
-    setScope(SCOPE_DECK[nextIdx].key);
-  };
 
   return (
     <div className="animate-page-enter flex flex-col gap-5 md:gap-6">
@@ -436,44 +432,28 @@ export function DashboardPage() {
       {/* Top Row: Dark-Surface Hero Summary Card (7 cols) + Interactive 3-Layer Stacked Goal Deck (5 cols) */}
       <section className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12 lg:gap-6">
         <div data-tour="hero-budget" className="lg:col-span-7">
-          {/* Mobile Layered Swipeable Sisa Jatah Deck (Stitch 1:1) */}
-          <div className="flex flex-col gap-3 md:hidden">
-            <div className="relative pb-4">
-              {/* Depth Layer 3 */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-6 bottom-0 top-5 rounded-2xl border border-dark-outline-variant/60 bg-dark-surface/65 shadow-sm"
-              />
-              {/* Depth Layer 2 */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-3 bottom-2 top-2.5 rounded-2xl border border-dark-outline-variant/80 bg-dark-surface/85 shadow-sm"
-              />
-              {/* Front Swipeable Active Scope Card */}
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={activeScopeCard.key}
-                  drag="x"
-                  dragConstraints={{ left: 0, right: 0 }}
-                  dragElastic={0.18}
-                  onDragEnd={(_, info) => {
-                    if (info.offset.x < -45 || info.velocity.x < -300) {
-                      cycleScopeDeck(1);
-                    } else if (info.offset.x > 45 || info.velocity.x > 300) {
-                      cycleScopeDeck(-1);
-                    }
-                  }}
-                  initial={{ opacity: 0.75, x: 14, scale: 0.985 }}
-                  animate={{ opacity: 1, x: 0, scale: 1 }}
-                  exit={{ opacity: 0.65, x: -14, scale: 0.985 }}
-                  transition={SPRING_SNAPPY}
-                  className="relative z-10 flex cursor-grab flex-col justify-between gap-4 overflow-hidden rounded-2xl border border-dark-outline-variant bg-dark-surface p-4 text-dark-on-surface shadow-lg active:cursor-grabbing"
-                >
+          {/* Mobile Layered Swipeable Sisa Jatah Deck (Real Next Card Underneath) */}
+          <div className="flex flex-col gap-2.5 md:hidden">
+            <SwipeableCardStack
+              items={SCOPE_DECK}
+              activeIndex={activeScopeIndex}
+              onIndexChange={(idx) => {
+                const next = SCOPE_DECK[idx];
+                if (next) setScope(next.key);
+              }}
+              getKey={(item) => item.key}
+              layerThemes={['dark', 'darkMid', 'darkBack']}
+              minHeightClass="min-h-[214px]"
+              className="pb-6"
+              ariaLabel="Tumpukan kartu Sisa Jatah. Geser kiri atau kanan untuk ganti cakupan."
+              testId="mobile-scope-deck"
+              renderCard={(cardItem, _idx, { goNext }) => (
+                <div className="flex h-full flex-col justify-between gap-4 p-4 text-dark-on-surface">
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-dark-surface-variant px-3 py-1 text-dark-on-surface">
                       <MatIcon name="account_balance_wallet" size={15} className="text-dark-primary" />
                       <span className="text-[11px] font-semibold uppercase tracking-wider">
-                        {activeScopeCard.badgeLabel}
+                        {cardItem.badgeLabel}
                       </span>
                     </span>
                     <div className="flex items-center gap-1.5">
@@ -485,7 +465,11 @@ export function DashboardPage() {
                       </span>
                       <button
                         type="button"
-                        onClick={() => cycleScopeDeck(1)}
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          goNext();
+                        }}
                         aria-label="Geser kartu cakupan berikutnya"
                         className="tactile flex h-7 w-7 items-center justify-center rounded-full bg-dark-surface-variant text-dark-on-surface"
                       >
@@ -497,7 +481,7 @@ export function DashboardPage() {
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex min-w-0 flex-1 flex-col gap-2">
                       <p className="text-[28px] font-bold leading-[34px] tracking-tight text-dark-on-surface tabular-nums">
-                        <MoneyText amount={activeScopeCard.headline} />
+                        <MoneyText amount={cardItem.headline} />
                       </p>
                       <div className="h-2.5 w-full overflow-hidden rounded-full bg-dark-surface-variant">
                         <div
@@ -512,10 +496,10 @@ export function DashboardPage() {
                         />
                       </div>
                       <p className="text-xs text-dark-on-surface-variant">
-                        {activeScopeCard.caption}{' '}
-                        {activeScopeCard.key === 'ALL' && (
+                        {cardItem.caption}{' '}
+                        {cardItem.key === 'ALL' && (
                           <MoneyText
-                            amount={activeScopeCard.captionAmount}
+                            amount={cardItem.captionAmount}
                             className="font-semibold text-dark-on-surface"
                           />
                         )}
@@ -532,7 +516,7 @@ export function DashboardPage() {
                         <span>Masuk</span>
                       </span>
                       <span className="truncate whitespace-nowrap text-xs font-semibold text-dark-income tabular-nums">
-                        <MoneyText amount={activeScopeCard.income} signed />
+                        <MoneyText amount={cardItem.income} signed />
                       </span>
                     </div>
 
@@ -542,7 +526,7 @@ export function DashboardPage() {
                         <span>Ditabung</span>
                       </span>
                       <span className="truncate whitespace-nowrap text-xs font-semibold text-dark-on-surface tabular-nums">
-                        <MoneyText amount={activeScopeCard.saved} />
+                        <MoneyText amount={cardItem.saved} />
                       </span>
                     </div>
 
@@ -552,13 +536,13 @@ export function DashboardPage() {
                         <span>Keluar</span>
                       </span>
                       <span className="truncate whitespace-nowrap text-xs font-semibold text-dark-expense tabular-nums">
-                        <MoneyText amount={-Math.abs(activeScopeCard.expense)} signed />
+                        <MoneyText amount={-Math.abs(cardItem.expense)} signed />
                       </span>
                     </div>
                   </div>
-                </motion.div>
-              </AnimatePresence>
-            </div>
+                </div>
+              )}
+            />
 
             {/* Scope Sync Pills under Mobile Deck */}
             <div

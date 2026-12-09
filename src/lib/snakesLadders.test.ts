@@ -8,6 +8,9 @@ import {
   SNAKES,
   SNL_CARDS,
   createInitialSnlState,
+  getLadderRenderGeometry,
+  getSnakeRenderGeometry,
+  getTileGridCoords,
   pickTurnCard,
   resolveSnakesLaddersTurn,
 } from './snakesLadders.ts';
@@ -67,4 +70,31 @@ test('pickTurnCard avoids immediate repeat when multiple cards exist', () => {
   const first = SNL_CARDS[0];
   const next = pickTurnCard(SNL_CARDS, first.card_id, () => 0);
   assert.notEqual(next.card_id, first.card_id);
+});
+
+test('getTileGridCoords maps corner tiles accurately on 600x600 board', () => {
+  const start = getTileGridCoords(1, 100);
+  assert.deepEqual(start, { tile: 1, row: 5, col: 0, cx: 50, cy: 550 });
+
+  const finish = getTileGridCoords(36, 100);
+  assert.deepEqual(finish, { tile: 36, row: 0, col: 0, cx: 50, cy: 50 });
+
+  const six = getTileGridCoords(6, 100);
+  assert.deepEqual(six, { tile: 6, row: 5, col: 5, cx: 550, cy: 550 });
+});
+
+test('getLadderRenderGeometry and getSnakeRenderGeometry produce complete SVG assets', () => {
+  const ladders = getLadderRenderGeometry(100);
+  assert.equal(ladders.length, Object.keys(LADDERS).length);
+  for (const l of ladders) {
+    assert.ok(l.rungs.length >= 4, 'each ladder has at least 4 rungs');
+    assert.ok(l.end.cy < l.start.cy, 'ladders always climb upward on the board');
+  }
+
+  const snakes = getSnakeRenderGeometry(100);
+  assert.equal(snakes.length, Object.keys(SNAKES).length);
+  for (const s of snakes) {
+    assert.ok(s.bodyPath.startsWith('M '), 'snake bodyPath is a valid SVG path');
+    assert.ok(s.tail.cy > s.head.cy, 'snakes always slide downward on the board');
+  }
 });

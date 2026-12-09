@@ -137,23 +137,12 @@ export function LoginPage() {
           </div>
         </div>
 
-        <div className="relative z-10 mt-3 flex max-w-xl flex-col gap-3 lg:my-0 lg:gap-6">
-          <div className="hidden items-center gap-1.5 self-start rounded-full border border-line bg-surface px-3.5 py-1.5 shadow-xs lg:inline-flex">
-            <MatIcon name="auto_awesome" size={16} className="text-accent" />
-            <span className="text-xs font-semibold text-accent">
-              Gratis untuk Semua Keluarga · 100% Data di Google Sheets &amp; Drive Anda Sendiri
-            </span>
-          </div>
-
+        <div className="relative z-10 mt-3 flex max-w-xl flex-col gap-3 lg:my-auto lg:gap-6">
           <div className="flex items-center justify-between gap-3 lg:gap-4">
             <div className="flex min-w-0 flex-1 flex-col gap-2 lg:gap-3">
               <h1 className="text-[28px] font-bold leading-[36px] tracking-tight text-ink lg:text-[40px] lg:leading-[48px]">
                 Tenang bareng, tercatat rapi di rumah sendiri.
               </h1>
-              <p className="hidden text-base leading-relaxed text-muted lg:block">
-                Coba gratis tanpa setup rumit, lalu hubungkan Google Sheets &amp; Drive pribadi Anda
-                kapan saja agar seluruh data keluarga 100% berada dalam kendali Anda.
-              </p>
             </div>
 
             <div
@@ -169,13 +158,6 @@ export function LoginPage() {
             >
               <PocketWalletIllustration width={108} height={88} />
             </div>
-          </div>
-
-          <div className="inline-flex items-center gap-1.5 self-start rounded-full border border-line bg-surface px-3 py-1 lg:hidden">
-            <MatIcon name="auto_awesome" size={14} className="text-accent" />
-            <span className="text-[11px] font-semibold text-accent">
-              Gratis · Coba Dulu atau Pakai Sheets &amp; Drive Sendiri
-            </span>
           </div>
 
           {/* 3 Pastel Bento Highlights */}
@@ -211,16 +193,11 @@ export function LoginPage() {
             </div>
           </div>
         </div>
-
-        <div className="relative z-10 hidden items-center gap-2 text-xs text-muted lg:flex">
-          <MatIcon name="shield" size={16} className="text-accent" />
-          <span>Profil Akses P4 · Internal Keluarga (2–4 Anggota) · PIN Cepat 6 Digit</span>
-        </div>
       </section>
 
       {/* Right Panel: Single-Door Auth Card (Stitch 1:1) */}
       <section className="flex items-start justify-center px-4 py-5 lg:col-span-5 lg:items-center lg:px-10 lg:py-8">
-        <main className="animate-page-enter flex w-full max-w-[420px] flex-col gap-5 rounded-2xl border border-line bg-surface p-5 shadow-xl sm:p-8">
+        <main className="animate-page-enter flex w-full max-w-[380px] flex-col gap-5 py-2">
           <SegmentedTabs
             value={authTab}
             onChange={(next) => {
@@ -239,27 +216,15 @@ export function LoginPage() {
             ]}
           />
 
-          <header className="flex items-start gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
-              <MatIcon name="waving_hand" size={20} />
-            </span>
-            <div className="flex flex-col gap-1">
-              <h2 className="text-lg font-semibold text-ink sm:text-[22px] sm:leading-7">
-                {isSignup ? 'Buat Akun Baru' : 'Selamat Datang Kembali'}
-              </h2>
-              <p className="text-xs leading-relaxed text-muted">
-                {isSignup
-                  ? 'Daftar gratis untuk mulai mencatat keuangan pribadi dan keluarga serumah.'
-                  : 'Masuk ke ruang keuangan rumah Anda dengan email atau akun Google.'}
-              </p>
-            </div>
-          </header>
+          <h2 className="text-xl font-bold tracking-tight text-ink sm:text-[24px] sm:leading-8">
+            {isSignup ? 'Buat Akun Baru' : 'Selamat Datang'}
+          </h2>
 
           <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-3.5" noValidate>
             {isSignup && (
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="auth-name" className="text-xs font-semibold text-muted">
-                  Nama Lengkap / Panggilan
+                  Nama Panggilan
                 </label>
                 <input
                   id="auth-name"
@@ -268,7 +233,7 @@ export function LoginPage() {
                   placeholder="Contoh: Budi Santoso"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  className="min-h-[48px] w-full rounded-xl border border-line bg-canvas px-3.5 text-sm text-ink transition focus:border-accent"
+                  className="min-h-[48px] w-full rounded-xl border border-line bg-surface px-3.5 text-sm text-ink transition focus:border-accent"
                   required
                 />
               </div>
@@ -276,7 +241,7 @@ export function LoginPage() {
 
             <div className="flex flex-col gap-1.5">
               <label htmlFor="auth-email" className="text-xs font-semibold text-muted">
-                Alamat Email
+                Email
               </label>
               <input
                 id="auth-email"
@@ -285,18 +250,15 @@ export function LoginPage() {
                 placeholder="nama@email.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="min-h-[48px] w-full rounded-xl border border-line bg-canvas px-3.5 text-sm text-ink transition focus:border-accent"
+                className="min-h-[48px] w-full rounded-xl border border-line bg-surface px-3.5 text-sm text-ink transition focus:border-accent"
                 required
               />
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <label htmlFor="auth-pass" className="text-xs font-semibold text-muted">
-                  Kata Sandi
-                </label>
-                <span className="text-[11px] font-medium text-muted">Minimal 6 karakter</span>
-              </div>
+              <label htmlFor="auth-pass" className="text-xs font-semibold text-muted">
+                Kata Sandi
+              </label>
               <div className="relative">
                 <input
                   id="auth-pass"
@@ -306,7 +268,7 @@ export function LoginPage() {
                   placeholder="Masukkan kata sandi"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="min-h-[48px] w-full rounded-xl border border-line bg-canvas py-2.5 pl-3.5 pr-11 text-sm text-ink transition focus:border-accent"
+                  className="min-h-[48px] w-full rounded-xl border border-line bg-surface py-2.5 pl-3.5 pr-11 text-sm text-ink transition focus:border-accent"
                   required
                 />
                 <button
@@ -341,14 +303,14 @@ export function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="tactile inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-accent-on shadow-sm transition-opacity hover:opacity-95 disabled:opacity-50"
+              className="tactile mt-1 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-accent-on shadow-sm transition-opacity hover:opacity-95 disabled:opacity-50"
             >
               <span>
                 {loading
                   ? 'Memproses akun...'
                   : isSignup
-                  ? 'Daftar & Mulai Uji Coba'
-                  : 'Masuk ke Sakuruma'}
+                  ? 'Daftar & Mulai'
+                  : 'Masuk'}
               </span>
               {!loading && <MatIcon name="arrow_forward" size={18} />}
             </button>
@@ -356,7 +318,7 @@ export function LoginPage() {
 
           <div className="relative flex items-center justify-center">
             <div className="w-full border-t border-line" />
-            <span className="shrink-0 bg-surface px-3 text-[11px] font-medium text-muted">
+            <span className="shrink-0 bg-canvas px-3 text-[11px] font-medium text-muted">
               atau
             </span>
             <div className="w-full border-t border-line" />
@@ -366,15 +328,11 @@ export function LoginPage() {
             type="button"
             disabled={loading}
             onClick={() => void handleGoogleLogin()}
-            className="tactile inline-flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-full border border-line bg-canvas px-4 text-sm font-semibold text-ink transition-colors hover:bg-elevated disabled:opacity-50"
+            className="tactile inline-flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-full border border-line bg-surface px-4 text-sm font-semibold text-ink transition-colors hover:bg-elevated disabled:opacity-50"
           >
             <MatIcon name="passkey" size={20} className="text-accent" />
             <span>Lanjutkan dengan Google</span>
           </button>
-
-          <p className="text-center text-[11px] leading-relaxed text-muted">
-            Gratis tanpa kartu kredit · Data tetap milik keluarga Anda.
-          </p>
         </main>
       </section>
     </div>

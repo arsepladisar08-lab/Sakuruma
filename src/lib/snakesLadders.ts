@@ -170,7 +170,7 @@ export function createInitialSnlState(): SnlGameState {
     turn: 'suami',
     dice: 5,
     winner: null,
-    eventText: 'Lempar dadu untuk melangkah & buka kartu kejutan dari database!',
+    eventText: 'Lempar dadu untuk melangkah & buka kartu kejutan!',
   };
 }
 
@@ -250,3 +250,185 @@ export function pickTurnCard(
     : Math.floor(Math.random() * pool.length);
   return pool[idx] ?? pool[0];
 }
+
+export interface TileGridCoords {
+  tile: number;
+  row: number;
+  col: number;
+  cx: number;
+  cy: number;
+}
+
+export interface LadderGeometry {
+  from: number;
+  to: number;
+  start: TileGridCoords;
+  end: TileGridCoords;
+  rail1: { x1: number; y1: number; x2: number; y2: number };
+  rail2: { x1: number; y1: number; x2: number; y2: number };
+  rungs: Array<{ x1: number; y1: number; x2: number; y2: number }>;
+}
+
+export interface SnakeGeometry {
+  from: number;
+  to: number;
+  head: TileGridCoords;
+  tail: TileGridCoords;
+  bodyPath: string;
+  bellyDashPath: string;
+  headAngleDeg: number;
+  palette: 'coral' | 'plum' | 'teal';
+}
+
+export function getTileGridCoords(tile: number, cellSize = 100): TileGridCoords {
+  const clamped = Math.min(BOARD_SIZE, Math.max(1, Math.round(tile)));
+  const index = BOARD_ORDER.indexOf(clamped);
+  const safeIndex = index >= 0 ? index : BOARD_ORDER.length - 1;
+  const row = Math.floor(safeIndex / 6);
+  const col = safeIndex % 6;
+  return {
+    tile: clamped,
+    row,
+    col,
+    cx: col * cellSize + cellSize / 2,
+    cy: row * cellSize + cellSize / 2,
+  };
+}
+
+export function getLadderRenderGeometry(cellSize = 100): LadderGeometry[] {
+  const halfWidth = cellSize * 0.135;
+  return Object.entries(LADDERS).map(([fromStr, to]) => {
+    const from = Number(fromStr);
+    const start = getTileGridCoords(from, cellSize);
+    const end = getTileGridCoords(to, cellSize);
+
+    // Slight horizontal breathing offset on vertical ladder 9->21 so coral snake head on 16 stays completely unobstructed
+    const xShift = from === 9 ? -cellSize * 0.16 : 0;
+    const startCx = start.cx + xShift;
+    const endCx = end.cx + xShift;
+
+    const dx = endCx - startCx;
+    const dy = end.cy - start.cy;
+    const len = Math.hypot(dx, dy) || 1;
+
+    // Trim slightly from exact center so tile numbers & pawns breathe nicely
+    const trim = cellSize * 0.14;
+    const ux = dx / len;
+    const uy = dy / len;
+    const sx = startCx + ux * trim;
+    const sy = start.cy + uy * trim;
+    const ex = endCx - ux * trim;
+    const ey = end.cy - uy * trim;
+
+    // Perpendicular unit vector
+    const px = -uy;
+    const py = ux;
+
+    const rail1 = {
+      x1: Number((sx + px * halfWidth).toFixed(1)),
+      y1: Number((sy + py * halfWidth).toFixed(1)),
+      x2: Number((ex + px * halfWidth).toFixed(1)),
+      y2: Number((ey + py * halfWidth).toFixed(1)),
+    };
+    const rail2 = {
+      x1: Number((sx - px * halfWidth).toFixed(1)),
+      y1: Number((sy - py * halfWidth).toFixed(1)),
+      x2: Number((ex - px * halfWidth).toFixed(1)),
+      y2: Number((ey - py * halfWidth).toFixed(1)),
+    };
+
+    const rungCount = Math.max(4, Math.round(len / (cellSize * 0.42)));
+    const rungs: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
+    for (let i = 1; i <= rungCount; i += 1) {
+      const t = i / (rungCount + 1);
+      const rx = sx + (ex - sx) * t;
+      const ry = sy + (ey - sy) * t;
+      rungs.push({
+        x1: Number((rx + px * halfWidth).toFixed(1)),
+        y1: Number((ry + py * halfWidth).toFixed(1)),
+        x2: Number((rx - px * halfWidth).toFixed(1)),
+        y2: Number((ry - py * halfWidth).toFixed(1)),
+      });
+    }
+
+    return { from, to, start, end, rail1, rail2, rungs };
+  });
+}
+
+const SNAKE_PALETTES: readonly SnakeGeometry['palette'][] = ['coral', 'plum', 'teal'];
+
+export function getSnakeRenderGeometry(cellSize = 100): SnakeGeometry[] {
+  return Object.entries(SNAKES).map(([fromStr, to], idx) => {
+    const from = Number(fromStr);
+    const head = getTileGridCoords(from, cellSize);
+    const tail = getTileGridCoords(to, cellSize);
+
+    // Per-snake artistic head/tail nudges & wave directions prevent crossing over ladders or sibling snake heads
+    let hx = head.cx;
+    let hy = head.cy + cellSize * 0.08;
+    let tx = tail.cx;
+    let ty = tail.cy - cellSize * 0.08;
+    let waveSign = idx % 2 === 0 ? 1 : -1;
+    let waveScale = 0.44;
+
+    if (from === 16) {
+      // Coral snake (16 -> 6): stay cleanly to the right of Ladder 9->21
+      hx += cellSize * 0.18;
+      hy += cellSize * 0.04;
+      tx += cellSize * 0.04;
+      ty += cellSize * 0.1;
+      waveSign = -1;
+      waveScale = 0.34;
+    } else if (from === 27) {
+      // Plum snake (27 -> 11): curve gracefully down-left clear of Teal 34->22 and Ladder 3->14
+      hx -= cellSize * 0.16;
+      hy += cellSize * 0.1;
+      tx -= cellSize * 0.14;
+      ty += cellSize * 0.08;
+      waveSign = 1;
+      waveScale = 0.42;
+    } else if (from === 34) {
+      // Teal snake (34 -> 22): curve gently to the right so it never crosses Plum snake head on 27
+      hx += cellSize * 0.16;
+      hy += cellSize * 0.06;
+      tx += cellSize * 0.16;
+      ty += cellSize * 0.06;
+      waveSign = -1;
+      waveScale = 0.42;
+    }
+
+    const dx = tx - hx;
+    const dy = ty - hy;
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len;
+    const uy = dy / len;
+
+    // Perpendicular unit vector
+    const px = -uy;
+    const py = ux;
+    const waveAmp = cellSize * waveScale * waveSign;
+
+    const c1x = hx + dx * 0.28 + px * waveAmp;
+    const c1y = hy + dy * 0.28 + py * waveAmp;
+    const mx = hx + dx * 0.52;
+    const my = hy + dy * 0.52;
+
+    const bodyPath = `M ${hx.toFixed(1)} ${hy.toFixed(1)} Q ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${mx.toFixed(1)} ${my.toFixed(1)} T ${tx.toFixed(1)} ${ty.toFixed(1)}`;
+    // Tangent direction leaving the head (facing away from body curve)
+    const headAngleDeg = Number(
+      ((Math.atan2(hy - c1y, hx - c1x) * 180) / Math.PI).toFixed(1)
+    );
+
+    return {
+      from,
+      to,
+      head: { ...head, cx: Number(hx.toFixed(1)), cy: Number(hy.toFixed(1)) },
+      tail: { ...tail, cx: Number(tx.toFixed(1)), cy: Number(ty.toFixed(1)) },
+      bodyPath,
+      bellyDashPath: bodyPath,
+      headAngleDeg,
+      palette: SNAKE_PALETTES[idx % SNAKE_PALETTES.length],
+    };
+  });
+}
+

@@ -5,16 +5,30 @@ export const EASE_PREMIUM: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
 export const SPRING_SNAPPY = {
   type: 'spring' as const,
-  stiffness: 440,
+  stiffness: 460,
   damping: 32,
-  mass: 0.75,
+  mass: 0.72,
 };
 
 export const SPRING_CARD = {
   type: 'spring' as const,
-  stiffness: 320,
-  damping: 28,
-  mass: 0.85,
+  stiffness: 340,
+  damping: 29,
+  mass: 0.82,
+};
+
+export const SPRING_PLAYFUL = {
+  type: 'spring' as const,
+  stiffness: 380,
+  damping: 22,
+  mass: 0.78,
+};
+
+export const SPRING_GENTLE = {
+  type: 'spring' as const,
+  stiffness: 260,
+  damping: 26,
+  mass: 0.9,
 };
 
 export function StaggerContainer({

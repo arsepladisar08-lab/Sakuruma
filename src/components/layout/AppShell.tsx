@@ -625,7 +625,7 @@ export function AppShell({ children }: AppShellProps) {
                     <MatIcon name="diversity_3" size={20} />
                   </span>
                   <span className="text-sm font-semibold text-ink">Keluarga</span>
-                  <span className="text-xs text-muted">Ular Tangga &amp; deck kartu</span>
+                  <span className="text-xs text-muted">Pertanyaan &amp; Ular Tangga</span>
                 </button>
               </div>
 
