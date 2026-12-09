@@ -58,6 +58,7 @@ export function AppShell({ children }: AppShellProps) {
   }> = [
     { id: 'dashboard', label: 'Dasbor', icon: 'home' },
     { id: 'transactions', label: 'Transaksi', icon: 'receipt_long' },
+    { id: 'drafts', label: 'Inbox Draft', icon: 'inbox' },
     { id: 'wallets', label: 'Dompet', icon: 'account_balance_wallet' },
     { id: 'budgets', label: 'Anggaran', icon: 'pie_chart' },
     { id: 'goals', label: 'Target', icon: 'savings' },
@@ -72,6 +73,7 @@ export function AppShell({ children }: AppShellProps) {
   const userInitial = userDisplayName.charAt(0).toUpperCase() || 'A';
 
   const isMoreActive =
+    activeTab === 'drafts' ||
     activeTab === 'wallets' ||
     activeTab === 'goals' ||
     activeTab === 'couple' ||
@@ -463,6 +465,26 @@ export function AppShell({ children }: AppShellProps) {
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => navigateFromMore('drafts')}
+                  className={`tactile col-span-2 flex items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-left ${
+                    activeTab === 'drafts'
+                      ? 'border-accent/40 bg-accent-soft/60'
+                      : 'border-line bg-canvas'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent shadow-sm">
+                      <MatIcon name="inbox" size={20} />
+                    </span>
+                    <div className="flex flex-col">
+                      <span className="text-sm font-semibold text-ink">Inbox Draft</span>
+                      <span className="text-xs text-muted">Konfirmasi mutasi email &amp; notif Android</span>
+                    </div>
+                  </div>
+                  <MatIcon name="arrow_forward" size={20} className="text-muted" />
+                </button>
                 <button
                   type="button"
                   onClick={() => navigateFromMore('goals')}

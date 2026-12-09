@@ -48,7 +48,10 @@ export type GasAction =
   | 'family.daily_state'
   | 'family.daily_answer'
   | 'family.favorites_get'
-  | 'family.favorite_toggle';
+  | 'family.favorite_toggle'
+  | 'draft.list'
+  | 'draft.approve'
+  | 'draft.ignore';
 
 export interface GasRequestEnvelope<TPayload = Record<string, unknown>> {
   action: GasAction;
@@ -240,4 +243,22 @@ export interface GoalMilestoneSummary {
   target_date_hint: string | null;
   projection_disclaimer: string | null;
   milestones: MilestoneItem[];
+}
+
+export type DraftStatus = 'PENDING' | 'APPROVED' | 'IGNORED';
+
+export interface InboxDraftRecord {
+  draft_id: string;
+  source_type: string;
+  source_ref: string;
+  detected_wallet_id: string;
+  detected_to_wallet_id?: string;
+  tx_type: 'EXPENSE' | 'INCOME' | 'TRANSFER';
+  amount: number;
+  occurred_at: string;
+  merchant_or_note: string;
+  suggested_category_key: string;
+  raw_snippet: string;
+  status: DraftStatus;
+  created_at: string;
 }

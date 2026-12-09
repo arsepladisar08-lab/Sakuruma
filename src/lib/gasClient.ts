@@ -11,6 +11,7 @@ import type {
   GasRequestEnvelope,
   GasResponseEnvelope,
   GoalRecord,
+  InboxDraftRecord,
   ReceiptUploadResult,
   TransactionRecord,
   TransactionType,
@@ -89,6 +90,7 @@ const READ_CACHE_ACTIONS = new Set<GasAction>([
   'milestone.list',
   'family.daily_state',
   'family.favorites_get',
+  'draft.list',
 ]);
 
 const MUTATION_ACTIONS = new Set<GasAction>([
@@ -109,6 +111,8 @@ const MUTATION_ACTIONS = new Set<GasAction>([
   'roulette.spin',
   'family.daily_answer',
   'family.favorite_toggle',
+  'draft.approve',
+  'draft.ignore',
 ]);
 
 interface CacheEntry<T = unknown> {
@@ -332,6 +336,7 @@ interface SimState {
   rouletteRounds: RouletteRoundRecord[];
   familyDailyAnswers: Array<{ date_key: string; prompt_id: string; user_id: string; answer_text: string; updated_at: string }>;
   familyFavorites: Record<string, string[]>;
+  inboxDrafts: InboxDraftRecord[];
   idempotencyCache: Map<string, TransactionRecord>;
   pinFailures: number;
 }
@@ -560,6 +565,53 @@ const simState: SimState = {
   rouletteRounds: [],
   familyDailyAnswers: [],
   familyFavorites: {},
+  inboxDrafts: [
+    {
+      draft_id: 'drf_sim_01',
+      source_type: 'GMAIL_BRIDGE',
+      source_ref: 'gmail:sim_001',
+      detected_wallet_id: 'wal_bca',
+      detected_to_wallet_id: 'wal_gopay',
+      tx_type: 'TRANSFER',
+      amount: 200000,
+      occurred_at: new Date(Date.now() - 3600 * 1000).toISOString(),
+      merchant_or_note: 'Top Up GoPay dari BCA',
+      suggested_category_key: 'spending_lainnya',
+      raw_snippet: 'Transfer berhasil ke GoPay Rp 200.000 melalui m-BCA',
+      status: 'PENDING',
+      created_at: new Date(Date.now() - 3500 * 1000).toISOString(),
+    },
+    {
+      draft_id: 'drf_sim_02',
+      source_type: 'ANDROID_NOTIF',
+      source_ref: 'notif:sim_002',
+      detected_wallet_id: 'wal_gopay',
+      detected_to_wallet_id: '',
+      tx_type: 'INCOME',
+      amount: 200000,
+      occurred_at: new Date(Date.now() - 3540 * 1000).toISOString(),
+      merchant_or_note: 'Top up berhasil diterima GoPay',
+      suggested_category_key: 'gaji_bulanan',
+      raw_snippet: 'GoPay: Top up sebesar Rp 200.000 berhasil diterima.',
+      status: 'PENDING',
+      created_at: new Date(Date.now() - 3500 * 1000).toISOString(),
+    },
+    {
+      draft_id: 'drf_sim_03',
+      source_type: 'ANDROID_NOTIF',
+      source_ref: 'notif:sim_003',
+      detected_wallet_id: 'wal_gopay',
+      detected_to_wallet_id: '',
+      tx_type: 'EXPENSE',
+      amount: 34000,
+      occurred_at: new Date(Date.now() - 1800 * 1000).toISOString(),
+      merchant_or_note: 'Warung Soto Cak Har',
+      suggested_category_key: 'makan_harian',
+      raw_snippet: 'GoPay: Pembayaran QRIS Rp 34.000 di Warung Soto Cak Har berhasil.',
+      status: 'PENDING',
+      created_at: new Date(Date.now() - 1700 * 1000).toISOString(),
+    },
+  ],
   idempotencyCache: new Map(),
   pinFailures: 0,
 };
@@ -1251,6 +1303,47 @@ async function runLocalSimulation<TData>(
     const next = list.includes(cardId) ? list.filter((id) => id !== cardId) : [...list, cardId];
     simState.familyFavorites[actor.user_id] = next;
     return ok({ favorite_card_ids: next, migration_required: false } as TData);
+  }
+
+  if (action === 'draft.list') {
+    const st = String(payload.status || 'PENDING').toUpperCase();
+    const list = simState.inboxDrafts
+      .filter((d) => st === 'ALL' || d.status === st)
+      .sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
+    return ok({ drafts: list, migration_required: false } as TData);
+  }
+
+  if (action === 'draft.approve') {
+    const id = String(payload.draft_id || '');
+    const target = simState.inboxDrafts.find((d) => d.draft_id === id);
+    if (!target) return fail('ERR_NOT_FOUND', 'Draft transaksi tidak ditemukan.');
+    if (target.status !== 'PENDING') return fail('ERR_CONFLICT', 'Draft sudah diproses.');
+    const txType = String(payload.tx_type || target.tx_type) as TransactionType;
+    const txRes = await runLocalSimulation<unknown>(
+      'tx.create',
+      {
+        tx_type: txType,
+        wallet_id: String(payload.wallet_id || target.detected_wallet_id),
+        to_wallet_id: txType === 'TRANSFER' ? String(payload.to_wallet_id || target.detected_to_wallet_id || '') : undefined,
+        category_key: txType === 'TRANSFER' ? '' : String(payload.category_key || target.suggested_category_key),
+        amount: Math.round(Number(payload.amount || target.amount)),
+        occurred_at: String(payload.occurred_at || target.occurred_at),
+        note: String(payload.note || target.merchant_or_note),
+      },
+      token,
+      { idempotencyKey: options?.idempotencyKey || `approve_${id}` }
+    );
+    if (!isGasSuccess(txRes)) return txRes as GasResponseEnvelope<TData>;
+    target.status = 'APPROVED';
+    return txRes as GasResponseEnvelope<TData>;
+  }
+
+  if (action === 'draft.ignore') {
+    const id = String(payload.draft_id || '');
+    const target = simState.inboxDrafts.find((d) => d.draft_id === id);
+    if (!target) return fail('ERR_NOT_FOUND', 'Draft transaksi tidak ditemukan.');
+    target.status = 'IGNORED';
+    return ok({ draft_id: id, status: 'IGNORED' } as TData);
   }
 
   return fail('ERR_UNKNOWN_ACTION', `Action tidak dikenal: ${action}`);

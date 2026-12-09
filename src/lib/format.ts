@@ -23,6 +23,19 @@ export function formatShortDate(iso: string | null | undefined): string {
   });
 }
 
+export function formatDateTimeId(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 export function getCurrentMonthKey(): string {
   const now = new Date();
   const y = now.getFullYear();

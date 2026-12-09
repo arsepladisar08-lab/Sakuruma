@@ -1,0 +1,518 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useApp } from '../context/AppContext';
+import { formatDateTimeId, newIdempotencyKey } from '../lib/format';
+import { callGas, getCachedGas, isGasSuccess } from '../lib/gasClient';
+import { MoneyText } from '../components/ui/MoneyText';
+import { MatIcon } from '../components/ui/StitchGraphics';
+import type {
+  AppConfigData,
+  DraftStatus,
+  InboxDraftRecord,
+  WalletRecord,
+} from '../types/contract';
+
+type EditableDraftType = 'EXPENSE' | 'INCOME' | 'TRANSFER';
+
+interface DraftEditState {
+  tx_type: EditableDraftType;
+  wallet_id: string;
+  to_wallet_id: string;
+  category_key: string;
+  amount: string;
+  note: string;
+}
+
+interface DraftListPayload {
+  drafts: InboxDraftRecord[];
+  migration_required: boolean;
+}
+
+const STATUS_TABS: Array<{ value: DraftStatus; label: string }> = [
+  { value: 'PENDING', label: 'Menunggu' },
+  { value: 'APPROVED', label: 'Disetujui' },
+  { value: 'IGNORED', label: 'Diabaikan' },
+];
+
+const SOURCE_LABELS: Record<string, string> = {
+  GMAIL_SYNC: 'Email Gmail',
+  GMAIL_BRIDGE: 'Email Utama',
+  ANDROID_NOTIF: 'Notif Android',
+};
+
+function findTransferPairIds(drafts: InboxDraftRecord[]): Set<string> {
+  const paired = new Set<string>();
+  const pending = drafts.filter((d) => d.status === 'PENDING' && d.amount > 0);
+  for (let i = 0; i < pending.length; i++) {
+    const a = pending[i];
+    const tA = new Date(a.occurred_at || a.created_at).getTime();
+    if (!Number.isFinite(tA)) continue;
+    for (let j = i + 1; j < pending.length; j++) {
+      const b = pending[j];
+      if (a.amount !== b.amount) continue;
+      if (a.detected_wallet_id === b.detected_wallet_id) continue;
+      const tB = new Date(b.occurred_at || b.created_at).getTime();
+      if (!Number.isFinite(tB)) continue;
+      if (Math.abs(tA - tB) <= 15 * 60 * 1000) {
+        paired.add(a.draft_id);
+        paired.add(b.draft_id);
+      }
+    }
+  }
+  return paired;
+}
+
+export default function InboxDraftsPage() {
+  const { refreshTick, triggerRefresh, showToast } = useApp();
+
+  const [statusFilter, setStatusFilter] = useState<DraftStatus>('PENDING');
+  const [drafts, setDrafts] = useState<InboxDraftRecord[]>(() => {
+    const cached = getCachedGas<DraftListPayload>('draft.list', { status: 'PENDING' });
+    return cached?.drafts ?? [];
+  });
+  const [wallets, setWallets] = useState<WalletRecord[]>(() => {
+    const cached = getCachedGas<{ wallets: WalletRecord[] }>('wallet.list', {});
+    return cached?.wallets ?? [];
+  });
+  const [config, setConfig] = useState<AppConfigData | null>(() =>
+    getCachedGas<AppConfigData>('config.get', {})
+  );
+  const [migrationRequired, setMigrationRequired] = useState(false);
+  const [loading, setLoading] = useState(drafts.length === 0);
+  const [edits, setEdits] = useState<Record<string, DraftEditState>>({});
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const activeWallets = useMemo(
+    () => wallets.filter((w) => w.status === 'ACTIVE'),
+    [wallets]
+  );
+
+  const activeCategories = useMemo(
+    () => (config?.categories ?? []).filter((c) => c.is_active),
+    [config]
+  );
+
+  const loadAll = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading(true);
+      const [draftRes, walRes, cfgRes] = await Promise.all([
+        callGas<DraftListPayload>('draft.list', { status: statusFilter }),
+        callGas<{ wallets: WalletRecord[] }>('wallet.list', {}),
+        callGas<AppConfigData>('config.get', {}),
+      ]);
+
+      if (isGasSuccess(draftRes)) {
+        setDrafts(draftRes.data.drafts);
+        setMigrationRequired(Boolean(draftRes.data.migration_required));
+      } else {
+        showToast(draftRes.message || 'Gagal memuat antrean draft.', 'error');
+      }
+      if (isGasSuccess(walRes)) setWallets(walRes.data.wallets);
+      if (isGasSuccess(cfgRes)) setConfig(cfgRes.data);
+      setLoading(false);
+    },
+    [statusFilter, showToast]
+  );
+
+  useEffect(() => {
+    const cached = getCachedGas<DraftListPayload>('draft.list', { status: statusFilter });
+    if (cached) {
+      setDrafts(cached.drafts);
+      setLoading(false);
+      void loadAll(true);
+    } else {
+      void loadAll(false);
+    }
+  }, [statusFilter, refreshTick, loadAll]);
+
+  const transferPairIds = useMemo(() => findTransferPairIds(drafts), [drafts]);
+
+  const getEditState = (draft: InboxDraftRecord): DraftEditState => {
+    const existing = edits[draft.draft_id];
+    if (existing) return existing;
+    const txType: EditableDraftType =
+      draft.tx_type === 'INCOME' || draft.tx_type === 'TRANSFER' ? draft.tx_type : 'EXPENSE';
+    const walletExists = activeWallets.some((w) => w.wallet_id === draft.detected_wallet_id);
+    const defaultWalletId = walletExists
+      ? draft.detected_wallet_id
+      : activeWallets[0]?.wallet_id || draft.detected_wallet_id || 'wal_cash';
+    const fallbackToWallet =
+      draft.detected_to_wallet_id &&
+      draft.detected_to_wallet_id !== defaultWalletId &&
+      activeWallets.some((w) => w.wallet_id === draft.detected_to_wallet_id)
+        ? draft.detected_to_wallet_id
+        : activeWallets.find((w) => w.wallet_id !== defaultWalletId)?.wallet_id || '';
+
+    return {
+      tx_type: txType,
+      wallet_id: defaultWalletId,
+      to_wallet_id: fallbackToWallet,
+      category_key: draft.suggested_category_key || (txType === 'INCOME' ? 'gaji_bulanan' : 'spending_lainnya'),
+      amount: String(Math.round(draft.amount || 0)),
+      note: draft.merchant_or_note || '',
+    };
+  };
+
+  const patchEdit = (draft: InboxDraftRecord, patch: Partial<DraftEditState>) => {
+    const current = getEditState(draft);
+    const next: DraftEditState = { ...current, ...patch };
+    if (patch.tx_type && patch.tx_type !== 'TRANSFER') {
+      const matchingCat = activeCategories.find((c) => c.kind === patch.tx_type);
+      const currentCatValid = activeCategories.some(
+        (c) => c.category_key === next.category_key && c.kind === patch.tx_type
+      );
+      if (!currentCatValid && matchingCat) {
+        next.category_key = matchingCat.category_key;
+      }
+    }
+    if (patch.wallet_id && next.to_wallet_id === patch.wallet_id) {
+      next.to_wallet_id = activeWallets.find((w) => w.wallet_id !== patch.wallet_id)?.wallet_id || '';
+    }
+    setEdits((prev) => ({ ...prev, [draft.draft_id]: next }));
+  };
+
+  const handleApprove = async (draft: InboxDraftRecord) => {
+    const state = getEditState(draft);
+    const parsedAmount = Math.round(Number(state.amount.replace(/[^\d]/g, '')));
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      showToast('Nominal transaksi harus lebih dari 0.', 'error');
+      return;
+    }
+    if (state.tx_type === 'TRANSFER') {
+      if (!state.to_wallet_id || state.to_wallet_id === state.wallet_id) {
+        showToast('Pilih dompet tujuan yang berbeda untuk Transfer.', 'error');
+        return;
+      }
+    }
+
+    setBusyId(draft.draft_id);
+    const res = await callGas(
+      'draft.approve',
+      {
+        draft_id: draft.draft_id,
+        tx_type: state.tx_type,
+        wallet_id: state.wallet_id,
+        to_wallet_id: state.tx_type === 'TRANSFER' ? state.to_wallet_id : '',
+        category_key: state.tx_type === 'TRANSFER' ? '' : state.category_key,
+        amount: parsedAmount,
+        occurred_at: draft.occurred_at,
+        note: state.note.trim() || draft.merchant_or_note || 'Transaksi Terkonfirmasi',
+      },
+      { idempotencyKey: newIdempotencyKey() }
+    );
+    setBusyId(null);
+
+    if (isGasSuccess(res)) {
+      showToast('Draft disetujui dan dicatat ke transaksi.', 'success');
+      setDrafts((prev) => prev.filter((d) => d.draft_id !== draft.draft_id));
+      triggerRefresh();
+    } else {
+      showToast(res.message || 'Gagal menyetujui draft.', 'error');
+    }
+  };
+
+  const handleIgnore = async (draft: InboxDraftRecord) => {
+    setBusyId(draft.draft_id);
+    const res = await callGas('draft.ignore', { draft_id: draft.draft_id });
+    setBusyId(null);
+
+    if (isGasSuccess(res)) {
+      showToast('Draft diabaikan.', 'info');
+      setDrafts((prev) => prev.filter((d) => d.draft_id !== draft.draft_id));
+      triggerRefresh();
+    } else {
+      showToast(res.message || 'Gagal mengabaikan draft.', 'error');
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-5">
+      {/* Header */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-ink sm:text-2xl">
+            Inbox Konfirmasi Draft
+          </h1>
+          <p className="mt-1 text-sm text-muted">
+            Tinjau mutasi dari email bank dan notifikasi Android sebelum masuk ke saldo dompet.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void loadAll(false)}
+          disabled={loading}
+          className="tactile inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line bg-surface px-3.5 text-xs font-semibold text-ink hover:bg-elevated disabled:opacity-60"
+        >
+          <MatIcon name="refresh" size={18} />
+          <span>Segarkan</span>
+        </button>
+      </div>
+
+      {/* Status Filter Tabs */}
+      <div
+        role="tablist"
+        aria-label="Filter status draft"
+        className="grid w-full max-w-md grid-cols-3 gap-1 rounded-2xl border border-line bg-elevated p-1"
+      >
+        {STATUS_TABS.map((tab) => {
+          const active = statusFilter === tab.value;
+          return (
+            <button
+              key={tab.value}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setStatusFilter(tab.value)}
+              className={`tactile min-h-[40px] rounded-xl px-3 text-xs font-semibold transition-colors ${
+                active ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink'
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Migration Notice */}
+      {migrationRequired && (
+        <div className="rounded-2xl border border-warning/30 bg-warning-soft p-4 text-sm text-warning">
+          Tab <code className="font-mono font-semibold">INBOX_DRAFTS</code> belum dibuat di Google Sheets. Jalankan{' '}
+          <code className="font-mono font-semibold">migrateSchemaV2()</code> sekali di Apps Script.
+        </div>
+      )}
+
+      {/* Loading */}
+      {loading ? (
+        <div className="space-y-3">
+          <div className="card-surface h-40 animate-pulse rounded-2xl bg-elevated/60" />
+          <div className="card-surface h-40 animate-pulse rounded-2xl bg-elevated/60" />
+        </div>
+      ) : drafts.length === 0 ? (
+        <div className="card-surface flex flex-col items-center justify-center gap-2 rounded-2xl border border-line bg-surface px-6 py-12 text-center">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-soft text-accent">
+            <MatIcon name="inbox" size={24} />
+          </div>
+          <h2 className="text-base font-semibold text-ink">
+            {statusFilter === 'PENDING'
+              ? 'Semua draft sudah beres'
+              : statusFilter === 'APPROVED'
+              ? 'Belum ada draft yang disetujui'
+              : 'Belum ada draft yang diabaikan'}
+          </h2>
+          <p className="max-w-md text-xs text-muted">
+            {statusFilter === 'PENDING'
+              ? 'Mutasi baru dari Gmail atau MacroDroid Android akan muncul otomatis di sini untuk kamu tinjau.'
+              : 'Riwayat draft yang kamu proses akan tampil di tab ini.'}
+          </p>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3.5">
+          {drafts.map((draft, idx) => {
+            const edit = getEditState(draft);
+            const isPending = draft.status === 'PENDING';
+            const isBusy = busyId === draft.draft_id;
+            const isPairCandidate = transferPairIds.has(draft.draft_id);
+            const filteredCats = activeCategories.filter((c) => c.kind === edit.tx_type);
+            const sourceLabel = SOURCE_LABELS[draft.source_type] || draft.source_type || 'Auto-Sync';
+
+            return (
+              <article
+                key={draft.draft_id}
+                style={{ animationDelay: `${Math.min(idx * 45, 240)}ms` }}
+                className="animate-card-enter card-surface flex flex-col gap-3.5 rounded-2xl border border-line bg-surface p-4"
+              >
+                {/* Top Metadata Strip */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold text-accent">
+                      <MatIcon
+                        name={draft.source_type === 'ANDROID_NOTIF' ? 'notifications' : 'mail'}
+                        size={14}
+                      />
+                      <span>{sourceLabel}</span>
+                    </span>
+                    <span className="text-xs font-medium text-muted">
+                      {formatDateTimeId(draft.occurred_at || draft.created_at)}
+                    </span>
+                  </div>
+
+                  <div className="text-right">
+                    <MoneyText
+                      amount={Math.round(Number(edit.amount.replace(/[^\d]/g, '')) || draft.amount)}
+                      className={`text-base font-bold ${
+                        edit.tx_type === 'INCOME'
+                          ? 'text-income'
+                          : edit.tx_type === 'TRANSFER'
+                          ? 'text-accent'
+                          : 'text-expense'
+                      }`}
+                    />
+                  </div>
+                </div>
+
+                {/* Potential Internal Transfer Pair Alert */}
+                {isPending && isPairCandidate && (
+                  <div className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning-soft px-3 py-2 text-xs text-warning">
+                    <MatIcon name="swap_horiz" size={18} className="mt-0.5 shrink-0" />
+                    <span>
+                      Terdeteksi pasangan mutasi dengan nominal sama dalam 15 menit di dompet berbeda. Jika ini
+                      pindah saldo sendiri, ubah salah satunya ke <strong>Transfer</strong> lalu{' '}
+                      <strong>Abaikan</strong> pasangannya.
+                    </span>
+                  </div>
+                )}
+
+                {/* Raw Snippet */}
+                {draft.raw_snippet && (
+                  <p className="rounded-xl bg-elevated/70 px-3 py-2 text-xs leading-relaxed text-muted">
+                    {draft.raw_snippet}
+                  </p>
+                )}
+
+                {isPending ? (
+                  <>
+                    {/* Type Switcher */}
+                    <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-elevated p-1">
+                      {(
+                        [
+                          { id: 'EXPENSE', label: 'Pengeluaran' },
+                          { id: 'INCOME', label: 'Pemasukan' },
+                          { id: 'TRANSFER', label: 'Transfer' },
+                        ] as Array<{ id: EditableDraftType; label: string }>
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => patchEdit(draft, { tx_type: opt.id })}
+                          className={`tactile min-h-[38px] rounded-lg text-xs font-semibold transition-colors ${
+                            edit.tx_type === opt.id
+                              ? 'bg-surface text-ink shadow-sm'
+                              : 'text-muted hover:text-ink'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Editable Fields Grid */}
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <label className="flex flex-col gap-1 text-xs font-semibold text-muted">
+                        <span>{edit.tx_type === 'TRANSFER' ? 'Dompet Sumber' : 'Dompet'}</span>
+                        <select
+                          value={edit.wallet_id}
+                          onChange={(e) => patchEdit(draft, { wallet_id: e.target.value })}
+                          className="min-h-[44px] rounded-xl border border-line bg-canvas px-3 text-sm font-medium text-ink"
+                        >
+                          {activeWallets.map((w) => (
+                            <option key={w.wallet_id} value={w.wallet_id}>
+                              {w.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      {edit.tx_type === 'TRANSFER' ? (
+                        <label className="flex flex-col gap-1 text-xs font-semibold text-muted">
+                          <span>Dompet Tujuan</span>
+                          <select
+                            value={edit.to_wallet_id}
+                            onChange={(e) => patchEdit(draft, { to_wallet_id: e.target.value })}
+                            className="min-h-[44px] rounded-xl border border-line bg-canvas px-3 text-sm font-medium text-ink"
+                          >
+                            <option value="">-- Pilih dompet tujuan --</option>
+                            {activeWallets
+                              .filter((w) => w.wallet_id !== edit.wallet_id)
+                              .map((w) => (
+                                <option key={w.wallet_id} value={w.wallet_id}>
+                                  {w.name}
+                                </option>
+                              ))}
+                          </select>
+                        </label>
+                      ) : (
+                        <label className="flex flex-col gap-1 text-xs font-semibold text-muted">
+                          <span>Kategori</span>
+                          <select
+                            value={edit.category_key}
+                            onChange={(e) => patchEdit(draft, { category_key: e.target.value })}
+                            className="min-h-[44px] rounded-xl border border-line bg-canvas px-3 text-sm font-medium text-ink"
+                          >
+                            {filteredCats.map((c) => (
+                              <option key={c.category_key} value={c.category_key}>
+                                {c.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+
+                      <label className="flex flex-col gap-1 text-xs font-semibold text-muted">
+                        <span>Nominal (Rp)</span>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={edit.amount}
+                          onChange={(e) =>
+                            patchEdit(draft, { amount: e.target.value.replace(/[^\d]/g, '') })
+                          }
+                          className="min-h-[44px] rounded-xl border border-line bg-canvas px-3 text-sm font-semibold text-ink tabular-nums"
+                        />
+                      </label>
+
+                      <label className="flex flex-col gap-1 text-xs font-semibold text-muted">
+                        <span>Catatan / Merchant</span>
+                        <input
+                          type="text"
+                          value={edit.note}
+                          onChange={(e) => patchEdit(draft, { note: e.target.value })}
+                          placeholder="Nama merchant atau catatan"
+                          className="min-h-[44px] rounded-xl border border-line bg-canvas px-3 text-sm text-ink"
+                        />
+                      </label>
+                    </div>
+
+                    {/* Actions */}
+                    <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleIgnore(draft)}
+                        className="tactile inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-line bg-canvas px-4 text-xs font-semibold text-muted hover:bg-expense-soft hover:text-expense disabled:opacity-50"
+                      >
+                        <MatIcon name="close" size={18} />
+                        <span>Abaikan</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleApprove(draft)}
+                        className="tactile inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-accent px-5 text-xs font-semibold text-accent-on hover:opacity-95 disabled:opacity-50"
+                      >
+                        <MatIcon name="check" size={18} />
+                        <span>{isBusy ? 'Menyimpan...' : 'Setujui & Catat'}</span>
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                    <span className="font-semibold text-ink">{draft.merchant_or_note}</span>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 font-semibold ${
+                        draft.status === 'APPROVED'
+                          ? 'bg-income-soft text-income'
+                          : 'bg-elevated text-muted'
+                      }`}
+                    >
+                      {draft.status === 'APPROVED' ? 'Disetujui' : 'Diabaikan'}
+                    </span>
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

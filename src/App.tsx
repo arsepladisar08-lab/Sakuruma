@@ -9,6 +9,7 @@ import { EASE_PREMIUM } from './components/ui/MotionPrimitives';
 
 // cloudflare_prod: Lazy-load secondary tabs for optimal bundle splitting
 const TransactionsPage = lazy(() => import('./pages/TransactionsPage'));
+const InboxDraftsPage = lazy(() => import('./pages/InboxDraftsPage'));
 const WalletsPage = lazy(() => import('./pages/WalletsPage'));
 const BudgetsPage = lazy(() => import('./pages/BudgetsPage'));
 const GoalsPage = lazy(() => import('./pages/GoalsPage'));
@@ -53,6 +54,7 @@ function SakurumaRouter() {
           >
             {activeTab === 'dashboard' && <DashboardPage />}
             {activeTab === 'transactions' && <TransactionsPage />}
+            {activeTab === 'drafts' && <InboxDraftsPage />}
             {activeTab === 'wallets' && <WalletsPage />}
             {activeTab === 'budgets' && <BudgetsPage />}
             {activeTab === 'goals' && <GoalsPage />}
