@@ -7,6 +7,7 @@ import { prepareReceiptFile, type UploadState } from '../../lib/receiptUpload';
 import { getCategoryMeta } from '../../lib/stitchHelpers';
 import { getVisibleQuickCategories, groupAndFilterWallets } from '../../lib/pickerHelpers';
 import { MatIcon } from '../ui/StitchGraphics';
+import { WalletBrandBadge } from '../ui/WalletBrandVisuals';
 import { EASE_PREMIUM, SPRING_SNAPPY } from '../ui/MotionPrimitives';
 import type {
   AppConfigData,
@@ -684,9 +685,18 @@ export function TransactionDrawer() {
                         </span>
                       )}
                     </span>
-                    <span className="flex items-center justify-between gap-1 pt-0.5">
-                      <span className="truncate text-xs font-semibold text-ink">
-                        {selectedWallet?.name || 'Pilih dompet'}
+                    <span className="flex items-center justify-between gap-1.5 pt-0.5">
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        {selectedWallet && (
+                          <WalletBrandBadge
+                            name={selectedWallet.name}
+                            ownershipType={selectedWallet.ownership_type}
+                            size="xs"
+                          />
+                        )}
+                        <span className="truncate text-xs font-semibold text-ink">
+                          {selectedWallet?.name || 'Pilih dompet'}
+                        </span>
                       </span>
                       <MatIcon
                         name="expand_more"
@@ -767,7 +777,10 @@ export function TransactionDrawer() {
                                         : 'bg-surface text-ink hover:bg-elevated'
                                     }`}
                                   >
-                                    <span className="truncate text-xs font-semibold">{w.name}</span>
+                                    <span className="flex min-w-0 items-center gap-2">
+                                      <WalletBrandBadge name={w.name} ownershipType={w.ownership_type} size="xs" />
+                                      <span className="truncate text-xs font-semibold">{w.name}</span>
+                                    </span>
                                     <span className="flex shrink-0 items-center gap-1.5">
                                       <span className="text-[11px] font-medium text-muted tabular-nums">
                                         {formatIdr(w.current_balance)}
@@ -800,7 +813,10 @@ export function TransactionDrawer() {
                                         : 'bg-surface text-ink hover:bg-elevated'
                                     }`}
                                   >
-                                    <span className="truncate text-xs font-semibold">{w.name}</span>
+                                    <span className="flex min-w-0 items-center gap-2">
+                                      <WalletBrandBadge name={w.name} ownershipType={w.ownership_type} size="xs" />
+                                      <span className="truncate text-xs font-semibold">{w.name}</span>
+                                    </span>
                                     <span className="flex shrink-0 items-center gap-1.5">
                                       <span className="text-[11px] font-medium text-muted tabular-nums">
                                         {formatIdr(w.current_balance)}
@@ -899,7 +915,10 @@ export function TransactionDrawer() {
                                       : 'bg-surface text-ink hover:bg-elevated'
                                   }`}
                                 >
-                                  <span className="truncate text-xs font-semibold">{w.name}</span>
+                                  <span className="flex min-w-0 items-center gap-2">
+                                    <WalletBrandBadge name={w.name} ownershipType={w.ownership_type} size="xs" />
+                                    <span className="truncate text-xs font-semibold">{w.name}</span>
+                                  </span>
                                   <span className="flex shrink-0 items-center gap-1.5">
                                     <span className="text-[11px] font-medium text-muted tabular-nums">
                                       {formatIdr(w.current_balance)}

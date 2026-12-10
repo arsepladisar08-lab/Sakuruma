@@ -13,10 +13,6 @@ import { getCurrentMonthKey } from '../lib/format';
 import { mapSupabaseProfile } from '../lib/profileMapper';
 import { completeGoogleDriveOAuth } from '../lib/driveOAuthAdapter';
 import {
-  clearDevBypass,
-  isDevBypassToken,
-} from '../lib/devBypass';
-import {
   dismissQuickPinPrompt,
   hasQuickPin,
   isQuickPinPromptDismissed,
@@ -265,19 +261,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const loginSuccess = useCallback(
     (token: string, profile: UserProfile) => {
-      const isDevSandbox = isDevBypassToken(token);
       setSessionToken(token);
       setCachedGas('auth.me', {}, { user: profile });
       markSessionUnlocked(profile.user_id);
       const registered = hasQuickPin(profile.user_id);
       setHasRegisteredPin(registered);
       setPinLocked(false);
-      setPinSetupOpen(
-        isDevSandbox ? false : !registered && !isQuickPinPromptDismissed(profile.user_id)
-      );
+      setPinSetupOpen(!registered && !isQuickPinPromptDismissed(profile.user_id));
       setUser(profile);
       setActiveTab('dashboard');
-      // Hanya panggil GAS bootstrap jika memakai token HMAC GAS atau developer sandbox (bukan Supabase JWT 3-segmen)
+      // Hanya panggil GAS bootstrap jika memakai token HMAC GAS (bukan Supabase JWT 3-segmen)
       const isSbJwt = token.split('.').length === 3;
       if (!isSbJwt) {
         callGas<AppBootstrapData>('app.bootstrap', { month_key: monthKey }).then((bootRes) => {
@@ -292,17 +285,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logout = useCallback(async () => {
-    const isDevSandbox = isDevBypassToken(getSessionToken());
     if (user?.user_id) {
       lockSessionNow(user.user_id);
     }
     // allSettled: jaringan putus / server error tidak boleh membuat user tersangkut di aplikasi
-    if (isDevSandbox) {
-      await Promise.allSettled([callGas('auth.logout')]);
-      clearDevBypass();
-    } else {
-      await Promise.allSettled([callGas('auth.logout'), signOutSupabase()]);
-    }
+    await Promise.allSettled([callGas('auth.logout'), signOutSupabase()]);
     clearSession();
     setUser(null);
     setPinLocked(false);
