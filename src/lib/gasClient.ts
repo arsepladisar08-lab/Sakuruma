@@ -14,7 +14,6 @@ import type {
   InboxDraftRecord,
   ReceiptUploadResult,
   TransactionRecord,
-  StorageMode,
   TransactionType,
   UserProfile,
   WalletRecord,
@@ -23,7 +22,12 @@ import { getCurrentMonthKey, newIdempotencyKey } from './format';
 import type { DailyDaySnapshot, FamilyDailyStateData } from '../types/family';
 import { getLocalDateKey, pickDailyPromptByDate } from '../data/familyPrompts';
 import { callTrialSupabase } from './trialAdapter';
-import { callDriveOAuthProxy } from './driveOAuthAdapter';
+import {
+  clearDevBypass,
+  getDevBypassPresetByToken,
+  isDevBypassSessionActive,
+  isDevBypassToken,
+} from './devBypass';
 
 const SESSION_KEY = 'sakuruma_session_token';
 const REQUEST_TIMEOUT_MS = 20000;
@@ -31,17 +35,15 @@ const REQUEST_TIMEOUT_MS = 20000;
 const DEFAULT_GAS_API_URL = (import.meta.env.VITE_GAS_API_URL || '').trim();
 const BYO_GAS_URL_KEY = 'sakuruma_byo_gas_url_v1';
 const STORAGE_MODE_KEY = 'sakuruma_storage_mode_v1';
-let activeStorageMode: StorageMode = (() => {
+let activeStorageMode: 'TRIAL' | 'BYO_SHEETS' = (() => {
   try {
-    const raw = localStorage.getItem(STORAGE_MODE_KEY);
-    if (raw === 'BYO_SHEETS' || raw === 'BYO_OAUTH_DRIVE') return raw;
-    return 'TRIAL';
+    return localStorage.getItem(STORAGE_MODE_KEY) === 'BYO_SHEETS' ? 'BYO_SHEETS' : 'TRIAL';
   } catch {
     return 'TRIAL';
   }
 })();
 
-export function setActiveStorageMode(mode: StorageMode): void {
+export function setActiveStorageMode(mode: 'TRIAL' | 'BYO_SHEETS'): void {
   activeStorageMode = mode;
   try {
     localStorage.setItem(STORAGE_MODE_KEY, mode);
@@ -104,7 +106,7 @@ export function getSessionToken(): string | null {
 export function setSessionToken(token: string | null): void {
   memoryToken = token;
   try {
-    if (token) {
+    if (token && !isDevBypassToken(token)) {
       localStorage.setItem(SESSION_KEY, token);
       sessionStorage.setItem(SESSION_KEY, token);
     } else {
@@ -117,6 +119,7 @@ export function setSessionToken(token: string | null): void {
 }
 
 export function clearSession(): void {
+  clearDevBypass();
   setSessionToken(null);
   invalidateGasCache();
 }
@@ -219,6 +222,9 @@ export function setCachedGas<TData = unknown>(
   const key = buildCacheKey(action, payload);
   const entry: CacheEntry<TData> = { ts: Date.now(), data };
   memoryReadCache.set(key, entry);
+  if (isDevBypassSessionActive(memoryToken)) {
+    return;
+  }
   try {
     localStorage.setItem(SWR_CACHE_PREFIX + key, JSON.stringify(entry));
   } catch {
@@ -278,24 +284,24 @@ export async function callGas<TData = unknown, TPayload = Record<string, unknown
   }
 
   const execute = async (): Promise<GasResponseEnvelope<TData>> => {
-    const activeGasUrl = getActiveGasApiUrl();
-    const isSupabaseJwt = Boolean(token && token.split('.').length === 3);
-
-    // Jalur 0: Mode 1-Klik Google Drive (BYO_OAUTH_DRIVE) -> lewat Supabase Edge Function google-drive-proxy
-    if (isSupabaseJwt && activeStorageMode === 'BYO_OAUTH_DRIVE') {
-      const driveRes = await callDriveOAuthProxy<TData>(action, payloadObj, options);
-      if (isGasSuccess(driveRes)) {
+    // Jalur 0: Developer Local Sandbox (in-memory only, nol permintaan ke Supabase/GAS)
+    if (isDevBypassSessionActive(token)) {
+      const simRes = await runLocalSimulation<TData>(action, payloadObj, token, options);
+      if (isGasSuccess(simRes)) {
         if (isRead) {
-          setCachedGas(action, payloadObj, driveRes.data);
+          setCachedGas(action, payloadObj, simRes.data);
           if (action === 'app.bootstrap') {
-            primeCacheFromBootstrap(driveRes.data as unknown as AppBootstrapData);
+            primeCacheFromBootstrap(simRes.data as unknown as AppBootstrapData);
           }
         } else if (MUTATION_ACTIONS.has(action)) {
           invalidateGasCache();
         }
       }
-      return driveRes;
+      return simRes;
     }
+
+    const activeGasUrl = getActiveGasApiUrl();
+    const isSupabaseJwt = Boolean(token && token.split('.').length === 3);
 
     // Jalur 1: Mode TRIAL dengan sesi Supabase nyata -> 100% langsung ke tabel & RPC Supabase (nol data fiktif)
     if (isSupabaseJwt && activeStorageMode === 'TRIAL') {
@@ -478,6 +484,21 @@ const simState: SimState = {
       created_at: '2026-11-01T08:05:00+07:00',
       last_login_at: '2026-12-06T18:40:00+07:00',
     },
+    {
+      user_id: 'usr_child_03',
+      email: 'dev.anak@sakuruma.sandbox',
+      display_name: 'Alya (Anak)',
+      role: 'MEMBER',
+      family_role: 'ANAK',
+      family_id: 'fam_harmoni_01',
+      family_name: 'Keluarga Harmoni',
+      invite_code: 'SKR-8241',
+      storage_mode: 'TRIAL',
+      trial_tx_limit: 100,
+      status: 'ACTIVE',
+      created_at: '2026-11-01T08:10:00+07:00',
+      last_login_at: '2026-12-06T19:00:00+07:00',
+    },
   ],
   wallets: [
     {
@@ -515,6 +536,18 @@ const simState: SimState = {
       status: 'ACTIVE',
       created_at: '2026-11-01T08:15:00+07:00',
       updated_at: '2026-12-06T14:20:00+07:00',
+    },
+    {
+      wallet_id: 'wal_anak_01',
+      name: 'Uang Saku Alya',
+      ownership_type: 'PERSONAL',
+      owner_user_id: 'usr_child_03',
+      currency: 'IDR',
+      initial_balance: 500000,
+      current_balance: 350000,
+      status: 'ACTIVE',
+      created_at: '2026-11-01T08:20:00+07:00',
+      updated_at: '2026-12-06T15:00:00+07:00',
     },
   ],
   categories: [
@@ -754,6 +787,13 @@ function fail<T>(code: string, message: string, meta?: GasResponseEnvelope['meta
 
 function getSimUser(token: string | null): UserProfile | null {
   if (!token) return null;
+  const devPreset = getDevBypassPresetByToken(token);
+  if (devPreset) {
+    return (
+      simState.users.find((u) => u.user_id === devPreset.simUserId && u.status === 'ACTIVE') ||
+      devPreset.profile
+    );
+  }
   // Jika pengguna login via Supabase Auth (JWT 3-segmen), gunakan profil aktifnya
   // agar seluruh halaman berjalan mulus di Mode Uji Coba / Hybrid tanpa error "Sesi berakhir"
   if (token.split('.').length === 3) {

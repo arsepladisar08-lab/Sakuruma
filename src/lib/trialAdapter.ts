@@ -20,6 +20,7 @@ import type {
 import { getCurrentMonthKey } from './format';
 import { fetchMySupabaseProfile, getSupabaseSession, supabase } from './supabaseClient';
 import { mapSupabaseProfile } from './profileMapper';
+import { isAnyDevBypassActive } from './devBypass';
 
 export interface TrialQuotaState {
   used: number;
@@ -49,6 +50,9 @@ export function subscribeTrialQuota(fn: QuotaListener): () => void {
 }
 
 export async function refreshTrialQuota(): Promise<TrialQuotaState> {
+  if (isAnyDevBypassActive()) {
+    return lastQuota;
+  }
   try {
     const { data, error } = await supabase.rpc('trial_get_quota');
     if (!error && data && typeof data === 'object') {

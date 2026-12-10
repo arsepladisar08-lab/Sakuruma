@@ -4,6 +4,7 @@ import { type NavTab, useApp } from '../../context/AppContext';
 import { formatMonthLabel, shiftMonthKey } from '../../lib/format';
 import { IS_SIMULATION_MODE } from '../../lib/gasClient';
 import { getLastTrialQuota, refreshTrialQuota, subscribeTrialQuota, type TrialQuotaState } from '../../lib/trialAdapter';
+import { isAnyDevBypassActive } from '../../lib/devBypass';
 import type { ScopeFilter } from '../../types/contract';
 import { SakurumaLogo } from '../ui/SakurumaLogo';
 import { OfflineIndicator, PWAInstallButton } from '../pwa/PwaControls';
@@ -51,14 +52,14 @@ export function AppShell({ children }: AppShellProps) {
   const [trialQuota, setTrialQuota] = useState<TrialQuotaState>(() => getLastTrialQuota());
 
   useEffect(() => {
-    if (user?.storage_mode !== 'TRIAL') return;
+    if (user?.storage_mode !== 'TRIAL' || isAnyDevBypassActive()) return;
     const unsub = subscribeTrialQuota(setTrialQuota);
     void refreshTrialQuota();
     return unsub;
   }, [user?.storage_mode, user?.family_id]);
 
   useEffect(() => {
-    if (!TOUR_CONFIG.autoStartForNewUsers) return;
+    if (!TOUR_CONFIG.autoStartForNewUsers || isAnyDevBypassActive()) return;
     try {
       if (window.localStorage.getItem(TOUR_CONFIG.storageKey)) return;
     } catch {
