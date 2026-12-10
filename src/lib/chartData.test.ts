@@ -4,8 +4,8 @@ import {
   buildCashflowAreaSeries,
   buildCategoryDonutSegments,
   buildWalletShareSegments,
-} from './chartData';
-import type { BudgetUsageRow, TransactionRecord, WalletRecord } from '../types/contract';
+} from './chartData.ts';
+import type { BudgetUsageRow, TransactionRecord, WalletRecord } from '../types/contract.ts';
 
 function makeTx(partial: Partial<TransactionRecord>): TransactionRecord {
   const occurredAt = partial.occurred_at || '2026-04-03T10:00:00Z';

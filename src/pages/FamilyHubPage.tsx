@@ -90,7 +90,24 @@ function saveLocalFavorites(ids: string[]): void {
 
 export default function FamilyHubPage() {
   const { user, refreshTick, triggerRefresh, showToast } = useApp();
-  const todayKey = useMemo(() => getLocalDateKey(), []);
+  // todayKey harus ikut berganti saat PWA dibiarkan terbuka melewati tengah malam;
+  // jika beku, jawaban & streak masuk ke tanggal kemarin.
+  const [todayKey, setTodayKey] = useState<string>(() => getLocalDateKey());
+  useEffect(() => {
+    const sync = () => setTodayKey((prev) => {
+      const next = getLocalDateKey();
+      return next === prev ? prev : next;
+    });
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') sync();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    const timer = window.setInterval(sync, 60 * 1000);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.clearInterval(timer);
+    };
+  }, []);
   const todayPrompt = useMemo(() => pickDailyPromptByDate(todayKey), [todayKey]);
 
   const [hubTab, setHubTab] = useState<HubTab>('daily');
@@ -123,6 +140,11 @@ export default function FamilyHubPage() {
   } | null>(null);
 
   const [favoriteIds, setFavoriteIds] = useState<string[]>(() => loadLocalFavorites());
+
+  useEffect(() => {
+    setAnswerInput('');
+    setExpandedDateKey(null);
+  }, [todayKey]);
 
   const loadDailyState = useCallback(async () => {
     const cached = getCachedGas<FamilyDailyStateData>('family.daily_state', {
@@ -210,6 +232,11 @@ export default function FamilyHubPage() {
     if (isGasSuccess(res) && res.data && !res.data.migration_required) {
       setFavoriteIds(res.data.favorite_card_ids);
       saveLocalFavorites(res.data.favorite_card_ids);
+    } else if (!isGasSuccess(res)) {
+      // Server menolak / jaringan putus: kembalikan tampilan agar tidak berbohong
+      setFavoriteIds(favoriteIds);
+      saveLocalFavorites(favoriteIds);
+      showToast('Gagal menyimpan favorit. Coba lagi.', 'error');
     }
   };
 

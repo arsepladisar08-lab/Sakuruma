@@ -1,0 +1,800 @@
+import type {
+  AppBootstrapData,
+  AppConfigData,
+  BudgetConfig,
+  BudgetUsageRow,
+  CategoryConfig,
+  DashboardSummaryData,
+  GasAction,
+  GasResponseEnvelope,
+  GoalMilestoneSummary,
+  GoalRecord,
+  MilestoneItem,
+  OwnershipType,
+  ScopeFilter,
+  TransactionRecord,
+  TransactionType,
+  UserProfile,
+  WalletRecord,
+} from '../types/contract';
+import { getCurrentMonthKey } from './format';
+import { fetchMySupabaseProfile, getSupabaseSession, supabase } from './supabaseClient';
+import { mapSupabaseProfile } from './profileMapper';
+
+export interface TrialQuotaState {
+  used: number;
+  limit: number;
+  remaining: number;
+}
+
+type QuotaListener = (q: TrialQuotaState) => void;
+const quotaListeners = new Set<QuotaListener>();
+let lastQuota: TrialQuotaState = { used: 0, limit: 100, remaining: 100 };
+
+function emitQuota(q: TrialQuotaState): void {
+  lastQuota = q;
+  quotaListeners.forEach((fn) => fn(q));
+}
+
+export function getLastTrialQuota(): TrialQuotaState {
+  return lastQuota;
+}
+
+export function subscribeTrialQuota(fn: QuotaListener): () => void {
+  quotaListeners.add(fn);
+  fn(lastQuota);
+  return () => {
+    quotaListeners.delete(fn);
+  };
+}
+
+export async function refreshTrialQuota(): Promise<TrialQuotaState> {
+  try {
+    const { data, error } = await supabase.rpc('trial_get_quota');
+    if (!error && data && typeof data === 'object') {
+      const row = data as Partial<TrialQuotaState>;
+      const q: TrialQuotaState = {
+        used: Number(row.used ?? 0),
+        limit: Number(row.limit ?? 100),
+        remaining: Number(row.remaining ?? 100),
+      };
+      emitQuota(q);
+      return q;
+    }
+  } catch {
+    // Abaikan error sementara
+  }
+  return lastQuota;
+}
+
+function ok<T>(data: T, code = 'OK', message = 'OK'): GasResponseEnvelope<T> {
+  return {
+    status: 'success',
+    code,
+    message,
+    data,
+    meta: {
+      serverTime: new Date().toISOString(),
+      schemaVersion: '2.1.0-trial',
+    },
+  };
+}
+
+function err<T>(code: string, message: string): GasResponseEnvelope<T> {
+  return {
+    status: 'error',
+    code,
+    message,
+    data: null,
+    meta: {
+      serverTime: new Date().toISOString(),
+      schemaVersion: '2.1.0-trial',
+    },
+  };
+}
+
+interface RawTrialWallet {
+  id: string;
+  family_id: string;
+  name: string;
+  ownership_type: OwnershipType;
+  owner_user_id: string;
+  currency: string;
+  initial_balance: number;
+  current_balance: number;
+  status: 'ACTIVE' | 'ARCHIVED';
+  created_at: string;
+  updated_at: string;
+}
+
+interface RawTrialCategory {
+  category_key: string;
+  label: string;
+  kind: 'EXPENSE' | 'INCOME';
+  ownership_scope: OwnershipType;
+  is_active: boolean;
+}
+
+interface RawTrialBudget {
+  category_key: string;
+  month_key: string;
+  monthly_limit: number;
+}
+
+interface RawTrialGoal {
+  id: string;
+  title: string;
+  target_amount: number;
+  current_amount: number;
+  default_wallet_id: string | null;
+  status: 'ACTIVE' | 'COMPLETED' | 'ARCHIVED';
+  target_date_hint: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+interface RawTrialTx {
+  id: string;
+  family_id: string;
+  user_id: string;
+  tx_type: TransactionType;
+  wallet_id: string | null;
+  wallet_name: string;
+  to_wallet_id: string | null;
+  to_wallet_name: string | null;
+  goal_id: string | null;
+  category_key: string | null;
+  category_label: string;
+  amount: number;
+  occurred_at: string;
+  month_key: string | null;
+  note: string;
+  idempotency_key: string | null;
+  is_archived: boolean | null;
+  archived_at: string | null;
+  archived_by: string | null;
+  created_by_name: string | null;
+  created_at: string;
+}
+
+function mapWallet(w: RawTrialWallet): WalletRecord {
+  return {
+    wallet_id: w.id,
+    name: w.name,
+    ownership_type: w.ownership_type === 'PERSONAL' ? 'PERSONAL' : 'SHARED',
+    owner_user_id: w.owner_user_id,
+    currency: 'IDR',
+    initial_balance: Number(w.initial_balance || 0),
+    current_balance: Number(w.current_balance || 0),
+    status: w.status === 'ARCHIVED' ? 'ARCHIVED' : 'ACTIVE',
+    created_at: w.created_at,
+    updated_at: w.updated_at,
+  };
+}
+
+function mapGoal(g: RawTrialGoal): GoalRecord {
+  return {
+    goal_id: g.id,
+    title: g.title,
+    target_amount: Number(g.target_amount || 0),
+    current_amount: Number(g.current_amount || 0),
+    default_wallet_id: g.default_wallet_id ?? null,
+    status: g.status || 'ACTIVE',
+    created_by: g.created_by,
+    created_at: g.created_at,
+    updated_at: g.updated_at,
+    target_date_hint: g.target_date_hint ?? null,
+  };
+}
+
+function mapTx(t: RawTrialTx): TransactionRecord {
+  const mk = t.month_key || (t.occurred_at ? t.occurred_at.slice(0, 7) : getCurrentMonthKey());
+  return {
+    tx_id: t.id,
+    idempotency_key: t.idempotency_key || t.id,
+    tx_type: t.tx_type,
+    wallet_id: t.wallet_id || '',
+    to_wallet_id: t.to_wallet_id ?? null,
+    goal_id: t.goal_id ?? null,
+    category_key: t.category_key || 'lainnya',
+    amount: Number(t.amount || 0),
+    occurred_at: t.occurred_at,
+    month_key: mk,
+    note: t.note || '',
+    receipt_file_id: null,
+    receipt_url: null,
+    created_by: t.user_id,
+    created_by_name: t.created_by_name || undefined,
+    created_at: t.created_at,
+    is_archived: Boolean(t.is_archived),
+    archived_at: t.archived_at ?? null,
+    archived_by: t.archived_by ?? null,
+  };
+}
+
+async function resolveTrialContext(): Promise<
+  { ok: true; user: UserProfile; familyId: string } | { ok: false; error: GasResponseEnvelope<never> }
+> {
+  const session = await getSupabaseSession();
+  if (!session?.user) {
+    return {
+      ok: false,
+      error: err('FORBIDDEN', 'Sesi login Supabase tidak ditemukan. Silakan masuk kembali.'),
+    };
+  }
+  const prof = await fetchMySupabaseProfile(session.user.id);
+  const user = mapSupabaseProfile(session.user, prof);
+  if (!user.family_id) {
+    return {
+      ok: false,
+      error: err('ERR_NO_FAMILY', 'Akun Anda belum terhubung ke rumah keluarga.'),
+    };
+  }
+  return { ok: true, user, familyId: user.family_id };
+}
+
+let defaultsEnsuredForFamily: string | null = null;
+async function ensureDefaultsOnce(familyId: string): Promise<void> {
+  if (defaultsEnsuredForFamily === familyId) return;
+  const { error } = await supabase.rpc('trial_ensure_defaults');
+  if (!error) {
+    defaultsEnsuredForFamily = familyId;
+  }
+}
+
+async function loadTrialWallets(familyId: string): Promise<WalletRecord[]> {
+  const { data, error } = await supabase
+    .from('trial_wallets')
+    .select('*')
+    .eq('family_id', familyId)
+    .order('created_at', { ascending: true });
+  if (error || !data) return [];
+  return (data as RawTrialWallet[]).map(mapWallet);
+}
+
+async function loadTrialConfig(familyId: string): Promise<AppConfigData> {
+  const [catRes, budRes] = await Promise.all([
+    supabase
+      .from('trial_categories')
+      .select('category_key, label, kind, ownership_scope, is_active')
+      .eq('family_id', familyId)
+      .order('created_at', { ascending: true }),
+    supabase
+      .from('trial_budgets')
+      .select('category_key, month_key, monthly_limit')
+      .eq('family_id', familyId),
+  ]);
+
+  const categories: CategoryConfig[] = ((catRes.data || []) as RawTrialCategory[]).map((c) => ({
+    category_key: c.category_key,
+    label: c.label,
+    kind: c.kind === 'INCOME' ? 'INCOME' : 'EXPENSE',
+    ownership_scope: c.ownership_scope === 'PERSONAL' ? 'PERSONAL' : 'SHARED',
+    is_active: Boolean(c.is_active),
+  }));
+
+  const budgets: BudgetConfig[] = ((budRes.data || []) as RawTrialBudget[]).map((b) => ({
+    category_key: b.category_key,
+    month_key: b.month_key,
+    monthly_limit: Number(b.monthly_limit || 0),
+  }));
+
+  return {
+    schema_version: '2.1.0-trial',
+    app_name: 'Sakuruma',
+    currency: 'IDR',
+    google_signin_enabled: true,
+    categories,
+    budgets,
+  };
+}
+
+async function loadTrialGoals(familyId: string): Promise<GoalRecord[]> {
+  const { data, error } = await supabase
+    .from('trial_goals')
+    .select('*')
+    .eq('family_id', familyId)
+    .order('created_at', { ascending: false });
+  if (error || !data) return [];
+  return (data as RawTrialGoal[]).map(mapGoal);
+}
+
+async function loadTrialTransactions(
+  familyId: string,
+  monthKey?: string,
+  includeArchived = false
+): Promise<TransactionRecord[]> {
+  let query = supabase
+    .from('trial_transactions')
+    .select('*')
+    .eq('family_id', familyId)
+    .order('occurred_at', { ascending: false })
+    .limit(150);
+
+  if (monthKey) {
+    query = query.eq('month_key', monthKey);
+  }
+  if (!includeArchived) {
+    query = query.eq('is_archived', false);
+  }
+  const { data, error } = await query;
+  if (error || !data) return [];
+  return (data as RawTrialTx[]).map(mapTx);
+}
+
+function buildDashboardSummary(
+  monthKey: string,
+  scope: ScopeFilter,
+  wallets: WalletRecord[],
+  transactions: TransactionRecord[],
+  goals: GoalRecord[],
+  config: AppConfigData
+): DashboardSummaryData {
+  const scopedWallets = wallets.filter(
+    (w) => w.status === 'ACTIVE' && (scope === 'ALL' || w.ownership_type === scope)
+  );
+  const allowedWalletIds = new Set(scopedWallets.map((w) => w.wallet_id));
+  const scopedTx = transactions.filter(
+    (t) =>
+      !t.is_archived &&
+      t.month_key === monthKey &&
+      (scope === 'ALL' || !t.wallet_id || allowedWalletIds.has(t.wallet_id))
+  );
+
+  const totalActiveBalance = scopedWallets.reduce((s, w) => s + w.current_balance, 0);
+  const totalIncome = scopedTx
+    .filter((t) => t.tx_type === 'INCOME')
+    .reduce((s, t) => s + t.amount, 0);
+  const totalExpense = scopedTx
+    .filter((t) => t.tx_type === 'EXPENSE')
+    .reduce((s, t) => s + t.amount, 0);
+
+  const catLabelMap = new Map(config.categories.map((c) => [c.category_key, c.label]));
+  const spentByCat = new Map<string, number>();
+  for (const t of scopedTx) {
+    if (t.tx_type === 'EXPENSE') {
+      spentByCat.set(t.category_key, (spentByCat.get(t.category_key) || 0) + t.amount);
+    }
+  }
+
+  const monthBudgets = config.budgets.filter((b) => b.month_key === monthKey);
+  const budgetRows: BudgetUsageRow[] = monthBudgets.map((b) => {
+    const spent = spentByCat.get(b.category_key) || 0;
+    const limit = b.monthly_limit;
+    return {
+      category_key: b.category_key,
+      label: catLabelMap.get(b.category_key) || b.category_key,
+      monthly_limit: limit,
+      spent_amount: spent,
+      remaining_amount: limit - spent,
+      usage_percent: limit > 0 ? Math.round((spent / limit) * 100) : 0,
+    };
+  });
+
+  const totalBudgetLimit = budgetRows.reduce((s, b) => s + b.monthly_limit, 0);
+  const totalBudgetSpent = budgetRows.reduce((s, b) => s + b.spent_amount, 0);
+
+  return {
+    month_key: monthKey,
+    total_active_balance: totalActiveBalance,
+    total_income: totalIncome,
+    total_expense: totalExpense,
+    net_cashflow: totalIncome - totalExpense,
+    total_budget_limit: totalBudgetLimit,
+    total_budget_spent: totalBudgetSpent,
+    total_budget_remaining: totalBudgetLimit - totalBudgetSpent,
+    wallets: scopedWallets,
+    budgets: budgetRows,
+    goals: goals.filter((g) => g.status !== 'ARCHIVED'),
+    recent_transactions: scopedTx.slice(0, 12),
+  };
+}
+
+/**
+ * Adapter Mode TRIAL penuh berbasis Supabase.
+ * Mengembalikan `GasResponseEnvelope<TData>` 1:1 sehingga halaman tidak perlu if-else mode.
+ */
+export async function callTrialSupabase<TData = unknown>(
+  action: GasAction,
+  payload: Record<string, unknown>,
+  options?: { idempotencyKey?: string | null; pin?: string | null }
+): Promise<GasResponseEnvelope<TData>> {
+  const ctx = await resolveTrialContext();
+  if (!ctx.ok) {
+    return ctx.error as GasResponseEnvelope<TData>;
+  }
+  const { user, familyId } = ctx;
+  await ensureDefaultsOnce(familyId);
+
+  const monthKey = String(payload.month_key || getCurrentMonthKey());
+  const scope = (String(payload.scope || 'ALL').toUpperCase() as ScopeFilter) || 'ALL';
+
+  switch (action) {
+    case 'health.ping':
+      return ok({ ok: true, mode: 'TRIAL' } as unknown as TData);
+
+    case 'auth.me':
+      return ok({ user } as unknown as TData);
+
+    case 'auth.logout':
+      return ok({ logged_out: true } as unknown as TData);
+
+    case 'app.bootstrap': {
+      const [wallets, config, goals, transactions] = await Promise.all([
+        loadTrialWallets(familyId),
+        loadTrialConfig(familyId),
+        loadTrialGoals(familyId),
+        loadTrialTransactions(familyId, monthKey, false),
+        refreshTrialQuota(),
+      ]);
+      const dashboard = buildDashboardSummary(monthKey, scope, wallets, transactions, goals, config);
+      const data: AppBootstrapData = {
+        user,
+        month_key: monthKey,
+        dashboard,
+        wallets,
+        goals,
+        config,
+        transactions,
+      };
+      return ok(data as unknown as TData);
+    }
+
+    case 'dashboard.summary': {
+      const [wallets, config, goals, transactions] = await Promise.all([
+        loadTrialWallets(familyId),
+        loadTrialConfig(familyId),
+        loadTrialGoals(familyId),
+        loadTrialTransactions(familyId, monthKey, false),
+        refreshTrialQuota(),
+      ]);
+      return ok(
+        buildDashboardSummary(monthKey, scope, wallets, transactions, goals, config) as unknown as TData
+      );
+    }
+
+    case 'wallet.list': {
+      const wallets = await loadTrialWallets(familyId);
+      return ok({ wallets } as unknown as TData);
+    }
+
+    case 'wallet.create': {
+      const name = String(payload.name || '').trim();
+      const ownership: OwnershipType =
+        user.family_role === 'ANAK'
+          ? 'PERSONAL'
+          : String(payload.ownership_type || 'SHARED').toUpperCase() === 'PERSONAL'
+          ? 'PERSONAL'
+          : 'SHARED';
+      const initialBalance = Math.round(Number(payload.initial_balance || 0));
+      if (!name) return err('ERR_VALIDATION', 'Nama dompet wajib diisi.');
+
+      const { data, error } = await supabase
+        .from('trial_wallets')
+        .insert({
+          family_id: familyId,
+          name,
+          ownership_type: ownership,
+          owner_user_id: user.user_id,
+          currency: 'IDR',
+          initial_balance: initialBalance,
+          current_balance: initialBalance,
+          status: 'ACTIVE',
+        })
+        .select('*')
+        .single();
+
+      if (error || !data) {
+        return err('ERR_DB', error?.message || 'Gagal membuat dompet uji coba.');
+      }
+      return ok({ wallet: mapWallet(data as RawTrialWallet) } as unknown as TData);
+    }
+
+    case 'wallet.update_meta': {
+      const walletId = String(payload.wallet_id || '').trim();
+      const name = String(payload.name || '').trim();
+      if (!walletId || !name) return err('ERR_VALIDATION', 'ID dan nama dompet wajib diisi.');
+      const { data, error } = await supabase
+        .from('trial_wallets')
+        .update({ name, updated_at: new Date().toISOString() })
+        .eq('id', walletId)
+        .eq('family_id', familyId)
+        .select('*')
+        .single();
+      if (error || !data) return err('ERR_DB', error?.message || 'Gagal memperbarui dompet.');
+      return ok({ wallet: mapWallet(data as RawTrialWallet) } as unknown as TData);
+    }
+
+    case 'wallet.archive': {
+      const walletId = String(payload.wallet_id || '').trim();
+      if (!walletId) return err('ERR_VALIDATION', 'ID dompet wajib diisi.');
+      const { data, error } = await supabase
+        .from('trial_wallets')
+        .update({ status: 'ARCHIVED', updated_at: new Date().toISOString() })
+        .eq('id', walletId)
+        .eq('family_id', familyId)
+        .select('*')
+        .single();
+      if (error || !data) return err('ERR_DB', error?.message || 'Gagal mengarsipkan dompet.');
+      return ok({ wallet: mapWallet(data as RawTrialWallet) } as unknown as TData);
+    }
+
+    case 'tx.list': {
+      const includeArchived = Boolean(payload.include_archived);
+      const txs = await loadTrialTransactions(
+        familyId,
+        payload.month_key ? String(payload.month_key) : undefined,
+        includeArchived
+      );
+      await refreshTrialQuota();
+      return ok({ transactions: txs } as unknown as TData);
+    }
+
+    case 'tx.create': {
+      const txType = String(payload.tx_type || 'EXPENSE').toUpperCase();
+      const walletId = String(payload.wallet_id || '').trim();
+      const toWalletId = payload.to_wallet_id ? String(payload.to_wallet_id).trim() : null;
+      const goalId = payload.goal_id ? String(payload.goal_id).trim() : null;
+      const categoryKey = String(payload.category_key || 'lainnya').trim();
+      const amount = Math.round(Number(payload.amount || 0));
+      const occurredAt = payload.occurred_at
+        ? String(payload.occurred_at)
+        : new Date().toISOString();
+      const note = String(payload.note || '').trim();
+      const idemKey = options?.idempotencyKey || null;
+
+      if (!walletId) return err('ERR_VALIDATION', 'Pilih dompet terlebih dahulu.');
+      if (!Number.isFinite(amount) || amount <= 0) {
+        return err('ERR_VALIDATION', 'Nominal transaksi harus lebih dari 0.');
+      }
+
+      const cfg = await loadTrialConfig(familyId);
+      const catLabel =
+        cfg.categories.find((c) => c.category_key === categoryKey)?.label || categoryKey;
+
+      const { data, error } = await supabase.rpc('trial_create_transaction', {
+        p_tx_type: txType,
+        p_wallet_id: walletId,
+        p_to_wallet_id: toWalletId,
+        p_goal_id: goalId,
+        p_category_key: categoryKey,
+        p_category_label: catLabel,
+        p_amount: amount,
+        p_occurred_at: occurredAt,
+        p_month_key: String(payload.month_key || occurredAt.slice(0, 7)),
+        p_note: note,
+        p_idempotency_key: idemKey,
+      });
+
+      if (error) {
+        const msg = error.message || 'Gagal mencatat transaksi uji coba.';
+        if (msg.includes('TRIAL_QUOTA_EXCEEDED')) {
+          await refreshTrialQuota();
+          return err('ERR_TRIAL_QUOTA', msg.replace('TRIAL_QUOTA_EXCEEDED:', '').trim());
+        }
+        return err('ERR_DB', msg);
+      }
+
+      const resObj = data as {
+        replayed: boolean;
+        transaction: RawTrialTx;
+        used: number;
+        limit: number;
+      };
+      emitQuota({
+        used: Number(resObj.used ?? lastQuota.used),
+        limit: Number(resObj.limit ?? lastQuota.limit),
+        remaining: Math.max(0, Number(resObj.limit ?? 100) - Number(resObj.used ?? 0)),
+      });
+
+      return ok(
+        { transaction: mapTx(resObj.transaction) } as unknown as TData,
+        resObj.replayed ? 'IDEMPOTENT_REPLAY' : 'OK',
+        resObj.replayed ? 'Transaksi sudah tercatat sebelumnya.' : 'Transaksi uji coba tersimpan.'
+      );
+    }
+
+    case 'tx.archive': {
+      const txId = String(payload.tx_id || '').trim();
+      if (!txId) return err('ERR_VALIDATION', 'ID transaksi wajib diisi.');
+      const { data, error } = await supabase.rpc('trial_archive_transaction', {
+        p_tx_id: txId,
+      });
+      if (error) return err('ERR_DB', error.message || 'Gagal mengarsipkan transaksi.');
+      const resObj = data as { replayed: boolean; transaction: RawTrialTx };
+      await refreshTrialQuota();
+      return ok(
+        { transaction: mapTx(resObj.transaction) } as unknown as TData,
+        resObj.replayed ? 'IDEMPOTENT_REPLAY' : 'OK'
+      );
+    }
+
+    case 'goal.list': {
+      const goals = await loadTrialGoals(familyId);
+      return ok({ goals } as unknown as TData);
+    }
+
+    case 'goal.create': {
+      const title = String(payload.title || '').trim();
+      const targetAmount = Math.round(Number(payload.target_amount || 0));
+      const defaultWalletId = payload.default_wallet_id
+        ? String(payload.default_wallet_id).trim()
+        : null;
+      const targetDateHint = payload.target_date_hint
+        ? String(payload.target_date_hint).trim()
+        : null;
+      if (!title || targetAmount <= 0) {
+        return err('ERR_VALIDATION', 'Judul target dan nominal target wajib valid.');
+      }
+      const { data, error } = await supabase
+        .from('trial_goals')
+        .insert({
+          family_id: familyId,
+          title,
+          target_amount: targetAmount,
+          current_amount: 0,
+          default_wallet_id: defaultWalletId,
+          status: 'ACTIVE',
+          target_date_hint: targetDateHint,
+          created_by: user.user_id,
+        })
+        .select('*')
+        .single();
+      if (error || !data) return err('ERR_DB', error?.message || 'Gagal membuat target.');
+      return ok({ goal: mapGoal(data as RawTrialGoal) } as unknown as TData);
+    }
+
+    case 'goal.update_meta': {
+      const goalId = String(payload.goal_id || '').trim();
+      if (!goalId) return err('ERR_VALIDATION', 'ID target wajib diisi.');
+      const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
+      if (payload.title) updates.title = String(payload.title).trim();
+      if (payload.target_amount !== undefined) {
+        updates.target_amount = Math.round(Number(payload.target_amount));
+      }
+      if (payload.target_date_hint !== undefined) {
+        updates.target_date_hint = payload.target_date_hint ? String(payload.target_date_hint) : null;
+      }
+      const { data, error } = await supabase
+        .from('trial_goals')
+        .update(updates)
+        .eq('id', goalId)
+        .eq('family_id', familyId)
+        .select('*')
+        .single();
+      if (error || !data) return err('ERR_DB', error?.message || 'Gagal memperbarui target.');
+      return ok({ goal: mapGoal(data as RawTrialGoal) } as unknown as TData);
+    }
+
+    case 'goal.archive': {
+      const goalId = String(payload.goal_id || '').trim();
+      if (!goalId) return err('ERR_VALIDATION', 'ID target wajib diisi.');
+      const { data, error } = await supabase
+        .from('trial_goals')
+        .update({ status: 'ARCHIVED', updated_at: new Date().toISOString() })
+        .eq('id', goalId)
+        .eq('family_id', familyId)
+        .select('*')
+        .single();
+      if (error || !data) return err('ERR_DB', error?.message || 'Gagal mengarsipkan target.');
+      return ok({ goal: mapGoal(data as RawTrialGoal) } as unknown as TData);
+    }
+
+    case 'config.get': {
+      const config = await loadTrialConfig(familyId);
+      return ok(config as unknown as TData);
+    }
+
+    case 'config.upsert_category': {
+      const label = String(payload.label || '').trim();
+      const rawKey = String(payload.category_key || '').trim();
+      const categoryKey =
+        rawKey ||
+        label
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '_')
+          .replace(/^_|_$/g, '');
+      const kind = String(payload.kind || 'EXPENSE').toUpperCase() === 'INCOME' ? 'INCOME' : 'EXPENSE';
+      const scopeVal: OwnershipType =
+        String(payload.ownership_scope || 'SHARED').toUpperCase() === 'PERSONAL'
+          ? 'PERSONAL'
+          : 'SHARED';
+      const isActive = payload.is_active === undefined ? true : Boolean(payload.is_active);
+      if (!categoryKey || !label) return err('ERR_VALIDATION', 'Nama kategori wajib diisi.');
+
+      const { error } = await supabase.from('trial_categories').upsert(
+        {
+          family_id: familyId,
+          category_key: categoryKey,
+          label,
+          kind,
+          ownership_scope: scopeVal,
+          is_active: isActive,
+        },
+        { onConflict: 'family_id,category_key' }
+      );
+      if (error) return err('ERR_DB', error.message || 'Gagal menyimpan kategori.');
+      const config = await loadTrialConfig(familyId);
+      return ok(config as unknown as TData);
+    }
+
+    case 'config.upsert_budget': {
+      const categoryKey = String(payload.category_key || '').trim();
+      const mk = String(payload.month_key || monthKey).trim();
+      const limit = Math.max(0, Math.round(Number(payload.monthly_limit || 0)));
+      if (!categoryKey) return err('ERR_VALIDATION', 'Kategori anggaran wajib dipilih.');
+
+      const { error } = await supabase.from('trial_budgets').upsert(
+        {
+          family_id: familyId,
+          category_key: categoryKey,
+          month_key: mk,
+          monthly_limit: limit,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'family_id,category_key,month_key' }
+      );
+      if (error) return err('ERR_DB', error.message || 'Gagal menyimpan anggaran.');
+      const config = await loadTrialConfig(familyId);
+      return ok(config as unknown as TData);
+    }
+
+    case 'milestone.list': {
+      const goals = await loadTrialGoals(familyId);
+      const summaries: GoalMilestoneSummary[] = goals
+        .filter((g) => g.status !== 'ARCHIVED')
+        .map((g) => {
+          const pct =
+            g.target_amount > 0 ? Math.min(100, Math.round((g.current_amount / g.target_amount) * 100)) : 0;
+          const thresholds = [
+            { p: 25, title: 'Langkah Pertama 25%', key: 'bronze' },
+            { p: 50, title: 'Setengah Jalan 50%', key: 'silver' },
+            { p: 75, title: 'Hampir Sampai 75%', key: 'gold' },
+            { p: 100, title: 'Target Tercapai 100%', key: 'crown' },
+          ];
+          const milestones: MilestoneItem[] = thresholds.map((t) => ({
+            milestone_id: `${g.goal_id}_${t.p}`,
+            goal_id: g.goal_id,
+            title: t.title,
+            target_percent: t.p,
+            achieved_at: pct >= t.p ? g.updated_at : null,
+            badge_key: t.key,
+          }));
+          return {
+            goal_id: g.goal_id,
+            progress_percent: pct,
+            achieved_count: milestones.filter((m) => m.achieved_at).length,
+            target_date_hint: g.target_date_hint ?? null,
+            projection_disclaimer: g.target_date_hint ? 'Estimasi indikatif berdasarkan target.' : null,
+            milestones,
+          };
+        });
+      return ok({ summaries } as unknown as TData);
+    }
+
+    case 'draft.list':
+      return ok({ drafts: [] } as unknown as TData);
+
+    case 'checkin.list':
+      return ok({ checkins: [] } as unknown as TData);
+
+    case 'roulette.list':
+      return ok({ rounds: [] } as unknown as TData);
+
+    case 'user.list':
+      return ok({ users: [user] } as unknown as TData);
+
+    case 'receipt.upload':
+      return err(
+        'ERR_BYO_REQUIRED',
+        'Unggah struk ke Google Drive tersedia setelah Anda menghubungkan Google Sheets & Drive pribadi di menu Penyimpanan.'
+      );
+
+    default:
+      return err(
+        'ERR_TRIAL_UNSUPPORTED',
+        'Fitur ini membutuhkan koneksi Google Sheets pribadi (mode BYO_SHEETS) di menu Penyimpanan.'
+      );
+  }
+}

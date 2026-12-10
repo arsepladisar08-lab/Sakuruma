@@ -197,7 +197,7 @@ export default function StorageAndAccessPage() {
         </p>
       </div>
 
-      {/* Super Admin Platform Panel (STRICTLY arsepladisar08@gmail.com) */}
+      {/* Super Admin Platform Panel (role diverifikasi server-side via platform_role === 'SUPER_ADMIN') */}
       {isSuperAdmin && adminStats && (
         <section className="card-surface rounded-2xl border border-pastel-peach-line bg-pastel-peach/45 p-5">
           <div className="flex items-center gap-2 text-pastel-peach-ink">

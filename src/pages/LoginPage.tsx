@@ -6,7 +6,7 @@ import {
   signInSupabaseGoogle,
   signUpSupabaseEmail,
 } from '../lib/supabaseClient';
-import type { UserProfile } from '../types/contract';
+import { mapSupabaseProfile } from '../lib/profileMapper';
 import { SakurumaLogo } from '../components/ui/SakurumaLogo';
 import { MatIcon, PocketWalletIllustration } from '../components/ui/StitchGraphics';
 import { SegmentedTabs } from '../components/ui/MotionPrimitives';
@@ -61,31 +61,7 @@ export function LoginPage() {
       }
 
       const profile = await fetchMySupabaseProfile(sbUser.id);
-      const fam = Array.isArray(profile?.families) ? profile.families[0] : profile?.families;
-      const isSuperAdmin =
-        profile?.platform_role === 'SUPER_ADMIN' ||
-        (sbUser.email || '').toLowerCase() === 'arsepladisar08@gmail.com';
-
-      const mapped: UserProfile = {
-        user_id: sbUser.id,
-        email: profile?.email || sbUser.email || email.trim(),
-        display_name:
-          profile?.display_name || fullName.trim() || (sbUser.email || 'Anggota').split('@')[0],
-        role: isSuperAdmin || profile?.role === 'ADMIN' ? 'ADMIN' : 'MEMBER',
-        platform_role: isSuperAdmin ? 'SUPER_ADMIN' : 'USER',
-        family_role:
-          profile?.family_role || (isSuperAdmin ? 'KEPALA_KELUARGA' : 'PENDING'),
-        family_id: profile?.family_id ?? null,
-        family_name: fam?.name ?? null,
-        invite_code: fam?.invite_code ?? null,
-        storage_mode: fam?.storage_mode ?? 'TRIAL',
-        gas_webapp_url: fam?.gas_webapp_url ?? null,
-        spreadsheet_id: fam?.spreadsheet_id ?? null,
-        trial_tx_limit: fam?.trial_tx_limit ?? 100,
-        status: 'ACTIVE',
-        created_at: profile?.created_at || new Date().toISOString(),
-        last_login_at: new Date().toISOString(),
-      };
+      const mapped = mapSupabaseProfile(sbUser, profile, fullName.trim());
 
       setLoading(false);
       loginSuccess(authRes.data.session.access_token, mapped);

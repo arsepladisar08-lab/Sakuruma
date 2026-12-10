@@ -21,6 +21,7 @@ import type {
 import { getCurrentMonthKey, newIdempotencyKey } from './format';
 import type { DailyDaySnapshot, FamilyDailyStateData } from '../types/family';
 import { getLocalDateKey, pickDailyPromptByDate } from '../data/familyPrompts';
+import { callTrialSupabase } from './trialAdapter';
 
 const SESSION_KEY = 'sakuruma_session_token';
 const REQUEST_TIMEOUT_MS = 20000;
@@ -72,7 +73,7 @@ export function setActiveGasApiUrl(url: string | null): void {
   invalidateGasCache();
 }
 
-export const IS_SIMULATION_MODE = DEFAULT_GAS_API_URL.length === 0;
+export const IS_SIMULATION_MODE = !import.meta.env.PROD && DEFAULT_GAS_API_URL.length === 0;
 export const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
 
 let memoryToken: string | null = null;
@@ -275,16 +276,34 @@ export async function callGas<TData = unknown, TPayload = Record<string, unknown
   const execute = async (): Promise<GasResponseEnvelope<TData>> => {
     const activeGasUrl = getActiveGasApiUrl();
     const isSupabaseJwt = Boolean(token && token.split('.').length === 3);
-    // Jika rumah memakai Google Sheets (BYO_SHEETS) dan ada URL .../exec, teruskan JWT Supabase langsung ke Apps Script!
-    const canCallRealGas =
-      activeGasUrl.length > 0 &&
-      Boolean(token) &&
-      (!isSupabaseJwt || activeStorageMode === 'BYO_SHEETS');
-    const isPublicAuthAction =
-      action === 'health.ping' ||
-      action === 'auth.login_passphrase' ||
-      action === 'auth.login_google';
-    if (activeGasUrl.length === 0 || (!canCallRealGas && !isPublicAuthAction)) {
+
+    // Jalur 1: Mode TRIAL dengan sesi Supabase nyata -> 100% langsung ke tabel & RPC Supabase (nol data fiktif)
+    if (isSupabaseJwt && activeStorageMode === 'TRIAL') {
+      const trialRes = await callTrialSupabase<TData>(action, payloadObj, options);
+      if (isGasSuccess(trialRes)) {
+        if (isRead) {
+          setCachedGas(action, payloadObj, trialRes.data);
+          if (action === 'app.bootstrap') {
+            primeCacheFromBootstrap(trialRes.data as unknown as AppBootstrapData);
+          }
+        } else if (MUTATION_ACTIONS.has(action)) {
+          invalidateGasCache();
+        }
+      }
+      return trialRes;
+    }
+
+    // Jalur 2: Mode BYO_SHEETS atau GAS klasik -> wajib punya URL Apps Script
+    if (activeGasUrl.length === 0) {
+      if (import.meta.env.PROD) {
+        return {
+          status: 'error',
+          code: 'ERR_CONFIG_MISSING',
+          message:
+            'URL Google Apps Script (.../exec) belum terpasang. Hubungkan Google Sheets pribadi di menu Penyimpanan atau periksa konfigurasi VITE_GAS_API_URL.',
+          data: null,
+        };
+      }
       const simRes = await runLocalSimulation<TData>(action, payloadObj, token, options);
       if (isGasSuccess(simRes)) {
         if (isRead) {
@@ -358,7 +377,7 @@ export async function callGas<TData = unknown, TPayload = Record<string, unknown
       const isAbort = err instanceof DOMException && err.name === 'AbortError';
       return {
         status: 'error',
-        code: isAbort ? 'ERR_LOCK_TIMEOUT' : 'ERR_NETWORK',
+        code: isAbort ? 'ERR_LOCK_TIMEOUT' : 'ERR_NETWORK', // ERR_LOCK_TIMEOUT dipertahankan demi kontrak GASLY (VERIFY.md RECOVERY_U08)
         message: isAbort
           ? 'Permintaan melebihi batas waktu 20 detik. Tekan Coba Lagi agar tetap aman tanpa duplikat.'
           : 'Koneksi ke server Google Apps Script terputus. Periksa jaringan lalu coba lagi.',
@@ -372,9 +391,11 @@ export async function callGas<TData = unknown, TPayload = Record<string, unknown
   const promise = execute();
   if (dedupKey) {
     inFlightReadMap.set(dedupKey, promise as Promise<GasResponseEnvelope<unknown>>);
-    promise.finally(() => {
+    const cleanup = () => {
       inFlightReadMap.delete(dedupKey);
-    });
+    };
+    // then(cleanup, cleanup): tidak menciptakan promise baru yang menolak tanpa penangan
+    promise.then(cleanup, cleanup);
   }
   return promise;
 }

@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { type NavTab, useApp } from '../../context/AppContext';
 import { formatMonthLabel, shiftMonthKey } from '../../lib/format';
 import { IS_SIMULATION_MODE } from '../../lib/gasClient';
+import { getLastTrialQuota, refreshTrialQuota, subscribeTrialQuota, type TrialQuotaState } from '../../lib/trialAdapter';
 import type { ScopeFilter } from '../../types/contract';
 import { SakurumaLogo } from '../ui/SakurumaLogo';
 import { OfflineIndicator, PWAInstallButton } from '../pwa/PwaControls';
@@ -47,6 +48,14 @@ export function AppShell({ children }: AppShellProps) {
 
   const [moreOpen, setMoreOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
+  const [trialQuota, setTrialQuota] = useState<TrialQuotaState>(() => getLastTrialQuota());
+
+  useEffect(() => {
+    if (user?.storage_mode !== 'TRIAL') return;
+    const unsub = subscribeTrialQuota(setTrialQuota);
+    void refreshTrialQuota();
+    return unsub;
+  }, [user?.storage_mode, user?.family_id]);
 
   useEffect(() => {
     if (!TOUR_CONFIG.autoStartForNewUsers) return;
@@ -270,7 +279,7 @@ export function AppShell({ children }: AppShellProps) {
       >
         {user?.storage_mode === 'TRIAL' && (
           <div className="flex flex-wrap items-center justify-center gap-2 border-b border-warning/25 bg-warning-soft px-4 py-1.5 text-center text-xs font-semibold text-warning">
-            <span>Mode Uji Coba Aktif (maks. {user.trial_tx_limit || 100} transaksi)</span>
+            <span>Uji Coba: sisa {trialQuota.remaining}/{trialQuota.limit || user.trial_tx_limit || 100} transaksi</span>
             <button
               type="button"
               onClick={() => setActiveTab('storage')}

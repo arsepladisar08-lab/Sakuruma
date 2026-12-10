@@ -7,11 +7,10 @@ import {
   isGasSuccess,
   registerSessionExpiredHandler,
   setCachedGas,
-  setActiveGasApiUrl,
-  setActiveStorageMode,
   setSessionToken,
 } from '../lib/gasClient';
 import { getCurrentMonthKey } from '../lib/format';
+import { mapSupabaseProfile } from '../lib/profileMapper';
 import {
   dismissQuickPinPrompt,
   hasQuickPin,
@@ -19,7 +18,7 @@ import {
   isSessionUnlocked,
   lockSessionNow,
   markSessionUnlocked,
-  syncRemoteQuickPinHash,
+  isQuickPinSupported,
 } from '../lib/appPinLock';
 import {
   fetchMySupabaseProfile,
@@ -288,7 +287,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (user?.user_id) {
       lockSessionNow(user.user_id);
     }
-    await Promise.all([callGas('auth.logout'), signOutSupabase()]);
+    // allSettled: jaringan putus / server error tidak boleh membuat user tersangkut di aplikasi
+    await Promise.allSettled([callGas('auth.logout'), signOutSupabase()]);
     clearSession();
     setUser(null);
     setPinLocked(false);
@@ -385,6 +385,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [showToast]);
 
   const refreshSupabaseProfile = useCallback(async (isFreshSignIn = false) => {
+   try {
     const sbSession = await getSupabaseSession();
     if (!sbSession?.user) {
       const token = getSessionToken();
@@ -400,49 +401,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     const sbUser = sbSession.user;
     const profile = await fetchMySupabaseProfile(sbUser.id);
-    const fam = Array.isArray(profile?.families) ? profile.families[0] : profile?.families;
-    const isSuperAdmin =
-      profile?.platform_role === 'SUPER_ADMIN' ||
-      (sbUser.email || '').toLowerCase() === 'arsepladisar08@gmail.com';
 
-    if (profile?.quick_pin_hash) {
-      syncRemoteQuickPinHash(sbUser.id, profile.quick_pin_hash);
+    // Opsi B: PIN Cepat disimpan lokal-saja (PBKDF2-SHA256) di perangkat; tidak membaca hash dari server.
+    if (isQuickPinSupported() && hasQuickPin(sbUser.id)) {
       setHasRegisteredPin(true);
       if (!isSessionUnlocked(sbUser.id)) {
         setPinLocked(true);
       }
+    } else {
+      setHasRegisteredPin(false);
     }
 
-    const resolvedMode =
-      fam?.storage_mode === 'BYO_SHEETS' || isSuperAdmin ? 'BYO_SHEETS' : 'TRIAL';
-    setActiveStorageMode(resolvedMode);
-    if (resolvedMode === 'BYO_SHEETS' && fam?.gas_webapp_url) {
-      setActiveGasApiUrl(fam.gas_webapp_url);
-    }
-
-    const mappedProfile: UserProfile = {
-      user_id: sbUser.id,
-      email: profile?.email || sbUser.email || '',
-      display_name:
-        profile?.display_name ||
-        String(sbUser.user_metadata?.full_name || sbUser.email || 'Anggota'),
-      role: isSuperAdmin || profile?.role === 'ADMIN' ? 'ADMIN' : 'MEMBER',
-      platform_role: isSuperAdmin ? 'SUPER_ADMIN' : 'USER',
-      family_role: profile?.family_role || (isSuperAdmin ? 'KEPALA_KELUARGA' : 'PENDING'),
-      family_id: profile?.family_id ?? null,
-      family_name: fam?.name ?? null,
-      invite_code: fam?.invite_code ?? null,
-      storage_mode: resolvedMode,
-      gas_webapp_url: fam?.gas_webapp_url ?? null,
-      spreadsheet_id: fam?.spreadsheet_id ?? null,
-      trial_tx_limit: fam?.trial_tx_limit ?? 100,
-      status: 'ACTIVE',
-      created_at: profile?.created_at || sbUser.created_at || new Date().toISOString(),
-      last_login_at: new Date().toISOString(),
-    };
+    const mappedProfile = mapSupabaseProfile(sbUser, profile);
     setCachedGas('auth.me', {}, { user: mappedProfile });
     setUser(mappedProfile);
     setAuthLoading(false);
+   } catch {
+    // Jaringan/Supabase error: jangan biarkan layar "Memuat sesi..." menggantung selamanya
+    setAuthLoading(false);
+   }
   }, []);
 
   // Sinkronisasi sesi Supabase Auth (termasuk callback Google OAuth), peran keluarga, & hash PIN
@@ -461,9 +438,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     const { data: authSub } = supabase.auth.onAuthStateChange((event, session) => {
       if (!mounted) return;
+      // INITIAL_SESSION sudah ditangani pemanggilan eksplisit di atas (hindari fetch ganda)
+      if (event === 'INITIAL_SESSION') return;
       if (session?.user) {
-        void refreshSupabaseProfile(event === 'SIGNED_IN');
+        // Jangan panggil API Supabase lain langsung di dalam callback (risiko deadlock) -> tunda.
+        // isFreshSignIn=false: SIGNED_IN juga bisa terpancar ulang saat tab kembali aktif, dan
+        // itu TIDAK boleh membuka kunci PIN. Login baru sudah ditandai oleh LoginPage/OAuth callback.
+        window.setTimeout(() => {
+          if (mounted) void refreshSupabaseProfile(false);
+        }, 0);
       } else if (event === 'SIGNED_OUT') {
+        // Bersihkan token & cache keuangan agar tidak bocor ke akun lain di perangkat yang sama
+        clearSession();
         setUser(null);
         setAuthLoading(false);
       }

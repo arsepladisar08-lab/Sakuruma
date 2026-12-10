@@ -36,6 +36,14 @@ export function formatDateTimeId(iso: string | null | undefined): string {
   });
 }
 
+/** Tanggal lokal perangkat (YYYY-MM-DD). Jangan pakai toISOString() — itu UTC dan salah hari di WIB dini hari. */
+export function getTodayDateKey(date: Date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 export function getCurrentMonthKey(): string {
   const now = new Date();
   const y = now.getFullYear();

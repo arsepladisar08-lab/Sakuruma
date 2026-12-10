@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useApp } from '../../context/AppContext';
 import { callGas, getCachedGas, isGasSuccess } from '../../lib/gasClient';
-import { formatIdr, newIdempotencyKey } from '../../lib/format';
+import { formatIdr, getTodayDateKey, newIdempotencyKey } from '../../lib/format';
 import { prepareReceiptFile, type UploadState } from '../../lib/receiptUpload';
 import { getCategoryMeta } from '../../lib/stitchHelpers';
 import { getVisibleQuickCategories, groupAndFilterWallets } from '../../lib/pickerHelpers';
@@ -49,7 +49,7 @@ function formatDateChipLabel(isoDate: string, includeYear: boolean): string {
   if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) return isoDate;
   const [y, m, d] = parts;
   const monthLabel = SHORT_MONTHS_ID[(m - 1) % 12] || '';
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = getTodayDateKey();
   const datePart = includeYear ? `${d} ${monthLabel} ${y}` : `${d} ${monthLabel}`;
   return isoDate === todayIso ? `Hari ini · ${datePart}` : datePart;
 }
@@ -73,9 +73,7 @@ export function TransactionDrawer() {
   const [toWalletId, setToWalletId] = useState<string>('');
   const [goalId, setGoalId] = useState<string>('');
   const [categoryKey, setCategoryKey] = useState<string>('');
-  const [occurredDate, setOccurredDate] = useState<string>(() =>
-    new Date().toISOString().slice(0, 10)
-  );
+  const [occurredDate, setOccurredDate] = useState<string>(() => getTodayDateKey());
   const [note, setNote] = useState<string>('');
 
   const [wallets, setWallets] = useState<WalletRecord[]>([]);
@@ -88,7 +86,8 @@ export function TransactionDrawer() {
 
   const [saving, setSaving] = useState(false);
   const [recoveryError, setRecoveryError] = useState<string | null>(null);
-  const [attemptIdemKey, setAttemptIdemKey] = useState<string>(() => newIdempotencyKey());
+  const idemKeyRef = useRef<string>(newIdempotencyKey());
+  const lastAttemptFingerprint = useRef<string | null>(null);
   const [categoriesExpanded, setCategoriesExpanded] = useState(false);
   const [openWalletPicker, setOpenWalletPicker] = useState<'from' | 'to' | null>(null);
   const [walletSearch, setWalletSearch] = useState('');
@@ -105,8 +104,9 @@ export function TransactionDrawer() {
     setUploadError(null);
     setUploadedReceipt(null);
     setRecoveryError(null);
-    setAttemptIdemKey(newIdempotencyKey());
-    setOccurredDate(new Date().toISOString().slice(0, 10));
+    idemKeyRef.current = newIdempotencyKey();
+    lastAttemptFingerprint.current = null;
+    setOccurredDate(getTodayDateKey());
     setCategoriesExpanded(false);
     setOpenWalletPicker(null);
     setWalletSearch('');
@@ -315,9 +315,7 @@ export function TransactionDrawer() {
     setSaving(true);
     setRecoveryError(null);
 
-    const res = await callGas(
-      'tx.create',
-      {
+    const txPayload = {
         tx_type: txType,
         wallet_id: walletId,
         to_wallet_id: txType === 'TRANSFER' ? toWalletId : null,
@@ -333,9 +331,18 @@ export function TransactionDrawer() {
         note: note.trim(),
         receipt_file_id: uploadedReceipt?.receipt_file_id || null,
         receipt_url: uploadedReceipt?.receipt_url || null,
-      },
-      { idempotencyKey: attemptIdemKey }
-    );
+    };
+
+    // Kunci idempotensi hanya dipakai ulang bila isi transaksi PERSIS sama (retry setelah timeout).
+    // Jika user mengubah nominal/dompet/dll setelah gagal, kunci baru dibuat agar server tidak
+    // memutar-ulang (IDEMPOTENT_REPLAY) transaksi lama dengan nilai yang berbeda.
+    const fingerprint = JSON.stringify(txPayload);
+    if (lastAttemptFingerprint.current !== fingerprint) {
+      lastAttemptFingerprint.current = fingerprint;
+      idemKeyRef.current = newIdempotencyKey();
+    }
+
+    const res = await callGas('tx.create', txPayload, { idempotencyKey: idemKeyRef.current });
 
     setSaving(false);
 

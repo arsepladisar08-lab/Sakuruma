@@ -100,6 +100,21 @@ export async function fetchMySupabaseProfile(userId: string): Promise<SupabasePr
   }
 }
 
+export async function clearSupabaseQuickPinHash(userId: string): Promise<boolean> {
+  try {
+    const { error } = await supabase
+      .from('profiles')
+      .update({
+        quick_pin_hash: null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', userId);
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
 export async function saveSupabaseQuickPinHash(userId: string, pinHash: string): Promise<boolean> {
   try {
     const { error } = await supabase

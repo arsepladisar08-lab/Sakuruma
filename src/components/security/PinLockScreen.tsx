@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useApp } from '../../context/AppContext';
-import { registerQuickPin, verifyQuickPin } from '../../lib/appPinLock';
-import { getSupabaseSession, saveSupabaseQuickPinHash } from '../../lib/supabaseClient';
+import {
+  MAX_PIN_FAILURES,
+  getPinFailureCount,
+  getPinLockoutRemainingMs,
+  isQuickPinSupported,
+  registerQuickPin,
+  verifyQuickPinWithMeta,
+} from '../../lib/appPinLock';
+import { clearSupabaseQuickPinHash, getSupabaseSession } from '../../lib/supabaseClient';
 import type { UserProfile } from '../../types/contract';
 import { MatIcon } from '../ui/StitchGraphics';
 
@@ -14,7 +21,7 @@ interface PinLockScreenProps {
 }
 
 const PIN_LENGTH = 6;
-const MAX_ATTEMPTS = 5;
+const MAX_ATTEMPTS = MAX_PIN_FAILURES;
 
 const KEYPAD_KEYS: Array<{ digit: string; sub?: string }> = [
   { digit: '1' },
@@ -40,7 +47,6 @@ export function PinLockScreen({
   const [firstPin, setFirstPin] = useState('');
   const [digits, setDigits] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [attempts, setAttempts] = useState(0);
   const [checking, setChecking] = useState(false);
   const [unlocked, setUnlocked] = useState(false);
   const [shakeKey, setShakeKey] = useState(0);
@@ -53,22 +59,36 @@ export function PinLockScreen({
 
   const submitPin = useCallback(
     async (value: string) => {
-      if (value.length !== PIN_LENGTH || checking) return;
+      if (value.length !== PIN_LENGTH || checking || unlocked) return;
       setChecking(true);
       setError(null);
 
       if (mode === 'unlock') {
-        const ok = await verifyQuickPin(user.user_id, value);
+        const lockedMs = getPinLockoutRemainingMs(user.user_id);
+        if (lockedMs > 0) {
+          setChecking(false);
+          setDigits('');
+          triggerShake();
+          setError(`PIN terkunci. Coba lagi dalam ${Math.ceil(lockedMs / 60000)} menit atau masuk ulang dengan akun Anda.`);
+          return;
+        }
+        const res = await verifyQuickPinWithMeta(user.user_id, value);
+        if (res.ok && res.migrated) {
+          // Bersihkan hash v1 lama di server jika masih ada (Opsi B: lokal-saja)
+          const sbSession = await getSupabaseSession();
+          if (sbSession?.user?.id) {
+            void clearSupabaseQuickPinHash(sbSession.user.id);
+          }
+        }
         setChecking(false);
-        if (ok) {
+        if (res.ok) {
           setUnlocked(true);
           window.setTimeout(() => {
             onSuccess();
           }, 260);
           return;
         }
-        const nextAttempts = attempts + 1;
-        setAttempts(nextAttempts);
+        const nextAttempts = getPinFailureCount(user.user_id);
         setDigits('');
         triggerShake();
         if (nextAttempts >= MAX_ATTEMPTS) {
@@ -101,37 +121,40 @@ export function PinLockScreen({
         return;
       }
 
-      const pinHash = await registerQuickPin(user.user_id, value);
-      const sbSession = await getSupabaseSession();
-      if (sbSession?.user?.id) {
-        await saveSupabaseQuickPinHash(sbSession.user.id, pinHash);
+      if (!isQuickPinSupported()) {
+        setChecking(false);
+        setDigits('');
+        setError('Browser atau koneksi HTTP ini tidak mendukung Web Crypto. PIN cepat dinonaktifkan.');
+        return;
       }
+      await registerQuickPin(user.user_id, value);
       setChecking(false);
       setUnlocked(true);
       window.setTimeout(() => {
         onSuccess();
       }, 240);
     },
-    [attempts, checking, firstPin, mode, onLogout, onSuccess, step, triggerShake, user.user_id]
+    [checking, firstPin, mode, onLogout, onSuccess, step, triggerShake, unlocked, user.user_id]
   );
 
   const pushDigit = useCallback(
     (d: string) => {
       if (checking || unlocked) return;
       setError(null);
-      setDigits((prev) => {
-        if (prev.length >= PIN_LENGTH) return prev;
-        const next = prev + d;
-        if (next.length === PIN_LENGTH) {
-          window.setTimeout(() => {
-            void submitPin(next);
-          }, 90);
-        }
-        return next;
-      });
+      // Murni: tanpa efek samping di dalam updater (StrictMode memanggil updater dua kali)
+      setDigits((prev) => (prev.length >= PIN_LENGTH ? prev : prev + d));
     },
-    [checking, submitPin, unlocked]
+    [checking, unlocked]
   );
+
+  // Kirim otomatis begitu 6 digit lengkap
+  useEffect(() => {
+    if (digits.length !== PIN_LENGTH || checking || unlocked) return;
+    const t = window.setTimeout(() => {
+      void submitPin(digits);
+    }, 90);
+    return () => window.clearTimeout(t);
+  }, [digits, checking, unlocked, submitPin]);
 
   const popDigit = useCallback(() => {
     if (checking || unlocked) return;

@@ -10,7 +10,18 @@ interface ReceiptLinkButtonProps {
  * Dilarang merender thumbnail publik; hanya tombol "Buka struk".
  */
 export function ReceiptLinkButton({ receiptUrl, compact = false }: ReceiptLinkButtonProps) {
-  if (!receiptUrl) {
+  // Tolak skema berbahaya (javascript:, data:) bila data sheet pernah dimanipulasi
+  const isSafeUrl = (() => {
+    if (!receiptUrl) return false;
+    try {
+      const u = new URL(receiptUrl);
+      return u.protocol === 'https:' || u.protocol === 'http:';
+    } catch {
+      return false;
+    }
+  })();
+
+  if (!receiptUrl || !isSafeUrl) {
     return <span className="text-xs text-muted">—</span>;
   }
 

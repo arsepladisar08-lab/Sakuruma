@@ -4,7 +4,7 @@ import type {
   TransactionRecord,
   TransactionType,
 } from '../types/contract';
-import { formatIdr } from './format';
+import { formatIdr } from './format.ts';
 
 export type StitchTone = 'primary' | 'income' | 'warning' | 'expense' | 'neutral';
 
