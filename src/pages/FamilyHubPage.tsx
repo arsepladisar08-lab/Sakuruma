@@ -21,6 +21,9 @@ import {
 } from '../lib/snakesLadders';
 import { SnakesLaddersBoard } from '../components/family/SnakesLaddersBoard';
 import { MatIcon } from '../components/ui/StitchGraphics';
+import { SwipeableCardStack } from '../components/ui/SwipeableCardStack';
+import { FamilyDailySkeleton } from '../components/ui/SkeletonLoaders';
+import { MicroCelebrationBurst } from '../components/ui/MicroCelebration';
 import {
   EASE_PREMIUM,
   SPRING_PLAYFUL,
@@ -30,7 +33,7 @@ import {
   StaggerItem,
 } from '../components/ui/MotionPrimitives';
 
-type HubTab = 'daily' | 'board';
+type HubTab = 'daily' | 'deck' | 'board';
 
 const SNL_TONE_CLASSES: Record<SnlCardItem['tone'], string> = {
   peach: 'border-pastel-peach-line bg-pastel-peach text-pastel-peach-ink',
@@ -123,6 +126,11 @@ export default function FamilyHubPage() {
   const [answerInput, setAnswerInput] = useState<string>('');
   const [submittingAnswer, setSubmittingAnswer] = useState<boolean>(false);
   const [expandedDateKey, setExpandedDateKey] = useState<string | null>(null);
+  const [celebrateDaily, setCelebrateDaily] = useState<number>(0);
+
+  // --- Bagian B0: Deck Kartu Obrolan (SwipeableCardStack) ---
+  const [deckFilter, setDeckFilter] = useState<'all' | 'fav'>('all');
+  const [deckCardIdx, setDeckCardIdx] = useState<number>(0);
 
   // --- Bagian B: Ular Tangga Mini 6x6 ---
   const [snlStarted, setSnlStarted] = useState<boolean>(false);
@@ -210,6 +218,7 @@ export default function FamilyHubPage() {
     setSubmittingAnswer(false);
 
     if (isGasSuccess(res)) {
+      setCelebrateDaily((c) => c + 1);
       showToast('Jawabanmu tersimpan! Tetap privat sampai semua menjawab.', 'success');
       triggerRefresh();
     } else {
@@ -378,6 +387,11 @@ export default function FamilyHubPage() {
               icon: <MatIcon name="volunteer_activism" size={17} />,
             },
             {
+              id: 'deck',
+              label: 'Kartu Obrolan',
+              icon: <MatIcon name="style" size={17} />,
+            },
+            {
               id: 'board',
               label: 'Ular Tangga',
               icon: <MatIcon name="casino" size={17} />,
@@ -412,7 +426,7 @@ export default function FamilyHubPage() {
             className="flex flex-col gap-6"
           >
             {dailyLoading ? (
-              <div className="h-64 animate-pulse rounded-[20px] border border-line bg-surface/60" />
+              <FamilyDailySkeleton />
             ) : dailyError ? (
               <div className="rounded-[20px] border border-pastel-blush-line bg-pastel-blush/25 p-6 text-center">
                 <p className="text-sm font-semibold text-pastel-blush-ink">{dailyError}</p>
@@ -428,7 +442,8 @@ export default function FamilyHubPage() {
             ) : (
               <>
                 {/* Kartu Pertanyaan Hari Ini + Streak */}
-                <article className="flex flex-col gap-4 rounded-[20px] border border-pastel-peach-line bg-pastel-peach/25 p-6">
+                <article className="relative flex flex-col gap-4 overflow-hidden rounded-[20px] border border-pastel-peach-line bg-pastel-peach/25 p-6">
+                  <MicroCelebrationBurst triggerKey={celebrateDaily} />
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="inline-flex items-center gap-2">
                       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-pastel-peach text-pastel-peach-ink">
@@ -587,7 +602,154 @@ export default function FamilyHubPage() {
         )}
 
         {/* =================================================================== */}
-        {/* TAB 2: ULAR TANGGA MINI 6x6                                         */}
+        {/* TAB 2: DECK KARTU OBROLAN (SWIPEABLE STACK)                         */}
+        {/* =================================================================== */}
+        {hubTab === 'deck' && (() => {
+          const deckCards =
+            deckFilter === 'fav'
+              ? SNL_CARDS.filter((c) => favoriteIds.includes(c.card_id))
+              : SNL_CARDS;
+          const safeDeckIdx = deckCards.length > 0 ? deckCardIdx % deckCards.length : 0;
+
+          return (
+            <motion.section
+              key="family-tab-deck"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.22, ease: EASE_PREMIUM }}
+              className="mx-auto flex w-full max-w-[540px] flex-col gap-5"
+            >
+              {/* Filter & Shuffle Header */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface p-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeckFilter('all');
+                      setDeckCardIdx(0);
+                    }}
+                    className={`min-h-[36px] rounded-full px-3.5 text-xs font-semibold transition ${
+                      deckFilter === 'all'
+                        ? 'bg-accent text-accent-on shadow-xs'
+                        : 'text-muted hover:text-ink'
+                    }`}
+                  >
+                    Semua ({SNL_CARDS.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeckFilter('fav');
+                      setDeckCardIdx(0);
+                    }}
+                    className={`inline-flex min-h-[36px] items-center gap-1 rounded-full px-3.5 text-xs font-semibold transition ${
+                      deckFilter === 'fav'
+                        ? 'bg-pastel-blush text-pastel-blush-ink shadow-xs'
+                        : 'text-muted hover:text-ink'
+                    }`}
+                  >
+                    <MatIcon name="favorite" size={14} filled={deckFilter === 'fav'} />
+                    <span>Favorit ({favoriteIds.length})</span>
+                  </button>
+                </div>
+
+                {deckCards.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => setDeckCardIdx(secureRandomIndex(deckCards.length, safeDeckIdx))}
+                    className="tactile inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-xs font-semibold text-ink shadow-xs hover:bg-elevated"
+                  >
+                    <MatIcon name="shuffle" size={16} />
+                    <span>Acak Kartu</span>
+                  </button>
+                )}
+              </div>
+
+              {deckCards.length === 0 ? (
+                <div className="card-surface flex flex-col items-center justify-center gap-2 rounded-[22px] border border-line bg-surface px-6 py-12 text-center">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-pastel-blush text-pastel-blush-ink">
+                    <MatIcon name="favorite" size={24} />
+                  </span>
+                  <p className="text-sm font-bold text-ink">Belum ada kartu favorit</p>
+                  <p className="max-w-xs text-xs text-muted">
+                    Ketuk ikon hati di kartu obrolan mana saja untuk menyimpannya di sini.
+                  </p>
+                </div>
+              ) : (
+                <SwipeableCardStack
+                  items={deckCards}
+                  activeIndex={safeDeckIdx}
+                  onIndexChange={setDeckCardIdx}
+                  getKey={(c) => c.card_id}
+                  layerThemes={['surface', 'peach', 'lavender']}
+                  minHeightClass="min-h-[308px]"
+                  showControls
+                  leftCueLabel="Kartu Berikutnya"
+                  rightCueLabel="Kartu Sebelumnya"
+                  leftCueIcon="arrow_forward"
+                  rightCueIcon="arrow_back"
+                  ariaLabel="Tumpukan kartu obrolan keluarga. Geser kiri atau kanan untuk ganti kartu."
+                  testId="family-conversation-deck"
+                  renderCard={(card, idx) => {
+                    const isFav = favoriteIds.includes(card.card_id);
+                    return (
+                      <article className="flex h-full min-h-[308px] flex-col justify-between gap-5 p-6 pt-7">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold ${
+                              SNL_TONE_CLASSES[card.tone]
+                            }`}
+                          >
+                            <MatIcon name="auto_awesome" size={15} />
+                            <span>{card.type}</span>
+                          </span>
+                          <span className="rounded-full bg-elevated px-2.5 py-1 text-[11px] font-semibold text-muted tabular-nums">
+                            Kartu #{idx + 1}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-col gap-3">
+                          <h2 className="text-lg font-bold leading-relaxed text-ink sm:text-xl">
+                            {card.prompt}
+                          </h2>
+                          <p className="rounded-xl border border-line/70 bg-canvas/85 px-3.5 py-2.5 text-xs leading-relaxed text-muted">
+                            {card.hint}
+                          </p>
+                        </div>
+
+                        <div
+                          className="flex items-center justify-between gap-2 border-t border-line pt-3.5"
+                          onPointerDown={(e) => e.stopPropagation()}
+                        >
+                          <span className="text-[11px] font-medium text-muted">
+                            Geser kartu untuk topik lain
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void handleToggleFavoriteById(card.card_id, 'obrolan_deck')}
+                            aria-label={isFav ? 'Hapus dari favorit' : 'Simpan ke favorit'}
+                            className={`tactile inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition ${
+                              isFav
+                                ? 'border-pastel-blush-line bg-pastel-blush text-pastel-blush-ink'
+                                : 'border-line bg-canvas text-muted hover:text-ink'
+                            }`}
+                          >
+                            <MatIcon name="favorite" size={16} filled={isFav} />
+                            <span>{isFav ? 'Tersimpan' : 'Favoritkan'}</span>
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  }}
+                />
+              )}
+            </motion.section>
+          );
+        })()}
+
+        {/* =================================================================== */}
+        {/* TAB 3: ULAR TANGGA MINI 6x6                                         */}
         {/* =================================================================== */}
         {hubTab === 'board' && (
           <motion.section

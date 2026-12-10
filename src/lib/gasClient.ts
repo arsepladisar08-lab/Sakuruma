@@ -14,6 +14,7 @@ import type {
   InboxDraftRecord,
   ReceiptUploadResult,
   TransactionRecord,
+  StorageMode,
   TransactionType,
   UserProfile,
   WalletRecord,
@@ -22,6 +23,7 @@ import { getCurrentMonthKey, newIdempotencyKey } from './format';
 import type { DailyDaySnapshot, FamilyDailyStateData } from '../types/family';
 import { getLocalDateKey, pickDailyPromptByDate } from '../data/familyPrompts';
 import { callTrialSupabase } from './trialAdapter';
+import { callDriveOAuthProxy } from './driveOAuthAdapter';
 
 const SESSION_KEY = 'sakuruma_session_token';
 const REQUEST_TIMEOUT_MS = 20000;
@@ -29,15 +31,17 @@ const REQUEST_TIMEOUT_MS = 20000;
 const DEFAULT_GAS_API_URL = (import.meta.env.VITE_GAS_API_URL || '').trim();
 const BYO_GAS_URL_KEY = 'sakuruma_byo_gas_url_v1';
 const STORAGE_MODE_KEY = 'sakuruma_storage_mode_v1';
-let activeStorageMode: 'TRIAL' | 'BYO_SHEETS' = (() => {
+let activeStorageMode: StorageMode = (() => {
   try {
-    return localStorage.getItem(STORAGE_MODE_KEY) === 'BYO_SHEETS' ? 'BYO_SHEETS' : 'TRIAL';
+    const raw = localStorage.getItem(STORAGE_MODE_KEY);
+    if (raw === 'BYO_SHEETS' || raw === 'BYO_OAUTH_DRIVE') return raw;
+    return 'TRIAL';
   } catch {
     return 'TRIAL';
   }
 })();
 
-export function setActiveStorageMode(mode: 'TRIAL' | 'BYO_SHEETS'): void {
+export function setActiveStorageMode(mode: StorageMode): void {
   activeStorageMode = mode;
   try {
     localStorage.setItem(STORAGE_MODE_KEY, mode);
@@ -276,6 +280,22 @@ export async function callGas<TData = unknown, TPayload = Record<string, unknown
   const execute = async (): Promise<GasResponseEnvelope<TData>> => {
     const activeGasUrl = getActiveGasApiUrl();
     const isSupabaseJwt = Boolean(token && token.split('.').length === 3);
+
+    // Jalur 0: Mode 1-Klik Google Drive (BYO_OAUTH_DRIVE) -> lewat Supabase Edge Function google-drive-proxy
+    if (isSupabaseJwt && activeStorageMode === 'BYO_OAUTH_DRIVE') {
+      const driveRes = await callDriveOAuthProxy<TData>(action, payloadObj, options);
+      if (isGasSuccess(driveRes)) {
+        if (isRead) {
+          setCachedGas(action, payloadObj, driveRes.data);
+          if (action === 'app.bootstrap') {
+            primeCacheFromBootstrap(driveRes.data as unknown as AppBootstrapData);
+          }
+        } else if (MUTATION_ACTIONS.has(action)) {
+          invalidateGasCache();
+        }
+      }
+      return driveRes;
+    }
 
     // Jalur 1: Mode TRIAL dengan sesi Supabase nyata -> 100% langsung ke tabel & RPC Supabase (nol data fiktif)
     if (isSupabaseJwt && activeStorageMode === 'TRIAL') {

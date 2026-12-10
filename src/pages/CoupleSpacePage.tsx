@@ -6,6 +6,7 @@ import { formatShortDate, newIdempotencyKey } from '../lib/format';
 import type { CheckinRecord, RouletteRoundRecord } from '../types/contract';
 import { MoneyText } from '../components/ui/MoneyText';
 import { MatIcon } from '../components/ui/StitchGraphics';
+import { ScrollStackCards } from '../components/ui/ScrollStackCards';
 import {
   EASE_PREMIUM,
   SPRING_SNAPPY,
@@ -340,8 +341,14 @@ export default function CoupleSpacePage() {
                 </p>
               </div>
             ) : (
-              <StaggerContainer className="flex flex-col gap-4">
-                {checkins.map((item) => {
+              <ScrollStackCards
+                items={checkins}
+                getKey={(item) => item.checkin_id}
+                topOffsetPx={84}
+                stepOffsetPx={14}
+                maxOffsetSteps={5}
+                ariaLabel="Riwayat kartu refleksi mingguan"
+                renderCard={(item) => {
                   const isOwn = item.author_user_id === user?.user_id;
                   const acked = Boolean(item.partner_ack_at);
                   const authorName = item.author_name || 'Anggota';
@@ -354,8 +361,7 @@ export default function CoupleSpacePage() {
                       : 'border border-pastel-blush-line bg-pastel-blush text-pastel-blush-ink';
 
                   return (
-                    <StaggerItem key={item.checkin_id} interactive>
-                      <article className="card-surface flex flex-col gap-3.5 rounded-[20px] p-6">
+                      <article className="card-surface flex flex-col gap-3.5 rounded-[20px] border border-line bg-surface p-6">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2.5">
                             <span
@@ -421,10 +427,9 @@ export default function CoupleSpacePage() {
                           )}
                         </div>
                       </article>
-                    </StaggerItem>
                   );
-                })}
-              </StaggerContainer>
+                }}
+              />
             )}
           </div>
           </motion.section>

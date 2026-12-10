@@ -2,6 +2,12 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { formatDateTimeId, formatIdr } from '../lib/format';
 import { setActiveGasApiUrl } from '../lib/gasClient';
+import {
+  disconnectGoogleDriveOAuth,
+  getDriveConnectionStatus,
+  startGoogleDriveOAuth,
+  type DriveConnectionStatus,
+} from '../lib/driveOAuthAdapter';
 import { MatIcon } from '../components/ui/StitchGraphics';
 import {
   deleteTrialTransaction,
@@ -47,6 +53,9 @@ export default function StorageAndAccessPage() {
   // Super Admin platform stats (aggregate only, zero personal transaction peek)
   const [adminStats, setAdminStats] = useState<PlatformAdminStats | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [driveStatus, setDriveStatus] = useState<DriveConnectionStatus>({ connected: false });
+  const [connectingDrive, setConnectingDrive] = useState(false);
+  const [migrateTrialToDrive, setMigrateTrialToDrive] = useState(true);
 
   const loadTrial = useCallback(async () => {
     if (!user?.family_id) return;
@@ -58,7 +67,8 @@ export default function StorageAndAccessPage() {
 
   useEffect(() => {
     void loadTrial();
-  }, [loadTrial]);
+    void getDriveConnectionStatus().then(setDriveStatus);
+  }, [loadTrial, storageMode]);
 
   useEffect(() => {
     setGasUrlInput(user?.gas_webapp_url || '');
@@ -137,6 +147,30 @@ export default function StorageAndAccessPage() {
     }
     setActiveGasApiUrl(cleanUrl);
     showToast('Google Sheets pribadi terhubung! Seluruh rumah kini memakai database sendiri.', 'success');
+    await refreshSupabaseProfile();
+  };
+
+  const handleStartDriveOAuth = async () => {
+    setConnectingDrive(true);
+    const res = await startGoogleDriveOAuth(migrateTrialToDrive);
+    if (!res.ok || !res.authUrl) {
+      setConnectingDrive(false);
+      showToast(res.error || 'Gagal memulai koneksi Google Drive.', 'error');
+      return;
+    }
+    window.location.href = res.authUrl;
+  };
+
+  const handleDisconnectDrive = async () => {
+    setConnectingDrive(true);
+    const res = await disconnectGoogleDriveOAuth();
+    setConnectingDrive(false);
+    if (!res.ok) {
+      showToast(res.error || 'Gagal memutuskan koneksi Google Drive.', 'error');
+      return;
+    }
+    setDriveStatus({ connected: false });
+    showToast('Koneksi Google Drive diputus. File di Drive tetap milik Anda.', 'info');
     await refreshSupabaseProfile();
   };
 
@@ -248,15 +282,20 @@ export default function StorageAndAccessPage() {
           </p>
           <span
             className={`mt-2 inline-flex w-fit items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
-              storageMode === 'BYO_SHEETS'
+              storageMode === 'BYO_SHEETS' || storageMode === 'BYO_OAUTH_DRIVE'
                 ? 'border-pastel-sage-line bg-pastel-sage text-pastel-sage-ink'
                 : 'border-pastel-butter-line bg-pastel-butter text-pastel-butter-ink'
             }`}
           >
-            {storageMode === 'BYO_SHEETS' ? (
+            {storageMode === 'BYO_OAUTH_DRIVE' ? (
               <>
                 <MatIcon name="check_circle" size={16} />
-                <span>Database Aktif: Google Sheets Pribadi (Unlimited)</span>
+                <span>Database Aktif: Google Drive 1-Klik (Unlimited)</span>
+              </>
+            ) : storageMode === 'BYO_SHEETS' ? (
+              <>
+                <MatIcon name="check_circle" size={16} />
+                <span>Database Aktif: Google Sheets Apps Script (Unlimited)</span>
               </>
             ) : (
               <>
@@ -288,6 +327,95 @@ export default function StorageAndAccessPage() {
           </div>
         )}
       </section>
+
+      {/* Jalur 1-Klik Google Drive (OAuth scope drive.file — direkomendasikan untuk publik) */}
+      {isHead && (
+        <section className="card-surface flex flex-col gap-4 rounded-2xl border border-accent/35 bg-surface p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-bold text-accent">
+                DIREKOMENDASIKAN · 1-KLIK
+              </span>
+              <h2 className="mt-1.5 flex items-center gap-2 text-base font-bold text-ink">
+                <MatIcon name="add_to_drive" size={20} className="text-accent" />
+                <span>Hubungkan Google Drive Otomatis (Scope drive.file)</span>
+              </h2>
+              <p className="mt-1 text-xs leading-relaxed text-muted">
+                Tanpa salin kode Apps Script. Sakuruma otomatis membuat 1 folder &amp; 1 Google Sheets
+                di Drive Anda dan hanya mengakses file yang dibuat Sakuruma (tidak bisa mengintip file lain).
+              </p>
+            </div>
+          </div>
+
+          {driveStatus.connected && storageMode === 'BYO_OAUTH_DRIVE' ? (
+            <div className="flex flex-col gap-3 rounded-2xl border border-pastel-sage-line bg-pastel-sage/40 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-1 text-xs">
+                <span className="font-bold text-pastel-sage-ink">
+                  Terhubung ke Google Drive ({driveStatus.google_email || user?.email})
+                </span>
+                {driveStatus.spreadsheet_id && (
+                  <a
+                    href={`https://docs.google.com/spreadsheets/d/${driveStatus.spreadsheet_id}/edit`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-semibold text-accent hover:underline"
+                  >
+                    <MatIcon name="open_in_new" size={14} />
+                    <span>Buka Google Sheets Database Keluarga</span>
+                  </a>
+                )}
+              </div>
+              <button
+                type="button"
+                disabled={connectingDrive}
+                onClick={() => void handleDisconnectDrive()}
+                className="tactile inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-4 text-xs font-semibold text-expense hover:bg-expense-soft disabled:opacity-50"
+              >
+                <MatIcon name="link_off" size={16} />
+                <span>{connectingDrive ? 'Memutus...' : 'Putuskan Koneksi'}</span>
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-3">
+              {trialRows.length > 0 && (
+                <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-ink">
+                  <input
+                    type="checkbox"
+                    checked={migrateTrialToDrive}
+                    onChange={(e) => setMigrateTrialToDrive(e.target.checked)}
+                    className="h-4 w-4 rounded border-line accent-accent"
+                  />
+                  <span>
+                    Sekalian pindahkan <strong>{trialRows.length} transaksi</strong> Mode Uji Coba ke
+                    Spreadsheet baru
+                  </span>
+                </label>
+              )}
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  disabled={connectingDrive}
+                  onClick={() => void handleStartDriveOAuth()}
+                  className="tactile inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-accent px-5 text-sm font-semibold text-accent-on shadow-sm hover:opacity-95 disabled:opacity-50"
+                >
+                  <MatIcon name="add_to_drive" size={18} />
+                  <span>
+                    {connectingDrive ? 'Mengarahkan ke Google...' : 'Hubungkan Google Drive (1-Klik)'}
+                  </span>
+                </button>
+                <a
+                  href="/privacy.html"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs font-semibold text-muted hover:text-accent hover:underline"
+                >
+                  Pelajari Privasi Scope drive.file
+                </a>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Wizard Hubungkan Google Sheets & Drive Pribadi (Khusus Kepala Keluarga) */}
       {isHead && (

@@ -8,6 +8,7 @@ import { MoneyText } from '../components/ui/MoneyText';
 import { PinStepUpModal } from '../components/security/PinStepUpModal';
 import { DottedJourneyIllustration, MatIcon } from '../components/ui/StitchGraphics';
 import { SwipeableCardStack } from '../components/ui/SwipeableCardStack';
+import { MicroCelebrationBurst } from '../components/ui/MicroCelebration';
 import {
   EASE_PREMIUM,
   SPRING_SNAPPY,
@@ -201,6 +202,10 @@ export default function GoalsPage() {
               layerThemes={['lavender', 'peach', 'sage']}
               minHeightClass="min-h-[320px]"
               ariaLabel="Tumpukan kartu target tabungan bersama"
+              leftCueLabel="Target Berikutnya"
+              rightCueLabel="Target Sebelumnya"
+              leftCueIcon="arrow_forward"
+              rightCueIcon="arrow_back"
               testId="goals-card-stack"
               renderCard={(goal, idx, { goNext, goPrev }) => {
                 const pct =
@@ -223,7 +228,8 @@ export default function GoalsPage() {
                   }));
 
                 return (
-                  <article className="flex h-full min-h-[320px] flex-col justify-between gap-4 p-5 sm:p-6">
+                  <article className="relative flex h-full min-h-[320px] flex-col justify-between gap-4 overflow-hidden p-5 sm:p-6">
+                    <MicroCelebrationBurst triggerKey={pct >= 100 || goal.status === 'COMPLETED' ? idx + 1 : 0} />
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="inline-flex items-center gap-2">
                         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface text-pastel-lavender-ink shadow-sm">

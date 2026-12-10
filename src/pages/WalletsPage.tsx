@@ -2,13 +2,15 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useApp } from '../context/AppContext';
 import { callGas, getCachedGas, isGasSuccess } from '../lib/gasClient';
-import { getToneClasses, getWalletVisual } from '../lib/stitchHelpers';
 import { buildWalletShareSegments } from '../lib/chartData';
 import type { OwnershipType, WalletRecord } from '../types/contract';
 import { MoneyText } from '../components/ui/MoneyText';
 import { PinStepUpModal } from '../components/security/PinStepUpModal';
 import { MatIcon, PocketWalletIllustration } from '../components/ui/StitchGraphics';
 import { SwipeableCardStack } from '../components/ui/SwipeableCardStack';
+import { WalletBrandBadge, WalletBrandCard } from '../components/ui/WalletBrandVisuals';
+import { WALLET_BRAND_QUICK_PRESETS, resolveWalletBrand } from '../lib/walletBrands';
+import { WalletPageSkeleton } from '../components/ui/SkeletonLoaders';
 import { CategoryDonutChart } from '../components/charts/FinanceCharts';
 import {
   EASE_PREMIUM,
@@ -129,7 +131,6 @@ export default function WalletsPage() {
   const safeIdx = visible.length > 0 ? deckIdx % visible.length : 0;
 
   const renderWalletCard = (w: WalletRecord) => {
-    const visual = getWalletVisual(w.name, w.ownership_type);
     const isShared = w.ownership_type === 'SHARED';
     const cardAccent = isShared
       ? 'border-pastel-sky-line/80 bg-pastel-sky/45'
@@ -144,14 +145,13 @@ export default function WalletsPage() {
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2.5">
-              <span
-                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface shadow-sm ${getToneClasses(
-                  visual.tone
-                )}`}
-              >
-                <MatIcon name={visual.icon} size={18} />
-              </span>
-              <span className="truncate text-base font-semibold text-ink">{w.name}</span>
+              <WalletBrandBadge name={w.name} ownershipType={w.ownership_type} size="md" />
+              <div className="flex min-w-0 flex-col">
+                <span className="truncate text-base font-semibold text-ink">{w.name}</span>
+                <span className="truncate text-[11px] font-medium text-muted">
+                  {resolveWalletBrand(w.name, w.ownership_type).subtitle}
+                </span>
+              </div>
             </div>
             <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${badgeClass}`}>
               {isShared ? 'Bersama' : 'Pribadi'}
@@ -216,10 +216,7 @@ export default function WalletsPage() {
       </section>
 
       {loading ? (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <div className="h-56 animate-pulse rounded-2xl bg-dark-surface/80 lg:col-span-6" />
-          <div className="card-surface h-56 animate-pulse rounded-2xl bg-elevated/60 lg:col-span-6" />
-        </div>
+        <WalletPageSkeleton />
       ) : (
         <>
           {/* Top Row: Dark-Surface Total Saldo Card + Interactive 3-Layer Stacked Dompet Deck */}
@@ -284,44 +281,24 @@ export default function WalletsPage() {
                   layerThemes={['sky', 'sage', 'lavender']}
                   minHeightClass="min-h-[246px]"
                   ariaLabel="Tumpukan kartu dompet"
+                  leftCueLabel="Dompet Berikutnya"
+                  rightCueLabel="Dompet Sebelumnya"
+                  leftCueIcon="arrow_forward"
+                  rightCueIcon="arrow_back"
                   testId="wallets-card-stack"
-                  renderCard={(wallet, idx, { goNext, goPrev }) => {
-                    const visual = getWalletVisual(wallet.name, wallet.ownership_type);
-                    const isShared = wallet.ownership_type === 'SHARED';
-                    return (
-                      <article className="flex h-full min-h-[246px] flex-col justify-between gap-4 p-5 sm:p-6">
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="inline-flex items-center gap-2">
-                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface text-pastel-sky-ink shadow-sm">
-                              <MatIcon name={visual.icon} size={20} />
-                            </span>
-                            <span className="rounded-full bg-surface/90 px-3 py-1 text-[11px] font-semibold text-ink tabular-nums">
-                              {isShared ? 'Bersama' : 'Pribadi'} · Kartu {idx + 1}/{visible.length}
-                            </span>
-                          </div>
-                          <span className="text-[11px] font-semibold text-pastel-sky-ink">
-                            {isShared ? 'Rekening Keluarga' : 'Rekening Pribadi'}
-                          </span>
-                        </div>
-
-                        <div className="flex flex-col gap-1">
-                          <h2 className="text-lg font-semibold text-ink sm:text-[22px] sm:leading-7">
-                            {wallet.name}
-                          </h2>
-                          <span className="text-[28px] font-bold leading-[36px] text-ink tabular-nums sm:text-[38px] sm:leading-[44px]">
-                            <MoneyText amount={wallet.current_balance} />
-                          </span>
-                        </div>
-
-                        <div
-                          className="flex items-center justify-between gap-2 border-t border-pastel-sky-line/70 pt-3"
-                          onPointerDown={(e) => e.stopPropagation()}
-                        >
+                  renderCard={(wallet, idx, { goNext, goPrev }) => (
+                    <WalletBrandCard
+                      name={wallet.name}
+                      ownershipType={wallet.ownership_type}
+                      cardIndexLabel={`${idx + 1}/${visible.length}`}
+                      balanceNode={<MoneyText amount={wallet.current_balance} />}
+                      footer={
+                        <>
                           <div className="flex items-center gap-4">
                             <button
                               type="button"
                               onClick={() => openEdit(wallet)}
-                              className="inline-flex items-center gap-1 text-xs font-semibold text-pastel-sky-ink hover:underline"
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-white hover:underline"
                             >
                               <MatIcon name="edit" size={16} />
                               <span>Edit Info</span>
@@ -329,7 +306,7 @@ export default function WalletsPage() {
                             <button
                               type="button"
                               onClick={() => openQuickEntry({ txType: 'TRANSFER' })}
-                              className="text-xs font-semibold text-muted hover:text-ink"
+                              className="text-xs font-semibold text-white/85 hover:text-white"
                             >
                               Transfer
                             </button>
@@ -341,7 +318,7 @@ export default function WalletsPage() {
                                 type="button"
                                 onClick={goPrev}
                                 aria-label="Dompet sebelumnya"
-                                className="tactile flex h-8 w-8 items-center justify-center rounded-full bg-surface/90 text-ink shadow-sm"
+                                className="tactile flex h-8 w-8 items-center justify-center rounded-full bg-white/20 text-white backdrop-blur-sm hover:bg-white/30"
                               >
                                 <MatIcon name="chevron_left" size={18} />
                               </button>
@@ -349,17 +326,17 @@ export default function WalletsPage() {
                                 type="button"
                                 onClick={goNext}
                                 aria-label="Dompet berikutnya"
-                                className="tactile inline-flex h-8 items-center gap-1 rounded-full bg-surface/90 px-2.5 text-[11px] font-semibold text-ink shadow-sm"
+                                className="tactile inline-flex h-8 items-center gap-1 rounded-full bg-white/20 px-2.5 text-[11px] font-semibold text-white backdrop-blur-sm hover:bg-white/30"
                               >
                                 <span>Geser</span>
                                 <MatIcon name="chevron_right" size={16} />
                               </button>
                             </div>
                           )}
-                        </div>
-                      </article>
-                    );
-                  }}
+                        </>
+                      }
+                    />
+                  )}
                 />
               ) : (
                 <div className="flex h-full min-h-[246px] flex-col items-center justify-center gap-2 rounded-2xl border border-pastel-sky-line bg-pastel-sky p-6 text-center">
@@ -487,20 +464,49 @@ export default function WalletsPage() {
               <h2 className="text-base font-bold text-ink">
                 {editing ? 'Edit Info Dompet' : 'Tambah Dompet Baru'}
               </h2>
+              <div className="mt-3">
+                <WalletBrandCard
+                  compact
+                  name={name.trim() || 'Nama Dompet Baru'}
+                  ownershipType={ownership}
+                  balanceNode={
+                    <MoneyText
+                      amount={
+                        editing
+                          ? editing.current_balance
+                          : Math.max(0, Number(initialBalance.replace(/[^\d]/g, '')) || 0)
+                      }
+                    />
+                  }
+                />
+              </div>
+
               <form onSubmit={handleSave} className="mt-4 space-y-4">
                 <div>
                   <label htmlFor="wal-name" className="mb-1 block text-xs font-semibold text-muted">
-                    Nama Dompet
+                    Nama Dompet (otomatis deteksi Bank &amp; E-Wallet)
                   </label>
                   <input
                     id="wal-name"
                     type="text"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="Mis. Rekening Belanja Bersama"
+                    placeholder="Mis. BCA Bersama, GoPay Suami, ShopeePay"
                     className="min-h-[44px] w-full rounded-xl border border-line bg-canvas px-3 text-sm text-ink"
                     required
                   />
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {WALLET_BRAND_QUICK_PRESETS.map((preset) => (
+                      <button
+                        key={preset.brandId}
+                        type="button"
+                        onClick={() => setName(preset.sampleName)}
+                        className="inline-flex min-h-[28px] items-center gap-1 rounded-full border border-line bg-canvas px-2.5 text-[11px] font-semibold text-muted transition hover:border-accent/50 hover:text-ink"
+                      >
+                        <span>{preset.label}</span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 <div>

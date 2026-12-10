@@ -11,6 +11,7 @@ import {
 } from '../lib/gasClient';
 import { getCurrentMonthKey } from '../lib/format';
 import { mapSupabaseProfile } from '../lib/profileMapper';
+import { completeGoogleDriveOAuth } from '../lib/driveOAuthAdapter';
 import {
   dismissQuickPinPrompt,
   hasQuickPin,
@@ -425,13 +426,50 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Sinkronisasi sesi Supabase Auth (termasuk callback Google OAuth), peran keluarga, & hash PIN
   useEffect(() => {
     let mounted = true;
+    const params =
+      typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+    const isDriveOAuthCallback = Boolean(
+      params && params.get('drive_oauth') === 'callback' && params.get('code')
+    );
     const isOAuthCallback =
+      !isDriveOAuthCallback &&
       typeof window !== 'undefined' &&
       (window.location.search.includes('code=') ||
         window.location.hash.includes('access_token='));
 
-    void refreshSupabaseProfile(isOAuthCallback).then(() => {
-      if (mounted && isOAuthCallback && window.history.replaceState) {
+    void refreshSupabaseProfile(isOAuthCallback).then(async () => {
+      if (!mounted) return;
+      if (isDriveOAuthCallback && params) {
+        const code = params.get('code') || '';
+        const stateRaw = params.get('state') || '';
+        let migrateFromTrial = true;
+        try {
+          const decoded = JSON.parse(atob(stateRaw)) as { mig?: string };
+          migrateFromTrial = decoded.mig !== '0';
+        } catch {
+          migrateFromTrial = true;
+        }
+        if (window.history.replaceState) {
+          window.history.replaceState({}, document.title, window.location.pathname);
+        }
+        setActiveTab('storage');
+        showToast('Menyiapkan folder & Google Sheets di Google Drive Anda...', 'info');
+        const res = await completeGoogleDriveOAuth(code, migrateFromTrial);
+        if (res.ok) {
+          showToast(
+            res.migratedTransactions && res.migratedTransactions > 0
+              ? `Google Drive terhubung! ${res.migratedTransactions} transaksi uji coba berhasil dipindahkan.`
+              : 'Google Drive berhasil terhubung! Database pribadi siap digunakan.',
+            'success'
+          );
+          await refreshSupabaseProfile(false);
+          setRefreshTick((t) => t + 1);
+        } else {
+          showToast(res.error || 'Gagal menyelesaikan koneksi Google Drive.', 'error');
+        }
+        return;
+      }
+      if (isOAuthCallback && window.history.replaceState) {
         window.history.replaceState({}, document.title, window.location.pathname);
       }
     });

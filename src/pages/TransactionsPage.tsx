@@ -7,6 +7,8 @@ import { buildCashflowAreaSeries } from '../lib/chartData';
 import type { AppConfigData, TransactionRecord, WalletRecord } from '../types/contract';
 import { MoneyText } from '../components/ui/MoneyText';
 import { ReceiptLinkButton } from '../components/tx/ReceiptLinkButton';
+import { WalletBrandBadge } from '../components/ui/WalletBrandVisuals';
+import { TransactionListSkeleton } from '../components/ui/SkeletonLoaders';
 import { PinStepUpModal } from '../components/security/PinStepUpModal';
 import { MatIcon } from '../components/ui/StitchGraphics';
 import { CashflowAreaChart } from '../components/charts/FinanceCharts';
@@ -351,9 +353,9 @@ export default function TransactionsPage() {
         </div>
       </section>
 
-      {/* Clean Stitch Single-Card Transaction List */}
+      {/* Grouped Daily Transaction List with Sticky Headers & Subtotals */}
       {loading ? (
-        <div className="card-surface h-56 animate-pulse rounded-2xl bg-elevated/60" />
+        <TransactionListSkeleton />
       ) : error ? (
         <div className="card-surface rounded-2xl p-6 text-center">
           <p className="text-sm font-semibold text-expense">{error}</p>
@@ -371,89 +373,170 @@ export default function TransactionsPage() {
           <p className="text-sm font-bold text-ink">Tidak ada transaksi yang cocok</p>
           <p className="mt-1 text-xs text-muted">Coba ubah pencarian/filter atau catat transaksi baru.</p>
         </div>
-      ) : (
+      ) : (() => {
+        const now = new Date();
+        const pad2 = (n: number) => String(n).padStart(2, '0');
+        const todayStr = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+        const yest = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+        const yestStr = `${yest.getFullYear()}-${pad2(yest.getMonth() + 1)}-${pad2(yest.getDate())}`;
+
+        const groups: Array<{
+          dateKey: string;
+          label: string;
+          dayIncome: number;
+          dayExpense: number;
+          items: typeof filtered;
+        }> = [];
+        const byDay = new Map<string, (typeof groups)[number]>();
+
+        for (const tx of filtered) {
+          const rawDate = (tx.occurred_at || '').slice(0, 10) || 'tanpa-tanggal';
+          let grp = byDay.get(rawDate);
+          if (!grp) {
+            let label = formatShortDate(tx.occurred_at);
+            if (rawDate === todayStr) label = `Hari Ini · ${label}`;
+            else if (rawDate === yestStr) label = `Kemarin · ${label}`;
+            grp = { dateKey: rawDate, label, dayIncome: 0, dayExpense: 0, items: [] };
+            byDay.set(rawDate, grp);
+            groups.push(grp);
+          }
+          grp.items.push(tx);
+          if (!tx.is_archived) {
+            if (tx.tx_type === 'INCOME') grp.dayIncome += tx.amount;
+            else if (tx.tx_type === 'EXPENSE') grp.dayExpense += tx.amount;
+          }
+        }
+
+        return (
         <>
-          <section className="card-surface divide-y divide-line overflow-hidden rounded-2xl">
-            {filtered.map((tx) => {
-              const w = walletMap.get(tx.wallet_id);
-              const catLabel = categoryMap.get(tx.category_key) || tx.category_key;
-              const isOut = tx.tx_type === 'EXPENSE' || tx.tx_type === 'GOAL_CONTRIBUTION';
-              const meta = getCategoryMeta(tx.category_key, tx.tx_type);
-              const scopeLabel = w ? (w.ownership_type === 'SHARED' ? 'Bersama' : 'Pribadi') : null;
-
-              return (
-                <div
-                  key={tx.tx_id}
-                  className={`flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center sm:gap-4 ${
-                    tx.is_archived ? 'opacity-55' : ''
-                  }`}
-                >
-                  <div className="flex min-w-0 items-center gap-3.5">
-                    <div
-                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${getToneClasses(
-                        meta.tone
-                      )}`}
-                    >
-                      <MatIcon name={meta.icon} size={22} />
-                    </div>
-                    <div className="flex min-w-0 flex-col">
-                      <div className="flex items-center gap-2">
-                        <span className="truncate text-sm font-semibold text-ink sm:text-base">
-                          {tx.note || catLabel}
-                        </span>
-                        {tx.is_archived && (
-                          <span className="rounded-full bg-elevated px-2 py-0.5 text-[10px] font-bold text-muted">
-                            ARSIP
-                          </span>
-                        )}
-                      </div>
-                      <span className="truncate text-xs text-muted tabular-nums">
-                        {catLabel} · {formatShortDate(tx.occurred_at)} · {tx.created_by_name || tx.created_by}
-                        {scopeLabel ? ` · ${scopeLabel}` : ''}
-                        {w ? ` (${w.name})` : ''}
+          <section className="card-surface overflow-hidden rounded-2xl">
+            {groups.map((grp) => (
+              <div key={grp.dateKey} className="border-b border-line last:border-b-0">
+                {/* Sticky Date Group Header + Daily Subtotal */}
+                <div className="sticky top-[62px] z-10 flex flex-wrap items-center justify-between gap-2 border-b border-line/80 bg-elevated/90 px-4 py-2 backdrop-blur-md">
+                  <span className="text-xs font-bold tracking-tight text-ink">{grp.label}</span>
+                  <div className="flex items-center gap-3 text-[11px] font-semibold tabular-nums">
+                    {grp.dayIncome > 0 && (
+                      <span className="text-income">
+                        +<MoneyText amount={grp.dayIncome} />
                       </span>
-                    </div>
-                  </div>
-
-                  <div className="flex shrink-0 items-center justify-between gap-2.5 sm:justify-end">
-                    <div className="flex items-center gap-2">
-                      {tx.receipt_url && <ReceiptLinkButton receiptUrl={tx.receipt_url} compact />}
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <MoneyText
-                        amount={isOut ? -tx.amount : tx.amount}
-                        signed
-                        className={`text-sm font-semibold tabular-nums sm:text-base ${
-                          isOut ? 'text-expense' : 'text-income'
-                        }`}
-                      />
-                      {user?.role === 'ADMIN' && !tx.is_archived && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPinError(null);
-                            setArchiveTarget(tx);
-                          }}
-                          aria-label={`Arsipkan transaksi ${tx.note || catLabel}`}
-                          title="Arsipkan transaksi (PIN Admin)"
-                          className="tactile flex h-9 w-9 items-center justify-center rounded-xl text-muted hover:bg-expense-soft hover:text-expense"
-                        >
-                          <MatIcon name="archive" size={18} />
-                        </button>
-                      )}
-                    </div>
+                    )}
+                    {grp.dayExpense > 0 && (
+                      <span className="text-expense">
+                        -<MoneyText amount={grp.dayExpense} />
+                      </span>
+                    )}
                   </div>
                 </div>
-              );
-            })}
+
+                <div className="divide-y divide-line/80">
+                  {grp.items.map((tx) => {
+                    const w = walletMap.get(tx.wallet_id);
+                    const catLabel = categoryMap.get(tx.category_key) || tx.category_key;
+                    const isOut = tx.tx_type === 'EXPENSE' || tx.tx_type === 'GOAL_CONTRIBUTION';
+                    const meta = getCategoryMeta(tx.category_key, tx.tx_type);
+                    const authorLabel = tx.created_by_name || tx.created_by || 'Anggota';
+                    const authorInitial = authorLabel.trim().charAt(0).toUpperCase() || 'A';
+
+                    return (
+                      <div
+                        key={tx.tx_id}
+                        className={`flex flex-col justify-between gap-3 p-4 transition-colors hover:bg-canvas/55 sm:flex-row sm:items-center sm:gap-4 ${
+                          tx.is_archived ? 'opacity-55' : ''
+                        }`}
+                      >
+                        <div className="flex min-w-0 items-center gap-3.5">
+                          <div
+                            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${getToneClasses(
+                              meta.tone
+                            )}`}
+                          >
+                            <MatIcon name={meta.icon} size={22} />
+                          </div>
+                          <div className="flex min-w-0 flex-col gap-1">
+                            <div className="flex items-center gap-2">
+                              <span className="truncate text-sm font-semibold text-ink sm:text-base">
+                                {tx.note || catLabel}
+                              </span>
+                              {tx.is_archived && (
+                                <span className="rounded-full bg-elevated px-2 py-0.5 text-[10px] font-bold text-muted">
+                                  ARSIP
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                              <span className="font-medium">{catLabel}</span>
+                              {w && (
+                                <WalletBrandBadge
+                                  name={w.name}
+                                  ownershipType={w.ownership_type}
+                                  size="xs"
+                                  showLabel
+                                />
+                              )}
+                              <span
+                                title={`Dicatat oleh ${authorLabel}`}
+                                className="inline-flex items-center gap-1 rounded-full bg-elevated px-2 py-0.5 text-[10px] font-semibold text-muted"
+                              >
+                                <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-accent/15 text-[9px] font-bold text-accent">
+                                  {authorInitial}
+                                </span>
+                                <span className="max-w-[90px] truncate">{authorLabel}</span>
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex shrink-0 items-center justify-between gap-2.5 sm:justify-end">
+                          <div className="flex items-center gap-2">
+                            {tx.receipt_url && (
+                              <ReceiptLinkButton
+                                receiptUrl={tx.receipt_url}
+                                compact
+                                title={tx.note || catLabel}
+                                subtitle={`${formatShortDate(tx.occurred_at)} · ${formatIdr(tx.amount)}`}
+                              />
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <MoneyText
+                              amount={isOut ? -tx.amount : tx.amount}
+                              signed
+                              className={`text-sm font-semibold tabular-nums sm:text-base ${
+                                isOut ? 'text-expense' : 'text-income'
+                              }`}
+                            />
+                            {user?.role === 'ADMIN' && !tx.is_archived && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPinError(null);
+                                  setArchiveTarget(tx);
+                                }}
+                                aria-label={`Arsipkan transaksi ${tx.note || catLabel}`}
+                                title="Arsipkan transaksi (PIN Admin)"
+                                className="tactile flex h-9 w-9 items-center justify-center rounded-xl text-muted hover:bg-expense-soft hover:text-expense"
+                              >
+                                <MatIcon name="archive" size={18} />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </section>
 
           <p className="text-center text-xs text-muted tabular-nums">
             Menampilkan {filtered.length} dari {scopedBase.length} transaksi
           </p>
         </>
-      )}
+        );
+      })()}
 
       <PinStepUpModal
         open={Boolean(archiveTarget)}

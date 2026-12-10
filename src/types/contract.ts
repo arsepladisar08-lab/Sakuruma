@@ -1,7 +1,7 @@
 export type UserRole = 'ADMIN' | 'MEMBER';
 export type PlatformRole = 'SUPER_ADMIN' | 'USER';
 export type FamilyRole = 'PENDING' | 'KEPALA_KELUARGA' | 'ISTRI' | 'ANAK';
-export type StorageMode = 'TRIAL' | 'BYO_SHEETS';
+export type StorageMode = 'TRIAL' | 'BYO_SHEETS' | 'BYO_OAUTH_DRIVE';
 export type UserStatus = 'ACTIVE' | 'DISABLED';
 export type OwnershipType = 'SHARED' | 'PERSONAL';
 export type ScopeFilter = 'ALL' | OwnershipType;

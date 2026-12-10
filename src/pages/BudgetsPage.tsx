@@ -280,14 +280,52 @@ export default function BudgetsPage() {
                   </span>
                 </div>
 
-                <div className="h-2.5 w-full overflow-hidden rounded-full bg-elevated">
-                  <motion.div
-                    className={`h-full rounded-full ${heroStatus.bar}`}
-                    initial={{ width: 0 }}
-                    animate={{ width: `${Math.min(100, Math.max(0, budgetPct))}%` }}
-                    transition={{ duration: 0.55, ease: EASE_PREMIUM }}
-                  />
-                </div>
+                {(() => {
+                  const now = new Date();
+                  const curMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+                  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+                  const pacePct =
+                    monthKey === curMonthKey
+                      ? Math.min(100, Math.max(4, Math.round((now.getDate() / daysInMonth) * 100)))
+                      : null;
+                  const aheadOfPace = pacePct !== null && budgetPct > pacePct + 8;
+                  return (
+                    <div className="flex flex-col gap-1.5">
+                      <div className="relative h-3 w-full overflow-visible rounded-full bg-elevated">
+                        <div className="h-full w-full overflow-hidden rounded-full">
+                          <motion.div
+                            className={`h-full rounded-full ${heroStatus.bar}`}
+                            initial={{ width: 0 }}
+                            animate={{ width: `${Math.min(100, Math.max(0, budgetPct))}%` }}
+                            transition={{ duration: 0.55, ease: EASE_PREMIUM }}
+                          />
+                        </div>
+                        {pacePct !== null && (
+                          <div
+                            title={`Posisi hari ini: tanggal ${now.getDate()} (${pacePct}% bulan berjalan)`}
+                            style={{ left: `${pacePct}%` }}
+                            className="pointer-events-none absolute -top-1 bottom-[-4px] z-10 w-[2.5px] -translate-x-1/2 rounded-full bg-ink shadow-xs"
+                          />
+                        )}
+                      </div>
+                      {pacePct !== null && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
+                          <span className="inline-flex items-center gap-1.5 tabular-nums">
+                            <span className="inline-block h-2.5 w-[2.5px] rounded-full bg-ink" />
+                            <span>Posisi hari ini: {pacePct}% bulan berjalan</span>
+                          </span>
+                          <span
+                            className={`font-semibold ${
+                              aheadOfPace ? 'text-warning' : 'text-income'
+                            }`}
+                          >
+                            {aheadOfPace ? 'Laju lebih cepat dari jadwal' : 'Laju sesuai jadwal'}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-3">
                   <div className="flex flex-col gap-0.5 rounded-xl border border-pastel-sky-line bg-pastel-sky/70 p-3.5">
@@ -390,14 +428,34 @@ export default function BudgetsPage() {
                           <MoneyText amount={Math.abs(b.remaining_amount)} />
                         </p>
 
-                        <div className="h-2 w-full overflow-hidden rounded-full bg-surface/80">
-                          <motion.div
-                            className={`h-full rounded-full ${statusTone.bar}`}
-                            initial={{ width: 0 }}
-                            animate={{ width: `${Math.min(100, Math.max(0, b.usage_percent))}%` }}
-                            transition={{ duration: 0.5, ease: EASE_PREMIUM }}
-                          />
-                        </div>
+                        {(() => {
+                          const now = new Date();
+                          const curMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+                          const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+                          const pacePct =
+                            monthKey === curMonthKey
+                              ? Math.min(100, Math.max(4, Math.round((now.getDate() / daysInMonth) * 100)))
+                              : null;
+                          return (
+                            <div className="relative h-2.5 w-full overflow-visible rounded-full bg-surface/85">
+                              <div className="h-full w-full overflow-hidden rounded-full">
+                                <motion.div
+                                  className={`h-full rounded-full ${statusTone.bar}`}
+                                  initial={{ width: 0 }}
+                                  animate={{ width: `${Math.min(100, Math.max(0, b.usage_percent))}%` }}
+                                  transition={{ duration: 0.5, ease: EASE_PREMIUM }}
+                                />
+                              </div>
+                              {pacePct !== null && (
+                                <div
+                                  title={`Posisi hari ini (${pacePct}% bulan)`}
+                                  style={{ left: `${pacePct}%` }}
+                                  className="pointer-events-none absolute -top-0.5 bottom-[-2px] z-10 w-[2px] -translate-x-1/2 rounded-full bg-ink/80"
+                                />
+                              )}
+                            </div>
+                          );
+                        })()}
 
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="text-xs text-muted tabular-nums">

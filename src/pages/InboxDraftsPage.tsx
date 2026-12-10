@@ -5,6 +5,10 @@ import { callGas, getCachedGas, isGasSuccess } from '../lib/gasClient';
 import { MoneyText } from '../components/ui/MoneyText';
 import { MatIcon } from '../components/ui/StitchGraphics';
 import { SegmentedTabs, StaggerContainer, StaggerItem } from '../components/ui/MotionPrimitives';
+import { SwipeableCardStack } from '../components/ui/SwipeableCardStack';
+import { InboxDraftSkeleton } from '../components/ui/SkeletonLoaders';
+import { MicroCelebrationBurst } from '../components/ui/MicroCelebration';
+import { WalletBrandBadge } from '../components/ui/WalletBrandVisuals';
 import type {
   AppConfigData,
   DraftStatus,
@@ -60,6 +64,9 @@ export default function InboxDraftsPage() {
   const { refreshTick, triggerRefresh, showToast } = useApp();
 
   const [statusFilter, setStatusFilter] = useState<DraftStatus>('PENDING');
+  const [viewMode, setViewMode] = useState<'swipe' | 'list'>('swipe');
+  const [deckIdx, setDeckIdx] = useState<number>(0);
+  const [celebrateInboxZero, setCelebrateInboxZero] = useState<number>(0);
   const [drafts, setDrafts] = useState<InboxDraftRecord[]>(() => {
     const cached = getCachedGas<DraftListPayload>('draft.list', { status: 'PENDING' });
     return cached?.drafts ?? [];
@@ -198,7 +205,11 @@ export default function InboxDraftsPage() {
 
     if (isGasSuccess(res)) {
       showToast('Draft disetujui dan dicatat ke transaksi.', 'success');
-      setDrafts((prev) => prev.filter((d) => d.draft_id !== draft.draft_id));
+      setDrafts((prev) => {
+        const next = prev.filter((d) => d.draft_id !== draft.draft_id);
+        if (prev.length > 0 && next.length === 0) setCelebrateInboxZero((c) => c + 1);
+        return next;
+      });
       triggerRefresh();
     } else {
       showToast(res.message || 'Gagal menyetujui draft.', 'error');
@@ -212,7 +223,11 @@ export default function InboxDraftsPage() {
 
     if (isGasSuccess(res)) {
       showToast('Draft diabaikan.', 'info');
-      setDrafts((prev) => prev.filter((d) => d.draft_id !== draft.draft_id));
+      setDrafts((prev) => {
+        const next = prev.filter((d) => d.draft_id !== draft.draft_id);
+        if (prev.length > 0 && next.length === 0) setCelebrateInboxZero((c) => c + 1);
+        return next;
+      });
       triggerRefresh();
     } else {
       showToast(res.message || 'Gagal mengabaikan draft.', 'error');
@@ -247,24 +262,43 @@ export default function InboxDraftsPage() {
       </div>
 
       {/* Status Filter Tabs (Animated SegmentedTabs) */}
-      <SegmentedTabs<DraftStatus>
-        value={statusFilter}
-        onChange={setStatusFilter}
-        layoutId="inbox-drafts-status-pill"
-        ariaLabel="Filter status draft"
-        className="w-full sm:w-fit"
-        options={[
-          {
-            id: 'PENDING',
-            label:
-              statusFilter === 'PENDING' && drafts.length > 0
-                ? `Menunggu (${drafts.length})`
-                : 'Menunggu',
-          },
-          { id: 'APPROVED', label: 'Disetujui' },
-          { id: 'IGNORED', label: 'Diabaikan' },
-        ]}
-      />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SegmentedTabs<DraftStatus>
+          value={statusFilter}
+          onChange={(next) => {
+            setStatusFilter(next);
+            setDeckIdx(0);
+          }}
+          layoutId="inbox-drafts-status-pill"
+          ariaLabel="Filter status draft"
+          className="w-full sm:w-fit"
+          options={[
+            {
+              id: 'PENDING',
+              label:
+                statusFilter === 'PENDING' && drafts.length > 0
+                  ? `Menunggu (${drafts.length})`
+                  : 'Menunggu',
+            },
+            { id: 'APPROVED', label: 'Disetujui' },
+            { id: 'IGNORED', label: 'Diabaikan' },
+          ]}
+        />
+
+        {statusFilter === 'PENDING' && drafts.length > 0 && (
+          <SegmentedTabs<'swipe' | 'list'>
+            value={viewMode}
+            onChange={setViewMode}
+            layoutId="inbox-drafts-view-pill"
+            ariaLabel="Pilih tampilan tinjauan draft"
+            className="w-full sm:w-fit"
+            options={[
+              { id: 'swipe', label: 'Tumpukan Swipe', icon: <MatIcon name="style" size={16} /> },
+              { id: 'list', label: 'Daftar', icon: <MatIcon name="view_agenda" size={16} /> },
+            ]}
+          />
+        )}
+      </div>
 
       {/* Migration Notice */}
       {migrationRequired && (
@@ -276,14 +310,12 @@ export default function InboxDraftsPage() {
 
       {/* Loading */}
       {loading ? (
-        <div className="space-y-3">
-          <div className="card-surface h-40 animate-pulse rounded-2xl bg-elevated/60" />
-          <div className="card-surface h-40 animate-pulse rounded-2xl bg-elevated/60" />
-        </div>
+        <InboxDraftSkeleton />
       ) : drafts.length === 0 ? (
-        <div className="card-surface flex flex-col items-center justify-center gap-2 rounded-2xl border border-line bg-surface px-6 py-12 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-soft text-accent">
-            <MatIcon name="inbox" size={24} />
+        <div className="card-surface relative flex flex-col items-center justify-center gap-2 overflow-hidden rounded-2xl border border-line bg-surface px-6 py-12 text-center">
+          <MicroCelebrationBurst triggerKey={celebrateInboxZero} />
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-pastel-sage text-pastel-sage-ink">
+            <MatIcon name={statusFilter === 'PENDING' ? 'task_alt' : 'inbox'} size={24} />
           </div>
           <h2 className="text-base font-semibold text-ink">
             {statusFilter === 'PENDING'
@@ -297,6 +329,242 @@ export default function InboxDraftsPage() {
               ? 'Mutasi baru dari Gmail atau MacroDroid Android akan muncul otomatis di sini untuk kamu tinjau.'
               : 'Riwayat draft yang kamu proses akan tampil di tab ini.'}
           </p>
+        </div>
+      ) : statusFilter === 'PENDING' && viewMode === 'swipe' ? (
+        <div className="mx-auto flex w-full max-w-[600px] flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-elevated/60 px-4 py-2.5 text-xs text-muted">
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <MatIcon name="swipe" size={16} className="text-accent" />
+              <span>Geser kanan untuk <strong className="text-income">Setujui</strong>, geser kiri untuk <strong className="text-expense">Abaikan</strong>.</span>
+            </span>
+            <span className="font-semibold text-ink tabular-nums">
+              Sisa {drafts.length} draft
+            </span>
+          </div>
+
+          <SwipeableCardStack
+            items={drafts}
+            activeIndex={deckIdx}
+            onIndexChange={setDeckIdx}
+            getKey={(d) => d.draft_id}
+            layerThemes={['surface', 'peach', 'sky']}
+            minHeightClass="min-h-[430px]"
+            allowSingleSwipe
+            showControls={drafts.length > 1}
+            leftCueLabel="Abaikan"
+            rightCueLabel="Setujui & Catat"
+            leftCueTone="expense"
+            rightCueTone="income"
+            leftCueIcon="close"
+            rightCueIcon="check_circle"
+            onSwipeRight={(draft) => {
+              if (busyId !== draft.draft_id) void handleApprove(draft);
+            }}
+            onSwipeLeft={(draft) => {
+              if (busyId !== draft.draft_id) void handleIgnore(draft);
+            }}
+            ariaLabel="Tumpukan swipe tinjauan draft transaksi. Geser kanan untuk setujui, geser kiri untuk abaikan."
+            testId="inbox-drafts-triage-stack"
+            renderCard={(draft) => {
+              const edit = getEditState(draft);
+              const isBusy = busyId === draft.draft_id;
+              const isPairCandidate = transferPairIds.has(draft.draft_id);
+              const filteredCats = activeCategories.filter((c) => c.kind === edit.tx_type);
+              const sourceLabel = SOURCE_LABELS[draft.source_type] || draft.source_type || 'Auto-Sync';
+              const sourceBadgeClass =
+                draft.source_type === 'ANDROID_NOTIF'
+                  ? 'border border-pastel-sky-line bg-pastel-sky text-pastel-sky-ink'
+                  : 'border border-pastel-peach-line bg-pastel-peach text-pastel-peach-ink';
+
+              return (
+                <article className="flex h-full flex-col gap-3.5 p-5 pt-7">
+                  {/* Top Metadata Strip */}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${sourceBadgeClass}`}
+                      >
+                        <MatIcon
+                          name={draft.source_type === 'ANDROID_NOTIF' ? 'notifications' : 'mail'}
+                          size={14}
+                        />
+                        <span>{sourceLabel}</span>
+                      </span>
+                      <span className="text-xs font-medium text-muted">
+                        {formatDateTimeId(draft.occurred_at || draft.created_at)}
+                      </span>
+                      {(() => {
+                        const detectedWal = activeWallets.find((w) => w.wallet_id === edit.wallet_id);
+                        return detectedWal ? (
+                          <WalletBrandBadge
+                            name={detectedWal.name}
+                            ownershipType={detectedWal.ownership_type}
+                            size="xs"
+                            showLabel
+                          />
+                        ) : null;
+                      })()}
+                    </div>
+
+                    <div className="text-right">
+                      <MoneyText
+                        amount={Math.round(Number(edit.amount.replace(/[^\d]/g, '')) || draft.amount)}
+                        className={`text-lg font-bold ${
+                          edit.tx_type === 'INCOME'
+                            ? 'text-income'
+                            : edit.tx_type === 'TRANSFER'
+                            ? 'text-accent'
+                            : 'text-expense'
+                        }`}
+                      />
+                    </div>
+                  </div>
+
+                  {isPairCandidate && (
+                    <div className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning-soft px-3 py-2 text-xs text-warning">
+                      <MatIcon name="swap_horiz" size={18} className="mt-0.5 shrink-0" />
+                      <span>
+                        Terdeteksi pasangan mutasi dengan nominal sama dalam 15 menit. Ubah satu ke{' '}
+                        <strong>Transfer</strong> lalu <strong>Abaikan</strong> pasangannya.
+                      </span>
+                    </div>
+                  )}
+
+                  {draft.raw_snippet && (
+                    <p className="rounded-xl bg-elevated/70 px-3 py-2 text-xs leading-relaxed text-muted">
+                      {draft.raw_snippet}
+                    </p>
+                  )}
+
+                  {/* Interactive Form Controls isolated from swipe drag */}
+                  <div
+                    className="flex flex-col gap-3"
+                    onPointerDown={(e) => e.stopPropagation()}
+                  >
+                    <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-elevated p-1">
+                      {(
+                        [
+                          { id: 'EXPENSE', label: 'Pengeluaran' },
+                          { id: 'INCOME', label: 'Pemasukan' },
+                          { id: 'TRANSFER', label: 'Transfer' },
+                        ] as Array<{ id: EditableDraftType; label: string }>
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => patchEdit(draft, { tx_type: opt.id })}
+                          className={`tactile min-h-[38px] rounded-lg text-xs font-semibold transition-colors ${
+                            edit.tx_type === opt.id
+                              ? 'bg-surface text-ink shadow-sm'
+                              : 'text-muted hover:text-ink'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <label className="flex flex-col gap-1 text-xs font-semibold text-muted">
+                        <span>{edit.tx_type === 'TRANSFER' ? 'Dompet Sumber' : 'Dompet'}</span>
+                        <select
+                          value={edit.wallet_id}
+                          onChange={(e) => patchEdit(draft, { wallet_id: e.target.value })}
+                          className="min-h-[44px] rounded-xl border border-line bg-canvas px-3 text-sm font-medium text-ink"
+                        >
+                          {activeWallets.map((w) => (
+                            <option key={w.wallet_id} value={w.wallet_id}>
+                              {w.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      {edit.tx_type === 'TRANSFER' ? (
+                        <label className="flex flex-col gap-1 text-xs font-semibold text-muted">
+                          <span>Dompet Tujuan</span>
+                          <select
+                            value={edit.to_wallet_id}
+                            onChange={(e) => patchEdit(draft, { to_wallet_id: e.target.value })}
+                            className="min-h-[44px] rounded-xl border border-line bg-canvas px-3 text-sm font-medium text-ink"
+                          >
+                            <option value="">-- Pilih dompet tujuan --</option>
+                            {activeWallets
+                              .filter((w) => w.wallet_id !== edit.wallet_id)
+                              .map((w) => (
+                                <option key={w.wallet_id} value={w.wallet_id}>
+                                  {w.name}
+                                </option>
+                              ))}
+                          </select>
+                        </label>
+                      ) : (
+                        <label className="flex flex-col gap-1 text-xs font-semibold text-muted">
+                          <span>Kategori</span>
+                          <select
+                            value={edit.category_key}
+                            onChange={(e) => patchEdit(draft, { category_key: e.target.value })}
+                            className="min-h-[44px] rounded-xl border border-line bg-canvas px-3 text-sm font-medium text-ink"
+                          >
+                            {filteredCats.map((c) => (
+                              <option key={c.category_key} value={c.category_key}>
+                                {c.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+
+                      <label className="flex flex-col gap-1 text-xs font-semibold text-muted">
+                        <span>Nominal (Rp)</span>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={edit.amount}
+                          onChange={(e) =>
+                            patchEdit(draft, { amount: e.target.value.replace(/[^\d]/g, '') })
+                          }
+                          className="min-h-[44px] rounded-xl border border-line bg-canvas px-3 text-sm font-semibold text-ink tabular-nums"
+                        />
+                      </label>
+
+                      <label className="flex flex-col gap-1 text-xs font-semibold text-muted">
+                        <span>Catatan / Merchant</span>
+                        <input
+                          type="text"
+                          value={edit.note}
+                          onChange={(e) => patchEdit(draft, { note: e.target.value })}
+                          placeholder="Nama merchant atau catatan"
+                          className="min-h-[44px] rounded-xl border border-line bg-canvas px-3 text-sm text-ink"
+                        />
+                      </label>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleIgnore(draft)}
+                        className="tactile inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full border border-line bg-canvas px-4 text-xs font-semibold text-muted hover:bg-expense-soft hover:text-expense disabled:opacity-50"
+                      >
+                        <MatIcon name="close" size={18} />
+                        <span>← Abaikan</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleApprove(draft)}
+                        className="tactile inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full bg-accent px-5 text-xs font-semibold text-accent-on shadow-sm hover:opacity-95 disabled:opacity-50"
+                      >
+                        <MatIcon name="check" size={18} />
+                        <span>{isBusy ? 'Menyimpan...' : 'Setujui & Catat →'}</span>
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              );
+            }}
+          />
         </div>
       ) : (
         <StaggerContainer className="flex flex-col gap-3.5">

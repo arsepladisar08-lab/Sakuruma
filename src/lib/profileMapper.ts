@@ -15,12 +15,12 @@ export function mapSupabaseProfile(
 ): UserProfile {
   const fam = Array.isArray(profile?.families) ? profile.families[0] : profile?.families;
   const isSuperAdmin = profile?.platform_role === 'SUPER_ADMIN';
-  const resolvedMode: StorageMode = fam?.storage_mode === 'BYO_SHEETS' ? 'BYO_SHEETS' : 'TRIAL';
+  const resolvedMode: StorageMode = fam?.storage_mode === 'BYO_SHEETS' ? 'BYO_SHEETS' : fam?.storage_mode === 'BYO_OAUTH_DRIVE' ? 'BYO_OAUTH_DRIVE' : 'TRIAL';
 
   setActiveStorageMode(resolvedMode);
   if (resolvedMode === 'BYO_SHEETS' && fam?.gas_webapp_url) {
     setActiveGasApiUrl(fam.gas_webapp_url);
-  } else if (resolvedMode === 'TRIAL') {
+  } else if (resolvedMode !== 'BYO_SHEETS') {
     setActiveGasApiUrl(null);
   }
 

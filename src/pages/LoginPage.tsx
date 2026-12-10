@@ -11,6 +11,40 @@ import { SakurumaLogo } from '../components/ui/SakurumaLogo';
 import { MatIcon, PocketWalletIllustration } from '../components/ui/StitchGraphics';
 import { SegmentedTabs } from '../components/ui/MotionPrimitives';
 import { PWAInstallButton } from '../components/pwa/PwaControls';
+import { AutoCycleCardStack, type AutoCycleCardItem } from '../components/ui/AutoCycleCardStack';
+
+const LOGIN_HIGHLIGHT_CARDS: AutoCycleCardItem[] = [
+  {
+    id: 'pos-bersama',
+    icon: 'account_balance_wallet',
+    badge: 'Terpisah tapi Transparan',
+    title: 'Pos Bersama & Pribadi',
+    description: 'Pisahkan belanja rumah, jajan pribadi, hingga tabungan anak dengan rapi tanpa saling ganggu.',
+    accentBgClass: 'border-pastel-peach-line bg-pastel-peach',
+    accentTextClass: 'text-pastel-peach-ink',
+    layerSurfaceClass: 'border-pastel-peach-line bg-pastel-peach/65',
+  },
+  {
+    id: 'mode-uji-coba',
+    icon: 'bolt',
+    badge: 'Mulai dalam 30 Detik',
+    title: 'Mode Uji Coba Cepat',
+    description: 'Coba gratis tanpa setup (100 transaksi), lalu sambungkan ke Google Drive pribadi dengan 1 klik kapan saja.',
+    accentBgClass: 'border-pastel-sage-line bg-pastel-sage',
+    accentTextClass: 'text-pastel-sage-ink',
+    layerSurfaceClass: 'border-pastel-sage-line bg-pastel-sage/65',
+  },
+  {
+    id: 'struk-drive',
+    icon: 'receipt_long',
+    badge: 'Data Milik Keluarga',
+    title: 'Struk Drive Privat',
+    description: 'Simpan foto struk di Google Drive sendiri & lindungi akses cepat di perangkat bersama dengan PIN 6 digit.',
+    accentBgClass: 'border-pastel-sky-line bg-pastel-sky',
+    accentTextClass: 'text-pastel-sky-ink',
+    layerSurfaceClass: 'border-pastel-sky-line bg-pastel-sky/65',
+  },
+];
 
 export function LoginPage() {
   const { loginSuccess, theme, toggleTheme } = useApp();
@@ -136,38 +170,13 @@ export function LoginPage() {
             </div>
           </div>
 
-          {/* 3 Pastel Bento Highlights */}
-          <div className="hidden grid-cols-3 items-stretch gap-3 pt-1 sm:grid">
-            <div className="flex h-full flex-col gap-2 rounded-2xl border border-line bg-surface p-4 shadow-xs">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-pastel-peach-line bg-pastel-peach text-pastel-peach-ink">
-                <MatIcon name="account_balance_wallet" size={18} />
-              </div>
-              <span className="text-xs font-semibold text-ink">Pos Bersama &amp; Pribadi</span>
-              <p className="text-xs leading-snug text-muted">
-                Pisahkan belanja rumah, jajan pribadi, hingga tabungan anak dengan rapi.
-              </p>
-            </div>
-
-            <div className="flex h-full flex-col gap-2 rounded-2xl border border-line bg-surface p-4 shadow-xs">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-pastel-sage-line bg-pastel-sage text-pastel-sage-ink">
-                <MatIcon name="bolt" size={18} />
-              </div>
-              <span className="text-xs font-semibold text-ink">Mode Uji Coba Cepat</span>
-              <p className="text-xs leading-snug text-muted">
-                Mulai gratis tanpa setup (100 transaksi), lalu pindah ke Sheets pribadi kapan saja.
-              </p>
-            </div>
-
-            <div className="flex h-full flex-col gap-2 rounded-2xl border border-line bg-surface p-4 shadow-xs">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-pastel-sky-line bg-pastel-sky text-pastel-sky-ink">
-                <MatIcon name="receipt_long" size={18} />
-              </div>
-              <span className="text-xs font-semibold text-ink">Struk Drive Privat</span>
-              <p className="text-xs leading-snug text-muted">
-                Simpan foto struk di Google Drive sendiri &amp; masuk cepat dengan PIN 6 digit.
-              </p>
-            </div>
-          </div>
+          {/* Interactive Tap / Auto-Cycle Highlight Deck */}
+          <AutoCycleCardStack
+            items={LOGIN_HIGHLIGHT_CARDS}
+            intervalMs={5500}
+            className="pt-1"
+            ariaLabel="Sorotan keunggulan Sakuruma"
+          />
         </div>
       </section>
 
@@ -309,6 +318,18 @@ export function LoginPage() {
             <MatIcon name="passkey" size={20} className="text-accent" />
             <span>Lanjutkan dengan Google</span>
           </button>
+
+          <p className="pt-1 text-center text-[11px] text-muted">
+            Dengan masuk, Anda menyetujui{' '}
+            <a href="/terms.html" target="_blank" rel="noopener noreferrer" className="font-semibold text-accent hover:underline">
+              Syarat Layanan
+            </a>{' '}
+            dan{' '}
+            <a href="/privacy.html" target="_blank" rel="noopener noreferrer" className="font-semibold text-accent hover:underline">
+              Kebijakan Privasi
+            </a>{' '}
+            Sakuruma.
+          </p>
         </main>
       </section>
     </div>

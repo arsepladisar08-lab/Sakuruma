@@ -1,0 +1,1078 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { useApp } from '../../context/AppContext';
+import { callGas, getCachedGas, isGasSuccess } from '../../lib/gasClient';
+import { formatIdr, getTodayDateKey, newIdempotencyKey } from '../../lib/format';
+import { prepareReceiptFile, type UploadState } from '../../lib/receiptUpload';
+import { getCategoryMeta } from '../../lib/stitchHelpers';
+import { getVisibleQuickCategories, groupAndFilterWallets } from '../../lib/pickerHelpers';
+import { MatIcon } from '../ui/StitchGraphics';
+import { WalletBrandBadge } from '../ui/WalletBrandVisuals';
+import { EASE_PREMIUM, SPRING_SNAPPY } from '../ui/MotionPrimitives';
+import type {
+  AppConfigData,
+  GoalRecord,
+  OwnershipType,
+  ReceiptUploadResult,
+  TransactionType,
+  WalletRecord,
+} from '../../types/contract';
+
+const QUICK_CHIPS = [25000, 50000, 100000, 250000];
+
+const PRIMARY_TYPES: Array<{
+  value: 'EXPENSE' | 'INCOME' | 'TRANSFER';
+  label: string;
+  activeText: string;
+}> = [
+  { value: 'EXPENSE', label: 'Pengeluaran', activeText: 'text-expense' },
+  { value: 'INCOME', label: 'Pemasukan', activeText: 'text-income' },
+  { value: 'TRANSFER', label: 'Transfer', activeText: 'text-accent' },
+];
+
+const SHORT_MONTHS_ID = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'Mei',
+  'Jun',
+  'Jul',
+  'Agu',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Des',
+];
+
+function formatDateChipLabel(isoDate: string, includeYear: boolean): string {
+  const parts = isoDate.split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) return isoDate;
+  const [y, m, d] = parts;
+  const monthLabel = SHORT_MONTHS_ID[(m - 1) % 12] || '';
+  const todayIso = getTodayDateKey();
+  const datePart = includeYear ? `${d} ${monthLabel} ${y}` : `${d} ${monthLabel}`;
+  return isoDate === todayIso ? `Hari ini · ${datePart}` : datePart;
+}
+
+export function TransactionDrawer() {
+  const {
+    drawerOpen,
+    drawerPresetGoalId,
+    drawerPresetType,
+    closeQuickEntry,
+    triggerRefresh,
+    showToast,
+  } = useApp();
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [txType, setTxType] = useState<TransactionType>('EXPENSE');
+  const [ownershipFilter, setOwnershipFilter] = useState<OwnershipType>('SHARED');
+  const [amountInput, setAmountInput] = useState<string>('');
+  const [walletId, setWalletId] = useState<string>('');
+  const [toWalletId, setToWalletId] = useState<string>('');
+  const [goalId, setGoalId] = useState<string>('');
+  const [categoryKey, setCategoryKey] = useState<string>('');
+  const [occurredDate, setOccurredDate] = useState<string>(() => getTodayDateKey());
+  const [note, setNote] = useState<string>('');
+
+  const [wallets, setWallets] = useState<WalletRecord[]>([]);
+  const [goals, setGoals] = useState<GoalRecord[]>([]);
+  const [config, setConfig] = useState<AppConfigData | null>(null);
+
+  const [uploadState, setUploadState] = useState<UploadState>('idle');
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadedReceipt, setUploadedReceipt] = useState<ReceiptUploadResult | null>(null);
+
+  const [saving, setSaving] = useState(false);
+  const [recoveryError, setRecoveryError] = useState<string | null>(null);
+  const idemKeyRef = useRef<string>(newIdempotencyKey());
+  const lastAttemptFingerprint = useRef<string | null>(null);
+  const [categoriesExpanded, setCategoriesExpanded] = useState(false);
+  const [openWalletPicker, setOpenWalletPicker] = useState<'from' | 'to' | null>(null);
+  const [walletSearch, setWalletSearch] = useState('');
+
+  const isGoalMode = txType === 'GOAL_CONTRIBUTION' || txType === 'GOAL_WITHDRAWAL';
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    setTxType(drawerPresetType);
+    setGoalId(drawerPresetGoalId || '');
+    setAmountInput('');
+    setNote('');
+    setUploadState('idle');
+    setUploadError(null);
+    setUploadedReceipt(null);
+    setRecoveryError(null);
+    idemKeyRef.current = newIdempotencyKey();
+    lastAttemptFingerprint.current = null;
+    setOccurredDate(getTodayDateKey());
+    setCategoriesExpanded(false);
+    setOpenWalletPicker(null);
+    setWalletSearch('');
+
+    const applyWallets = (list: WalletRecord[]) => {
+      setWallets(list);
+      const preferred = list.find((w) => w.ownership_type === 'SHARED') || list[0];
+      if (preferred) {
+        setWalletId(preferred.wallet_id);
+        setOwnershipFilter(preferred.ownership_type);
+      }
+      const secondary = list.find((w) => w.wallet_id !== preferred?.wallet_id);
+      if (secondary) setToWalletId(secondary.wallet_id);
+    };
+
+    const cachedW = getCachedGas<{ wallets: WalletRecord[] }>('wallet.list');
+    const cachedG = getCachedGas<{ goals: GoalRecord[] }>('goal.list');
+    const cachedC = getCachedGas<AppConfigData>('config.get');
+    if (cachedW?.wallets) applyWallets(cachedW.wallets);
+    if (cachedG?.goals) {
+      setGoals(cachedG.goals);
+      if (!drawerPresetGoalId && cachedG.goals[0]) setGoalId(cachedG.goals[0].goal_id);
+    }
+    if (cachedC) {
+      setConfig(cachedC);
+      const kind = drawerPresetType === 'INCOME' ? 'INCOME' : 'EXPENSE';
+      const firstCat = cachedC.categories.find((c) => c.kind === kind);
+      if (firstCat) setCategoryKey(firstCat.category_key);
+    }
+
+    Promise.all([
+      callGas<{ wallets: WalletRecord[] }>('wallet.list'),
+      callGas<{ goals: GoalRecord[] }>('goal.list'),
+      callGas<AppConfigData>('config.get'),
+    ]).then(([wRes, gRes, cRes]) => {
+      if (isGasSuccess(wRes) && wRes.data?.wallets) {
+        const list = wRes.data.wallets;
+        setWallets(list);
+        setWalletId((prev) => {
+          if (prev && list.some((w) => w.wallet_id === prev)) return prev;
+          const pref = list.find((w) => w.ownership_type === 'SHARED') || list[0];
+          if (pref) setOwnershipFilter(pref.ownership_type);
+          return pref?.wallet_id || '';
+        });
+        setToWalletId((prev) => {
+          if (prev && list.some((w) => w.wallet_id === prev)) return prev;
+          return list[1]?.wallet_id || '';
+        });
+      }
+      if (isGasSuccess(gRes) && gRes.data?.goals) {
+        setGoals(gRes.data.goals);
+        if (!drawerPresetGoalId && gRes.data.goals[0]) {
+          setGoalId((prev) => prev || gRes.data!.goals[0].goal_id);
+        }
+      }
+      if (isGasSuccess(cRes) && cRes.data) {
+        setConfig(cRes.data);
+        const kind = drawerPresetType === 'INCOME' ? 'INCOME' : 'EXPENSE';
+        const firstCat = cRes.data.categories.find((c) => c.kind === kind);
+        if (firstCat) setCategoryKey((prev) => prev || firstCat.category_key);
+      }
+    });
+  }, [drawerOpen, drawerPresetGoalId, drawerPresetType]);
+
+  const filteredCategories = useMemo(
+    () =>
+      (config?.categories || []).filter((c) =>
+        txType === 'INCOME' ? c.kind === 'INCOME' : c.kind === 'EXPENSE'
+      ),
+    [config, txType]
+  );
+
+  useEffect(() => {
+    setCategoriesExpanded(false);
+    setOpenWalletPicker(null);
+    setWalletSearch('');
+    if (txType !== 'EXPENSE' && txType !== 'INCOME') return;
+    if (filteredCategories.length === 0) return;
+    const valid = filteredCategories.some((c) => c.category_key === categoryKey);
+    if (!valid) {
+      setCategoryKey(filteredCategories[0].category_key);
+    }
+  }, [txType, filteredCategories, categoryKey]);
+
+  const {
+    visible: visibleQuickCategories,
+    hiddenCount: hiddenCategoryCount,
+    hasMore: hasMoreCategories,
+  } = useMemo(
+    () => getVisibleQuickCategories(filteredCategories, categoryKey, categoriesExpanded, 4),
+    [filteredCategories, categoryKey, categoriesExpanded]
+  );
+
+  const selectedWallet = useMemo(
+    () => wallets.find((w) => w.wallet_id === walletId) || wallets[0] || null,
+    [wallets, walletId]
+  );
+
+  const destinationWallets = useMemo(
+    () => wallets.filter((w) => w.wallet_id !== walletId),
+    [wallets, walletId]
+  );
+
+  const selectedToWallet = useMemo(
+    () => destinationWallets.find((w) => w.wallet_id === toWalletId) || destinationWallets[0] || null,
+    [destinationWallets, toWalletId]
+  );
+
+  const groupedFromWallets = useMemo(
+    () => groupAndFilterWallets(wallets, openWalletPicker === 'from' ? walletSearch : ''),
+    [wallets, openWalletPicker, walletSearch]
+  );
+
+  const groupedToWallets = useMemo(
+    () => groupAndFilterWallets(destinationWallets, openWalletPicker === 'to' ? walletSearch : ''),
+    [destinationWallets, openWalletPicker, walletSearch]
+  );
+
+  useEffect(() => {
+    if (txType !== 'TRANSFER') return;
+    if (!toWalletId || toWalletId === walletId) {
+      const alt = wallets.find((w) => w.wallet_id !== walletId);
+      if (alt) setToWalletId(alt.wallet_id);
+    }
+  }, [txType, walletId, toWalletId, wallets]);
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !saving) closeQuickEntry();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [drawerOpen, saving, closeQuickEntry]);
+
+  const numericAmount = Math.max(0, Math.round(Number(amountInput.replace(/\D/g, '') || 0)));
+
+  const handleSelectScope = (nextScope: OwnershipType) => {
+    setOwnershipFilter(nextScope);
+    const match = wallets.find((w) => w.ownership_type === nextScope);
+    if (match) setWalletId(match.wallet_id);
+  };
+
+  const handleWalletChange = (nextId: string) => {
+    setWalletId(nextId);
+    const chosen = wallets.find((w) => w.wallet_id === nextId);
+    if (chosen) setOwnershipFilter(chosen.ownership_type);
+    setOpenWalletPicker(null);
+    setWalletSearch('');
+  };
+
+  const handleToWalletChange = (nextId: string) => {
+    setToWalletId(nextId);
+    setOpenWalletPicker(null);
+    setWalletSearch('');
+  };
+
+  const toggleWalletPicker = (target: 'from' | 'to') => {
+    setWalletSearch('');
+    setOpenWalletPicker((prev) => (prev === target ? null : target));
+  };
+
+  const addQuickAmount = (delta: number) => {
+    setAmountInput(String(numericAmount + delta));
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadError(null);
+    setUploadState('compressing');
+    try {
+      const prepared = await prepareReceiptFile(file);
+      setUploadState('uploading');
+      const res = await callGas<ReceiptUploadResult>('receipt.upload', {
+        file_name: prepared.file_name,
+        mime_type: prepared.mime_type,
+        base64_data: prepared.base64_data,
+        month_key: occurredDate.slice(0, 7),
+      });
+      if (isGasSuccess(res) && res.data) {
+        setUploadedReceipt(res.data);
+        setUploadState('done');
+      } else {
+        setUploadError(res.message || 'Gagal mengunggah struk privat.');
+        setUploadState('error');
+      }
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Gagal memproses berkas struk.');
+      setUploadState('error');
+    } finally {
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const submitTransaction = async () => {
+    if (numericAmount <= 0) {
+      setRecoveryError('Nominal transaksi harus lebih dari Rp 0.');
+      return;
+    }
+    if (!walletId) {
+      setRecoveryError('Pilih dompet terlebih dahulu.');
+      return;
+    }
+
+    setSaving(true);
+    setRecoveryError(null);
+
+    const txPayload = {
+        tx_type: txType,
+        wallet_id: walletId,
+        to_wallet_id: txType === 'TRANSFER' ? toWalletId : null,
+        goal_id: isGoalMode ? goalId : null,
+        category_key:
+          txType === 'TRANSFER'
+            ? 'transfer_dompet'
+            : isGoalMode
+            ? 'tabungan_target'
+            : categoryKey || filteredCategories[0]?.category_key || 'belanja_dapur',
+        amount: numericAmount,
+        occurred_at: `${occurredDate}T12:00:00+07:00`,
+        note: note.trim(),
+        receipt_file_id: uploadedReceipt?.receipt_file_id || null,
+        receipt_url: uploadedReceipt?.receipt_url || null,
+    };
+
+    // Kunci idempotensi hanya dipakai ulang bila isi transaksi PERSIS sama (retry setelah timeout).
+    // Jika user mengubah nominal/dompet/dll setelah gagal, kunci baru dibuat agar server tidak
+    // memutar-ulang (IDEMPOTENT_REPLAY) transaksi lama dengan nilai yang berbeda.
+    const fingerprint = JSON.stringify(txPayload);
+    if (lastAttemptFingerprint.current !== fingerprint) {
+      lastAttemptFingerprint.current = fingerprint;
+      idemKeyRef.current = newIdempotencyKey();
+    }
+
+    const res = await callGas('tx.create', txPayload, { idempotencyKey: idemKeyRef.current });
+
+    setSaving(false);
+
+    if (isGasSuccess(res)) {
+      const msg =
+        res.code === 'IDEMPOTENT_REPLAY'
+          ? 'Transaksi sudah tersimpan sebelumnya (aman dari duplikat).'
+          : `Transaksi ${formatIdr(numericAmount)} berhasil disimpan.`;
+      showToast(msg, 'success');
+      triggerRefresh();
+      closeQuickEntry();
+    } else {
+      setRecoveryError(res.message || 'Gagal menyimpan transaksi. Tekan Coba Lagi.');
+    }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!saving) void submitTransaction();
+  };
+
+  const modalTitle =
+    txType === 'GOAL_CONTRIBUTION'
+      ? 'Tabung ke Target'
+      : txType === 'GOAL_WITHDRAWAL'
+      ? 'Tarik dari Target'
+      : 'Catat Transaksi';
+
+  return (
+    <AnimatePresence>
+      {drawerOpen && (
+        <motion.div
+          key="tx-modal-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18, ease: EASE_PREMIUM }}
+          className="fixed inset-0 z-[60] flex items-end justify-center bg-dark-background/55 backdrop-blur-sm sm:items-center sm:p-6"
+          onClick={() => {
+            if (!saving) closeQuickEntry();
+          }}
+        >
+          <motion.section
+            key="tx-modal-panel"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="drawer-tx-title"
+            initial={{ opacity: 0, y: 28, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 20, scale: 0.98 }}
+            transition={SPRING_SNAPPY}
+            onClick={(e) => e.stopPropagation()}
+            className="relative flex max-h-[92dvh] w-full flex-col gap-3.5 overflow-y-auto rounded-t-3xl border-t border-line bg-surface px-4 pb-6 pt-3 shadow-2xl sm:max-w-lg sm:gap-4 sm:rounded-3xl sm:border sm:p-6"
+          >
+            {/* Mobile Drag Handle */}
+            <div
+              aria-hidden="true"
+              className="mx-auto h-1 w-10 shrink-0 rounded-full bg-line sm:hidden"
+            />
+
+            {/* Header */}
+            <header className="flex items-center justify-between gap-2 sm:gap-3">
+              <div className="flex flex-col sm:gap-0.5">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-accent">
+                  Catat Secepat Mungkin
+                </span>
+                <h1
+                  id="drawer-tx-title"
+                  className="text-[18px] font-semibold leading-6 text-ink sm:text-[22px] sm:leading-7"
+                >
+                  {modalTitle}
+                </h1>
+              </div>
+              <button
+                type="button"
+                onClick={closeQuickEntry}
+                disabled={saving}
+                aria-label="Tutup modal"
+                className="tactile flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-full bg-elevated text-ink transition-colors hover:opacity-90 disabled:opacity-50"
+              >
+                <MatIcon name="close" size={20} />
+              </button>
+            </header>
+
+            <form onSubmit={handleSubmit} className="flex flex-col gap-3.5 sm:gap-4">
+              {/* Type Switcher: Pengeluaran / Pemasukan / Transfer (or Goal Preset Toggle) */}
+              {isGoalMode ? (
+                <div
+                  role="tablist"
+                  aria-label="Jenis transaksi target"
+                  className="grid grid-cols-2 gap-1 rounded-full border border-line bg-elevated p-1"
+                >
+                  {(
+                    [
+                      { value: 'GOAL_CONTRIBUTION', label: 'Tabung Target', cls: 'text-income' },
+                      { value: 'GOAL_WITHDRAWAL', label: 'Tarik Target', cls: 'text-warning' },
+                    ] as const
+                  ).map((item) => {
+                    const active = txType === item.value;
+                    return (
+                      <button
+                        key={item.value}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setTxType(item.value)}
+                        className={`relative min-h-[44px] rounded-full text-xs font-semibold transition-colors ${
+                          active ? item.cls : 'text-muted hover:text-ink'
+                        }`}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId="tx-modal-type-pill"
+                            transition={SPRING_SNAPPY}
+                            aria-hidden="true"
+                            className="absolute inset-0 rounded-full bg-surface shadow-sm"
+                          />
+                        )}
+                        <span className="relative z-10">{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div
+                  role="tablist"
+                  aria-label="Jenis transaksi"
+                  className="grid grid-cols-3 gap-1 rounded-full border border-line bg-elevated p-1"
+                >
+                  {PRIMARY_TYPES.map((item) => {
+                    const active = txType === item.value;
+                    return (
+                      <button
+                        key={item.value}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setTxType(item.value)}
+                        className={`relative min-h-[44px] rounded-full text-xs font-semibold transition-colors ${
+                          active ? item.activeText : 'text-muted hover:text-ink'
+                        }`}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId="tx-modal-type-pill"
+                            transition={SPRING_SNAPPY}
+                            aria-hidden="true"
+                            className="absolute inset-0 rounded-full bg-surface shadow-sm"
+                          />
+                        )}
+                        <span className="relative z-10">{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Nominal Box + Scope Toggle + Quick-Amount Chips */}
+              <div className="flex flex-col gap-3 rounded-2xl border border-line bg-canvas p-3.5 sm:p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="tx-amount"
+                    className="text-[11px] font-semibold uppercase tracking-wider text-muted"
+                  >
+                    Nominal
+                  </label>
+                  <div
+                    role="group"
+                    aria-label="Lingkup dompet"
+                    className="inline-flex items-center gap-1 rounded-full border border-line bg-surface p-0.5"
+                  >
+                    {(
+                      [
+                        { id: 'SHARED', label: 'Bersama' },
+                        { id: 'PERSONAL', label: 'Pribadi' },
+                      ] as const
+                    ).map((opt) => {
+                      const active = ownershipFilter === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => handleSelectScope(opt.id)}
+                          className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors sm:px-3 ${
+                            active
+                              ? 'bg-dark-surface text-dark-on-surface dark:bg-accent dark:text-accent-on'
+                              : 'text-muted hover:text-ink'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Oversized Editable Rupiah Amount + Reset */}
+                <div className="flex items-baseline justify-between gap-2">
+                  <div className="flex min-w-0 flex-1 items-baseline gap-1.5">
+                    <span className="text-[28px] font-bold leading-9 tracking-[-0.25px] text-ink tabular-nums sm:text-[40px] sm:leading-[48px] sm:tracking-[-0.5px]">
+                      Rp
+                    </span>
+                    <input
+                      id="tx-amount"
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="0"
+                      value={numericAmount > 0 ? numericAmount.toLocaleString('id-ID') : ''}
+                      onChange={(e) => setAmountInput(e.target.value)}
+                      className="w-full min-w-0 border-0 bg-transparent p-0 text-[28px] font-bold leading-9 tracking-[-0.25px] text-ink outline-none placeholder:text-ink/40 focus:ring-0 tabular-nums sm:text-[40px] sm:leading-[48px] sm:tracking-[-0.5px]"
+                      required
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setAmountInput('')}
+                    className="shrink-0 rounded-full bg-elevated px-2.5 py-1 text-[11px] font-medium text-muted transition-colors hover:text-ink sm:px-3"
+                  >
+                    Reset
+                  </button>
+                </div>
+
+                {/* 4 Quick-Amount Chips */}
+                <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
+                  {QUICK_CHIPS.map((val) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => addQuickAmount(val)}
+                      className="tactile min-h-[40px] rounded-full border border-line bg-surface text-[11px] font-medium text-ink tabular-nums transition-colors hover:border-accent/40 hover:text-accent"
+                    >
+                      +{val / 1000}rb
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Simplified Kategori Cepat Chips (EXPENSE / INCOME) */}
+              {(txType === 'EXPENSE' || txType === 'INCOME') && filteredCategories.length > 0 && (
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                      Kategori Cepat
+                    </span>
+                    {hasMoreCategories && (
+                      <span className="text-[11px] font-medium text-muted tabular-nums">
+                        {categoriesExpanded
+                          ? `${filteredCategories.length} kategori`
+                          : `${visibleQuickCategories.length} dari ${filteredCategories.length}`}
+                      </span>
+                    )}
+                  </div>
+                  <motion.div
+                    layout
+                    transition={SPRING_SNAPPY}
+                    role="radiogroup"
+                    aria-label="Kategori cepat"
+                    className="flex flex-wrap gap-1.5 sm:gap-2"
+                  >
+                    {visibleQuickCategories.map((c) => {
+                      const active = categoryKey === c.category_key;
+                      const meta = getCategoryMeta(c.category_key, txType);
+                      return (
+                        <motion.button
+                          layout="position"
+                          key={c.category_key}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          whileTap={{ scale: 0.95 }}
+                          transition={SPRING_SNAPPY}
+                          onClick={() => {
+                            setCategoryKey(c.category_key);
+                            if (categoriesExpanded) setCategoriesExpanded(false);
+                          }}
+                          className={`tactile inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3 text-[11px] font-medium transition-colors sm:px-3.5 ${
+                            active
+                              ? 'border-accent/40 bg-accent-soft text-accent shadow-xs'
+                              : 'border-line bg-canvas text-ink hover:bg-elevated'
+                          }`}
+                        >
+                          <MatIcon name={meta.icon} size={16} />
+                          <span>{c.label}</span>
+                        </motion.button>
+                      );
+                    })}
+
+                    {hasMoreCategories && (
+                      <motion.button
+                        layout="position"
+                        type="button"
+                        data-testid="tx-category-toggle-btn"
+                        aria-expanded={categoriesExpanded}
+                        whileTap={{ scale: 0.95 }}
+                        transition={SPRING_SNAPPY}
+                        onClick={() => setCategoriesExpanded((v) => !v)}
+                        className="tactile inline-flex min-h-[40px] items-center gap-1 rounded-full border border-dashed border-line bg-elevated/70 px-3 text-[11px] font-semibold text-muted transition-colors hover:border-accent/40 hover:text-ink"
+                      >
+                        <MatIcon
+                          name={categoriesExpanded ? 'expand_less' : 'expand_more'}
+                          size={16}
+                        />
+                        <span>
+                          {categoriesExpanded ? 'Ringkas' : `+${hiddenCategoryCount} Lainnya`}
+                        </span>
+                      </motion.button>
+                    )}
+                  </motion.div>
+                </div>
+              )}
+
+              {/* Dompet & Tanggal 2-Column Grid */}
+              <div className="flex flex-col gap-2">
+                <div className="grid grid-cols-2 gap-2 sm:gap-3">
+                  <button
+                    type="button"
+                    data-testid="tx-wallet-trigger"
+                    aria-label="Pilih dompet"
+                    aria-expanded={openWalletPicker === 'from'}
+                    onClick={() => toggleWalletPicker('from')}
+                    className={`tactile flex flex-col gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors sm:px-3.5 sm:py-2.5 ${
+                      openWalletPicker === 'from'
+                        ? 'border-accent bg-accent-soft/30'
+                        : 'border-line bg-canvas hover:border-accent/40'
+                    }`}
+                  >
+                    <span className="flex items-center justify-between gap-1 text-[11px] font-medium text-muted">
+                      <span>{txType === 'TRANSFER' ? 'Dari Dompet' : 'Dompet'}</span>
+                      {selectedWallet && (
+                        <span
+                          className={`rounded-full px-1.5 py-[1px] text-[9px] font-semibold ${
+                            selectedWallet.ownership_type === 'SHARED'
+                              ? 'bg-pastel-sage text-pastel-sage-ink'
+                              : 'bg-pastel-lavender text-pastel-lavender-ink'
+                          }`}
+                        >
+                          {selectedWallet.ownership_type === 'SHARED' ? 'Bersama' : 'Pribadi'}
+                        </span>
+                      )}
+                    </span>
+                    <span className="flex items-center justify-between gap-1.5 pt-0.5">
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        {selectedWallet && (
+                          <WalletBrandBadge
+                            name={selectedWallet.name}
+                            ownershipType={selectedWallet.ownership_type}
+                            size="xs"
+                          />
+                        )}
+                        <span className="truncate text-xs font-semibold text-ink">
+                          {selectedWallet?.name || 'Pilih dompet'}
+                        </span>
+                      </span>
+                      <MatIcon
+                        name="expand_more"
+                        size={16}
+                        className={`shrink-0 text-muted transition-transform duration-200 ${
+                          openWalletPicker === 'from' ? 'rotate-180 text-accent' : ''
+                        }`}
+                      />
+                    </span>
+                  </button>
+
+                  <label className="relative flex cursor-pointer flex-col gap-0.5 rounded-xl border border-line bg-canvas px-3 py-2 transition-colors hover:border-accent/40 sm:px-3.5 sm:py-2.5">
+                    <span className="text-[11px] font-medium text-muted">Tanggal</span>
+                    <span className="truncate py-0.5 text-xs font-semibold text-ink sm:hidden">
+                      {formatDateChipLabel(occurredDate, false)}
+                    </span>
+                    <span className="hidden truncate py-0.5 text-xs font-semibold text-ink sm:inline">
+                      {formatDateChipLabel(occurredDate, true)}
+                    </span>
+                    <input
+                      aria-label="Tanggal transaksi"
+                      type="date"
+                      value={occurredDate}
+                      onChange={(e) => setOccurredDate(e.target.value)}
+                      className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                      required
+                    />
+                  </label>
+                </div>
+
+                {/* Animated Inline Grouped & Searchable Wallet Picker (From Wallet) */}
+                <AnimatePresence initial={false}>
+                  {openWalletPicker === 'from' && (
+                    <motion.div
+                      key="from-wallet-picker"
+                      data-testid="tx-wallet-picker-panel"
+                      initial={{ opacity: 0, height: 0, y: -6 }}
+                      animate={{ opacity: 1, height: 'auto', y: 0 }}
+                      exit={{ opacity: 0, height: 0, y: -6 }}
+                      transition={SPRING_SNAPPY}
+                      className="overflow-hidden"
+                    >
+                      <div className="flex flex-col gap-2 rounded-2xl border border-line bg-canvas p-2.5 shadow-sm">
+                        {wallets.length > 4 && (
+                          <div className="relative flex items-center">
+                            <MatIcon
+                              name="search"
+                              size={16}
+                              className="pointer-events-none absolute left-3 text-muted"
+                            />
+                            <input
+                              type="text"
+                              value={walletSearch}
+                              onChange={(e) => setWalletSearch(e.target.value)}
+                              placeholder="Cari dompet..."
+                              aria-label="Cari dompet"
+                              className="min-h-[36px] w-full rounded-xl border border-line bg-surface pl-8 pr-3 text-xs text-ink placeholder:text-muted focus:border-accent focus:outline-none"
+                            />
+                          </div>
+                        )}
+
+                        <div className="flex max-h-[210px] flex-col gap-2 overflow-y-auto pr-0.5">
+                          {groupedFromWallets.shared.length > 0 && (
+                            <div className="flex flex-col gap-1">
+                              <span className="px-2 text-[10px] font-bold uppercase tracking-wider text-pastel-sage-ink">
+                                Dompet Bersama
+                              </span>
+                              {groupedFromWallets.shared.map((w) => {
+                                const isSelected = w.wallet_id === walletId;
+                                return (
+                                  <button
+                                    key={w.wallet_id}
+                                    type="button"
+                                    onClick={() => handleWalletChange(w.wallet_id)}
+                                    className={`flex min-h-[40px] items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors ${
+                                      isSelected
+                                        ? 'bg-accent-soft text-accent'
+                                        : 'bg-surface text-ink hover:bg-elevated'
+                                    }`}
+                                  >
+                                    <span className="flex min-w-0 items-center gap-2">
+                                      <WalletBrandBadge name={w.name} ownershipType={w.ownership_type} size="xs" />
+                                      <span className="truncate text-xs font-semibold">{w.name}</span>
+                                    </span>
+                                    <span className="flex shrink-0 items-center gap-1.5">
+                                      <span className="text-[11px] font-medium text-muted tabular-nums">
+                                        {formatIdr(w.current_balance)}
+                                      </span>
+                                      {isSelected && (
+                                        <MatIcon name="check_circle" size={16} filled className="text-accent" />
+                                      )}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          {groupedFromWallets.personal.length > 0 && (
+                            <div className="flex flex-col gap-1">
+                              <span className="px-2 text-[10px] font-bold uppercase tracking-wider text-pastel-lavender-ink">
+                                Dompet Pribadi
+                              </span>
+                              {groupedFromWallets.personal.map((w) => {
+                                const isSelected = w.wallet_id === walletId;
+                                return (
+                                  <button
+                                    key={w.wallet_id}
+                                    type="button"
+                                    onClick={() => handleWalletChange(w.wallet_id)}
+                                    className={`flex min-h-[40px] items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors ${
+                                      isSelected
+                                        ? 'bg-accent-soft text-accent'
+                                        : 'bg-surface text-ink hover:bg-elevated'
+                                    }`}
+                                  >
+                                    <span className="flex min-w-0 items-center gap-2">
+                                      <WalletBrandBadge name={w.name} ownershipType={w.ownership_type} size="xs" />
+                                      <span className="truncate text-xs font-semibold">{w.name}</span>
+                                    </span>
+                                    <span className="flex shrink-0 items-center gap-1.5">
+                                      <span className="text-[11px] font-medium text-muted tabular-nums">
+                                        {formatIdr(w.current_balance)}
+                                      </span>
+                                      {isSelected && (
+                                        <MatIcon name="check_circle" size={16} filled className="text-accent" />
+                                      )}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          {groupedFromWallets.totalMatches === 0 && (
+                            <p className="py-3 text-center text-xs text-muted">
+                              Dompet tidak ditemukan.
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+
+              {/* Conditional Destination Wallet (TRANSFER) */}
+              {txType === 'TRANSFER' && (
+                <div className="flex flex-col gap-2">
+                  <button
+                    type="button"
+                    data-testid="tx-to-wallet-trigger"
+                    aria-label="Pilih dompet tujuan transfer"
+                    aria-expanded={openWalletPicker === 'to'}
+                    onClick={() => toggleWalletPicker('to')}
+                    className={`tactile flex flex-col gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors sm:px-3.5 sm:py-2.5 ${
+                      openWalletPicker === 'to'
+                        ? 'border-accent bg-accent-soft/30'
+                        : 'border-line bg-canvas hover:border-accent/40'
+                    }`}
+                  >
+                    <span className="text-[11px] font-medium text-muted">Ke Dompet Tujuan</span>
+                    <span className="flex items-center justify-between gap-2 pt-0.5">
+                      <span className="truncate text-xs font-semibold text-ink">
+                        {selectedToWallet?.name || 'Pilih dompet tujuan'}
+                      </span>
+                      <MatIcon
+                        name="expand_more"
+                        size={16}
+                        className={`shrink-0 text-muted transition-transform duration-200 ${
+                          openWalletPicker === 'to' ? 'rotate-180 text-accent' : ''
+                        }`}
+                      />
+                    </span>
+                  </button>
+
+                  <AnimatePresence initial={false}>
+                    {openWalletPicker === 'to' && (
+                      <motion.div
+                        key="to-wallet-picker"
+                        initial={{ opacity: 0, height: 0, y: -6 }}
+                        animate={{ opacity: 1, height: 'auto', y: 0 }}
+                        exit={{ opacity: 0, height: 0, y: -6 }}
+                        transition={SPRING_SNAPPY}
+                        className="overflow-hidden"
+                      >
+                        <div className="flex flex-col gap-2 rounded-2xl border border-line bg-canvas p-2.5 shadow-sm">
+                          {destinationWallets.length > 4 && (
+                            <div className="relative flex items-center">
+                              <MatIcon
+                                name="search"
+                                size={16}
+                                className="pointer-events-none absolute left-3 text-muted"
+                              />
+                              <input
+                                type="text"
+                                value={walletSearch}
+                                onChange={(e) => setWalletSearch(e.target.value)}
+                                placeholder="Cari dompet tujuan..."
+                                aria-label="Cari dompet tujuan"
+                                className="min-h-[36px] w-full rounded-xl border border-line bg-surface pl-8 pr-3 text-xs text-ink placeholder:text-muted focus:border-accent focus:outline-none"
+                              />
+                            </div>
+                          )}
+                          <div className="flex max-h-[190px] flex-col gap-1.5 overflow-y-auto pr-0.5">
+                            {[...groupedToWallets.shared, ...groupedToWallets.personal].map((w) => {
+                              const isSelected = w.wallet_id === toWalletId;
+                              return (
+                                <button
+                                  key={w.wallet_id}
+                                  type="button"
+                                  onClick={() => handleToWalletChange(w.wallet_id)}
+                                  className={`flex min-h-[40px] items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors ${
+                                    isSelected
+                                      ? 'bg-accent-soft text-accent'
+                                      : 'bg-surface text-ink hover:bg-elevated'
+                                  }`}
+                                >
+                                  <span className="flex min-w-0 items-center gap-2">
+                                    <WalletBrandBadge name={w.name} ownershipType={w.ownership_type} size="xs" />
+                                    <span className="truncate text-xs font-semibold">{w.name}</span>
+                                  </span>
+                                  <span className="flex shrink-0 items-center gap-1.5">
+                                    <span className="text-[11px] font-medium text-muted tabular-nums">
+                                      {formatIdr(w.current_balance)}
+                                    </span>
+                                    {isSelected && (
+                                      <MatIcon name="check_circle" size={16} filled className="text-accent" />
+                                    )}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              )}
+
+              {/* Conditional Goal Selector (GOAL_CONTRIBUTION / GOAL_WITHDRAWAL) */}
+              {isGoalMode && (
+                <label className="flex flex-col gap-0.5 rounded-xl border border-line bg-canvas px-3 py-2 sm:px-3.5 sm:py-2.5">
+                  <span className="text-[11px] font-medium text-muted">Target Tabungan</span>
+                  <select
+                    aria-label="Target tabungan"
+                    value={goalId}
+                    onChange={(e) => setGoalId(e.target.value)}
+                    className="w-full truncate border-0 bg-transparent p-0 text-xs font-semibold text-ink focus:outline-none focus:ring-0"
+                    required
+                  >
+                    {goals.map((g) => (
+                      <option key={g.goal_id} value={g.goal_id}>
+                        {g.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
+              {/* Catatan & Struk Privat Inline Row */}
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center gap-2 sm:gap-2.5">
+                  <input
+                    type="text"
+                    maxLength={140}
+                    placeholder="Catatan singkat (mis. Sayur & lauk)..."
+                    aria-label="Catatan transaksi"
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    className="min-h-[44px] flex-1 rounded-xl border border-line bg-canvas px-3 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none focus:ring-0 sm:px-3.5"
+                  />
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,application/pdf"
+                    onChange={handleFileChange}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    disabled={uploadState === 'compressing' || uploadState === 'uploading'}
+                    onClick={() => fileInputRef.current?.click()}
+                    aria-label="Unggah struk privat"
+                    className={`tactile inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-3 text-[11px] font-medium transition-colors sm:px-3.5 ${
+                      uploadedReceipt
+                        ? 'bg-pastel-sage text-pastel-sage-ink'
+                        : 'bg-elevated text-ink hover:opacity-90'
+                    }`}
+                  >
+                    <MatIcon
+                      name={uploadedReceipt ? 'check_circle' : 'receipt'}
+                      size={18}
+                    />
+                    <span className="sm:hidden">
+                      {uploadState === 'uploading' || uploadState === 'compressing'
+                        ? 'Unggah...'
+                        : uploadedReceipt
+                        ? 'Terlampir'
+                        : 'Struk'}
+                    </span>
+                    <span className="hidden sm:inline">
+                      {uploadState === 'uploading' || uploadState === 'compressing'
+                        ? 'Mengunggah...'
+                        : uploadedReceipt
+                        ? 'Struk Terlampir'
+                        : 'Struk Privat'}
+                    </span>
+                  </button>
+                </div>
+
+                {uploadedReceipt && (
+                  <p className="flex items-center gap-1 text-[11px] font-medium text-income">
+                    <MatIcon name="lock" size={13} />
+                    <span className="truncate">
+                      Tersimpan privat di Google Drive: {uploadedReceipt.file_name}
+                    </span>
+                  </p>
+                )}
+                {uploadState === 'error' && uploadError && (
+                  <p className="text-[11px] font-medium text-expense">{uploadError}</p>
+                )}
+              </div>
+
+              {/* Error Recovery Banner */}
+              {recoveryError && (
+                <div
+                  role="alert"
+                  className="flex items-start justify-between gap-2 rounded-xl border border-pastel-blush-line bg-pastel-blush px-3 py-2.5 text-xs text-pastel-blush-ink"
+                >
+                  <span className="font-medium">{recoveryError}</span>
+                  <button
+                    type="button"
+                    onClick={submitTransaction}
+                    disabled={saving}
+                    className="shrink-0 rounded-full border border-line bg-surface px-2.5 py-1 text-[11px] font-semibold text-ink"
+                  >
+                    Coba Lagi
+                  </button>
+                </div>
+              )}
+
+              {/* Mobile Full-Width Primary Submit Button */}
+              <button
+                type="submit"
+                disabled={saving || uploadState === 'compressing' || uploadState === 'uploading'}
+                className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-accent text-sm font-semibold text-accent-on shadow-md transition-transform active:scale-[0.99] disabled:opacity-50 sm:hidden"
+              >
+                <MatIcon name="check_circle" size={20} />
+                <span>{saving ? 'Menyimpan...' : 'Simpan Transaksi'}</span>
+              </button>
+
+              {/* Desktop Right-Aligned Actions */}
+              <div className="hidden items-center justify-end gap-2.5 pt-1 sm:flex">
+                <button
+                  type="button"
+                  onClick={closeQuickEntry}
+                  disabled={saving}
+                  className="tactile min-h-[44px] rounded-full border border-line px-5 text-xs font-semibold text-ink transition-colors hover:bg-elevated disabled:opacity-50"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving || uploadState === 'compressing' || uploadState === 'uploading'}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-accent px-6 text-sm font-semibold text-accent-on shadow-md transition-transform active:scale-[0.99] disabled:opacity-50"
+                >
+                  <MatIcon name="check_circle" size={20} />
+                  <span>{saving ? 'Menyimpan...' : 'Simpan Transaksi'}</span>
+                </button>
+              </div>
+            </form>
+          </motion.section>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}

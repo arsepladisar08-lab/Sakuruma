@@ -676,6 +676,10 @@ export function DashboardPage() {
               layerThemes={['lavender', 'peach', 'sage']}
               minHeightClass="min-h-[268px]"
               ariaLabel="Tumpukan kartu target tabungan"
+              leftCueLabel="Target Berikutnya"
+              rightCueLabel="Target Sebelumnya"
+              leftCueIcon="arrow_forward"
+              rightCueIcon="arrow_back"
               testId="dashboard-goal-stack"
               renderCard={(goal, idx, { goNext, goPrev }) => {
                 const pct =

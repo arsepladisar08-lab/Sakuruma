@@ -1,0 +1,529 @@
+// Supabase Edge Function: google-drive-proxy
+// Proxy baca/tulis Google Sheets & Drive API (scope drive.file) dengan wire parity GasResponseEnvelope 1:1
+// Anggota ISTRI & ANAK dapat mencatat ke Spreadsheet milik KEPALA_KELUARGA tanpa harus OAuth ulang.
+
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
+import {
+  CORS_HEADERS,
+  decryptSecret,
+  jsonResp,
+  refreshGoogleAccessToken,
+} from '../_shared/crypto.ts';
+
+function okEnv(data: unknown, code = 'OK', message = 'OK') {
+  return jsonResp({
+    status: 'success',
+    code,
+    message,
+    data,
+    meta: { serverTime: new Date().toISOString(), schemaVersion: '2.2.0-drive-oauth' },
+  });
+}
+
+function errEnv(code: string, message: string, status = 200) {
+  return jsonResp(
+    {
+      status: 'error',
+      code,
+      message,
+      data: null,
+      meta: { serverTime: new Date().toISOString(), schemaVersion: '2.2.0-drive-oauth' },
+    },
+    status
+  );
+}
+
+async function sheetsApi(accessToken: string, url: string, init: RequestInit = {}) {
+  const resp = await fetch(url, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+      ...(init.headers || {}),
+    },
+  });
+  const text = await resp.text();
+  let json: Record<string, unknown> = {};
+  try {
+    json = JSON.parse(text);
+  } catch {
+    json = { raw: text };
+  }
+  if (!resp.ok) {
+    const errObj = json.error as { message?: string } | undefined;
+    throw new Error(errObj?.message || `Google Sheets API error (${resp.status})`);
+  }
+  return json;
+}
+
+function rowsToObjects(values: unknown[][]): Record<string, string>[] {
+  if (!values || values.length < 2) return [];
+  const headers = values[0].map((h) => String(h || '').trim());
+  const out: Record<string, string>[] = [];
+  for (let i = 1; i < values.length; i++) {
+    const row = values[i] || [];
+    if (row.every((c) => String(c || '').trim() === '')) continue;
+    const obj: Record<string, string> = {};
+    for (let j = 0; j < headers.length; j++) {
+      obj[headers[j]] = row[j] !== undefined && row[j] !== null ? String(row[j]) : '';
+    }
+    out.push(obj);
+  }
+  return out;
+}
+
+async function readSheet(accessToken: string, spreadsheetId: string, range: string) {
+  const res = await sheetsApi(
+    accessToken,
+    `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(range)}`
+  );
+  return rowsToObjects((res.values as unknown[][]) || []);
+}
+
+async function appendRow(accessToken: string, spreadsheetId: string, range: string, row: unknown[]) {
+  await sheetsApi(
+    accessToken,
+    `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(range)}:append?valueInputOption=USER_ENTERED`,
+    { method: 'POST', body: JSON.stringify({ values: [row] }) }
+  );
+}
+
+async function updateRange(accessToken: string, spreadsheetId: string, range: string, values: unknown[][]) {
+  await sheetsApi(
+    accessToken,
+    `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(range)}?valueInputOption=USER_ENTERED`,
+    { method: 'PUT', body: JSON.stringify({ values }) }
+  );
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS_HEADERS });
+  if (req.method !== 'POST') return errEnv('ERR_METHOD', 'Method not allowed', 405);
+
+  const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
+  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+  const clientId = Deno.env.get('GOOGLE_OAUTH_CLIENT_ID') || '';
+  const clientSecret = Deno.env.get('GOOGLE_OAUTH_CLIENT_SECRET') || '';
+  const encKey = Deno.env.get('GOOGLE_TOKEN_ENCRYPTION_KEY') || '';
+
+  const authHeader = req.headers.get('Authorization') || '';
+  const jwt = authHeader.replace(/^Bearer\s+/i, '').trim();
+  if (!jwt) return errEnv('FORBIDDEN', 'Token sesi Supabase tidak ditemukan.');
+
+  const admin = createClient(supabaseUrl, serviceKey);
+  const { data: userRes, error: authErr } = await admin.auth.getUser(jwt);
+  if (authErr || !userRes?.user) return errEnv('FORBIDDEN', 'Sesi Supabase tidak valid atau kedaluwarsa.');
+  const uid = userRes.user.id;
+
+  const { data: prof } = await admin
+    .from('profiles')
+    .select('id, family_id, email, display_name, role, platform_role, family_role, created_at')
+    .eq('id', uid)
+    .single();
+
+  if (!prof?.family_id) return errEnv('ERR_NO_FAMILY', 'Akun belum terhubung ke rumah keluarga.');
+
+  const { data: conn } = await admin
+    .from('family_google_connections')
+    .select('encrypted_refresh_token, token_iv, spreadsheet_id, receipt_folder_id')
+    .eq('family_id', prof.family_id)
+    .single();
+
+  if (!conn) {
+    return errEnv('ERR_DRIVE_NOT_CONNECTED', 'Google Drive belum terhubung. Hubungkan di menu Penyimpanan.');
+  }
+
+  let body: { action?: string; payload?: Record<string, unknown>; idempotencyKey?: string | null } = {};
+  try {
+    body = await req.json();
+  } catch {
+    return errEnv('ERR_BAD_JSON', 'Format JSON tidak valid.');
+  }
+
+  const action = String(body.action || '');
+  const payload = body.payload || {};
+  const idempotencyKey = body.idempotencyKey ? String(body.idempotencyKey).trim() : null;
+  const isChild = prof.family_role === 'ANAK';
+
+  try {
+    const refreshToken = await decryptSecret(conn.encrypted_refresh_token, conn.token_iv, encKey);
+    const accessToken = await refreshGoogleAccessToken({ refreshToken, clientId, clientSecret });
+    const ssId = conn.spreadsheet_id;
+
+    const loadAll = async () => {
+      const [wRows, tRows, cRows, bRows, gRows] = await Promise.all([
+        readSheet(accessToken, ssId, 'WALLETS!A:J'),
+        readSheet(accessToken, ssId, 'TRANSACTIONS!A:R'),
+        readSheet(accessToken, ssId, 'CATEGORIES!A:E'),
+        readSheet(accessToken, ssId, 'BUDGETS!A:C'),
+        readSheet(accessToken, ssId, 'GOALS!A:J'),
+      ]);
+
+      const wallets = wRows
+        .map((w) => ({
+          wallet_id: w.wallet_id,
+          name: w.name,
+          ownership_type: w.ownership_type === 'PERSONAL' ? 'PERSONAL' : 'SHARED',
+          owner_user_id: w.owner_user_id || uid,
+          currency: 'IDR' as const,
+          initial_balance: Number(w.initial_balance || 0),
+          current_balance: Number(w.current_balance || 0),
+          status: w.status === 'ARCHIVED' ? 'ARCHIVED' : 'ACTIVE',
+          created_at: w.created_at || new Date().toISOString(),
+          updated_at: w.updated_at || new Date().toISOString(),
+        }))
+        .filter((w) => !isChild || w.owner_user_id === uid);
+
+      const transactions = tRows
+        .map((t) => ({
+          tx_id: t.tx_id,
+          idempotency_key: t.idempotency_key || t.tx_id,
+          tx_type: t.tx_type || 'EXPENSE',
+          wallet_id: t.wallet_id,
+          to_wallet_id: t.to_wallet_id || null,
+          goal_id: t.goal_id || null,
+          category_key: t.category_key || 'lainnya',
+          amount: Number(t.amount || 0),
+          occurred_at: t.occurred_at,
+          month_key: t.month_key || String(t.occurred_at || '').slice(0, 7),
+          note: t.note || '',
+          receipt_file_id: t.receipt_file_id || null,
+          receipt_url: t.receipt_url || null,
+          created_by: t.created_by || uid,
+          created_by_name: t.created_by_name || undefined,
+          created_at: t.created_at || t.occurred_at,
+          is_archived: String(t.is_archived || '').toUpperCase() === 'TRUE',
+          archived_at: t.archived_at || null,
+          archived_by: null,
+        }))
+        .filter((t) => !isChild || t.created_by === uid)
+        .sort((a, b) => (b.occurred_at || '').localeCompare(a.occurred_at || ''));
+
+      const categories = cRows.map((c) => ({
+        category_key: c.category_key,
+        label: c.label,
+        kind: c.kind === 'INCOME' ? 'INCOME' : 'EXPENSE',
+        ownership_scope: c.ownership_scope === 'PERSONAL' ? 'PERSONAL' : 'SHARED',
+        is_active: String(c.is_active || 'TRUE').toUpperCase() !== 'FALSE',
+      }));
+
+      const budgets = bRows.map((b) => ({
+        category_key: b.category_key,
+        month_key: b.month_key,
+        monthly_limit: Number(b.monthly_limit || 0),
+      }));
+
+      const goals = gRows
+        .map((g) => ({
+          goal_id: g.goal_id,
+          title: g.title,
+          target_amount: Number(g.target_amount || 0),
+          current_amount: Number(g.current_amount || 0),
+          default_wallet_id: g.default_wallet_id || null,
+          status: g.status || 'ACTIVE',
+          created_by: g.created_by || uid,
+          created_at: g.created_at || new Date().toISOString(),
+          updated_at: g.updated_at || new Date().toISOString(),
+          target_date_hint: g.target_date_hint || null,
+        }))
+        .filter((g) => !isChild || g.created_by === uid);
+
+      return { wallets, transactions, categories, budgets, goals };
+    };
+
+    const buildSummary = (
+      monthKey: string,
+      scope: string,
+      data: Awaited<ReturnType<typeof loadAll>>
+    ) => {
+      const scopedWallets = data.wallets.filter(
+        (w) => w.status === 'ACTIVE' && (scope === 'ALL' || w.ownership_type === scope)
+      );
+      const allowedIds = new Set(scopedWallets.map((w) => w.wallet_id));
+      const scopedTx = data.transactions.filter(
+        (t) =>
+          !t.is_archived &&
+          t.month_key === monthKey &&
+          (scope === 'ALL' || allowedIds.has(t.wallet_id))
+      );
+      const totalIncome = scopedTx.filter((t) => t.tx_type === 'INCOME').reduce((s, t) => s + t.amount, 0);
+      const totalExpense = scopedTx.filter((t) => t.tx_type === 'EXPENSE').reduce((s, t) => s + t.amount, 0);
+      const spentMap = new Map<string, number>();
+      for (const t of scopedTx) {
+        if (t.tx_type === 'EXPENSE') {
+          spentMap.set(t.category_key, (spentMap.get(t.category_key) || 0) + t.amount);
+        }
+      }
+      const catMap = new Map(data.categories.map((c) => [c.category_key, c.label]));
+      const budgets = data.budgets
+        .filter((b) => b.month_key === monthKey)
+        .map((b) => {
+          const spent = spentMap.get(b.category_key) || 0;
+          return {
+            category_key: b.category_key,
+            label: catMap.get(b.category_key) || b.category_key,
+            monthly_limit: b.monthly_limit,
+            spent_amount: spent,
+            remaining_amount: b.monthly_limit - spent,
+            usage_percent: b.monthly_limit > 0 ? Math.round((spent / b.monthly_limit) * 100) : 0,
+          };
+        });
+      const totalLimit = budgets.reduce((s, b) => s + b.monthly_limit, 0);
+      const totalSpent = budgets.reduce((s, b) => s + b.spent_amount, 0);
+      return {
+        month_key: monthKey,
+        total_active_balance: scopedWallets.reduce((s, w) => s + w.current_balance, 0),
+        total_income: totalIncome,
+        total_expense: totalExpense,
+        net_cashflow: totalIncome - totalExpense,
+        total_budget_limit: totalLimit,
+        total_budget_spent: totalSpent,
+        total_budget_remaining: totalLimit - totalSpent,
+        wallets: scopedWallets,
+        budgets,
+        goals: data.goals.filter((g) => g.status !== 'ARCHIVED'),
+        recent_transactions: scopedTx.slice(0, 12),
+      };
+    };
+
+    const monthKey = String(payload.month_key || new Date().toISOString().slice(0, 7));
+    const scope = String(payload.scope || 'ALL').toUpperCase();
+
+    if (action === 'health.ping') return okEnv({ ok: true, mode: 'BYO_OAUTH_DRIVE' });
+    if (action === 'auth.logout') return okEnv({ logged_out: true });
+
+    if (action === 'app.bootstrap' || action === 'dashboard.summary') {
+      const all = await loadAll();
+      const dashboard = buildSummary(monthKey, scope, all);
+      if (action === 'dashboard.summary') return okEnv(dashboard);
+      return okEnv({
+        user: {
+          user_id: prof.id,
+          email: prof.email || '',
+          display_name: prof.display_name || 'Anggota',
+          role: prof.role,
+          status: 'ACTIVE',
+          created_at: prof.created_at,
+          last_login_at: new Date().toISOString(),
+        },
+        month_key: monthKey,
+        dashboard,
+        wallets: all.wallets,
+        goals: all.goals,
+        config: {
+          schema_version: '2.2.0-drive-oauth',
+          app_name: 'Sakuruma',
+          currency: 'IDR',
+          google_signin_enabled: true,
+          categories: all.categories,
+          budgets: all.budgets,
+        },
+        transactions: all.transactions.filter((t) => !t.is_archived && t.month_key === monthKey),
+      });
+    }
+
+    if (action === 'wallet.list') {
+      const all = await loadAll();
+      return okEnv({ wallets: all.wallets });
+    }
+
+    if (action === 'wallet.create') {
+      const name = String(payload.name || '').trim();
+      if (!name) return errEnv('ERR_VALIDATION', 'Nama dompet wajib diisi.');
+      const ownership = isChild
+        ? 'PERSONAL'
+        : String(payload.ownership_type || 'SHARED').toUpperCase() === 'PERSONAL'
+        ? 'PERSONAL'
+        : 'SHARED';
+      const initBal = Math.round(Number(payload.initial_balance || 0));
+      const nowIso = new Date().toISOString();
+      const wId = `w_${crypto.randomUUID().slice(0, 8)}`;
+      await appendRow(accessToken, ssId, 'WALLETS!A:J', [
+        wId, name, ownership, uid, 'IDR', initBal, initBal, 'ACTIVE', nowIso, nowIso,
+      ]);
+      return okEnv({
+        wallet: {
+          wallet_id: wId, name, ownership_type: ownership, owner_user_id: uid,
+          currency: 'IDR', initial_balance: initBal, current_balance: initBal,
+          status: 'ACTIVE', created_at: nowIso, updated_at: nowIso,
+        },
+      });
+    }
+
+    if (action === 'tx.list') {
+      const all = await loadAll();
+      const includeArchived = Boolean(payload.include_archived);
+      const list = all.transactions.filter(
+        (t) =>
+          (includeArchived || !t.is_archived) &&
+          (!payload.month_key || t.month_key === String(payload.month_key))
+      );
+      return okEnv({ transactions: list });
+    }
+
+    if (action === 'tx.create') {
+      const all = await loadAll();
+      if (idempotencyKey) {
+        const dup = all.transactions.find((t) => t.idempotency_key === idempotencyKey);
+        if (dup) return okEnv({ transaction: dup }, 'IDEMPOTENT_REPLAY', 'Transaksi sudah tercatat.');
+      }
+      const txType = String(payload.tx_type || 'EXPENSE').toUpperCase();
+      const walletId = String(payload.wallet_id || '').trim();
+      const toWalletId = payload.to_wallet_id ? String(payload.to_wallet_id).trim() : null;
+      const goalId = payload.goal_id ? String(payload.goal_id).trim() : null;
+      const amount = Math.round(Number(payload.amount || 0));
+      if (!walletId || amount <= 0) return errEnv('ERR_VALIDATION', 'Dompet dan nominal > 0 wajib diisi.');
+
+      const nowIso = new Date().toISOString();
+      const occurredAt = payload.occurred_at ? String(payload.occurred_at) : nowIso;
+      const mk = String(payload.month_key || occurredAt.slice(0, 7));
+      const txId = `tx_${crypto.randomUUID().slice(0, 10)}`;
+
+      await appendRow(accessToken, ssId, 'TRANSACTIONS!A:R', [
+        txId, idempotencyKey || txId, txType, walletId, toWalletId || '', goalId || '',
+        String(payload.category_key || 'lainnya'), amount, occurredAt, mk,
+        String(payload.note || ''), String(payload.receipt_file_id || ''), String(payload.receipt_url || ''),
+        uid, prof.display_name || prof.email || 'Anggota', nowIso, 'FALSE', '',
+      ]);
+
+      // Update saldo dompet di tab WALLETS
+      const rawWallets = await readSheet(accessToken, ssId, 'WALLETS!A:J');
+      const updatedRows = rawWallets.map((w) => {
+        let bal = Number(w.current_balance || 0);
+        if (w.wallet_id === walletId) {
+          if (txType === 'INCOME' || txType === 'GOAL_WITHDRAWAL') bal += amount;
+          else bal -= amount;
+        }
+        if (txType === 'TRANSFER' && toWalletId && w.wallet_id === toWalletId) {
+          bal += amount;
+        }
+        return [
+          w.wallet_id, w.name, w.ownership_type, w.owner_user_id, w.currency || 'IDR',
+          Number(w.initial_balance || 0), bal, w.status || 'ACTIVE', w.created_at, nowIso,
+        ];
+      });
+      if (updatedRows.length > 0) {
+        await updateRange(accessToken, ssId, `WALLETS!A2:J${updatedRows.length + 1}`, updatedRows);
+      }
+
+      return okEnv({
+        transaction: {
+          tx_id: txId, idempotency_key: idempotencyKey || txId, tx_type: txType,
+          wallet_id: walletId, to_wallet_id: toWalletId, goal_id: goalId,
+          category_key: String(payload.category_key || 'lainnya'), amount,
+          occurred_at: occurredAt, month_key: mk, note: String(payload.note || ''),
+          receipt_file_id: payload.receipt_file_id ? String(payload.receipt_file_id) : null,
+          receipt_url: payload.receipt_url ? String(payload.receipt_url) : null,
+          created_by: uid, created_by_name: prof.display_name || undefined,
+          created_at: nowIso, is_archived: false, archived_at: null, archived_by: null,
+        },
+      });
+    }
+
+    if (action === 'receipt.upload') {
+      const fileName = String(payload.file_name || `struk-${Date.now()}.jpg`);
+      const mimeType = String(payload.mime_type || 'image/jpeg');
+      const b64 = String(payload.base64_data || '').replace(/^data:[^;]+;base64,/, '');
+      if (!b64) return errEnv('ERR_VALIDATION', 'Data file struk kosong.');
+
+      const boundary = `sakuruma_${crypto.randomUUID().replace(/-/g, '')}`;
+      const meta = JSON.stringify({ name: fileName, parents: [conn.receipt_folder_id] });
+      const multipart =
+        `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n` +
+        `--${boundary}\r\nContent-Type: ${mimeType}\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64}\r\n` +
+        `--${boundary}--`;
+
+      const upResp = await fetch(
+        'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,webViewLink',
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': `multipart/related; boundary=${boundary}`,
+          },
+          body: multipart,
+        }
+      );
+      const upJson = await upResp.json();
+      if (!upResp.ok || !upJson.id) {
+        return errEnv('ERR_UPLOAD', 'Gagal mengunggah struk ke Google Drive.');
+      }
+      return okEnv({
+        receipt_file_id: String(upJson.id),
+        receipt_url: String(upJson.webViewLink || `https://drive.google.com/file/d/${upJson.id}/view`),
+        file_name: fileName,
+        mime_type: mimeType,
+      });
+    }
+
+    if (action === 'goal.list') {
+      const all = await loadAll();
+      return okEnv({ goals: all.goals });
+    }
+
+    if (action === 'goal.create') {
+      const title = String(payload.title || '').trim();
+      const targetAmount = Math.round(Number(payload.target_amount || 0));
+      if (!title || targetAmount <= 0) return errEnv('ERR_VALIDATION', 'Judul & nominal target wajib valid.');
+      const nowIso = new Date().toISOString();
+      const gId = `g_${crypto.randomUUID().slice(0, 8)}`;
+      await appendRow(accessToken, ssId, 'GOALS!A:J', [
+        gId, title, targetAmount, 0, String(payload.default_wallet_id || ''),
+        'ACTIVE', uid, nowIso, nowIso, String(payload.target_date_hint || ''),
+      ]);
+      return okEnv({
+        goal: {
+          goal_id: gId, title, target_amount: targetAmount, current_amount: 0,
+          default_wallet_id: payload.default_wallet_id ? String(payload.default_wallet_id) : null,
+          status: 'ACTIVE', created_by: uid, created_at: nowIso, updated_at: nowIso,
+          target_date_hint: payload.target_date_hint ? String(payload.target_date_hint) : null,
+        },
+      });
+    }
+
+    if (action === 'config.get') {
+      const all = await loadAll();
+      return okEnv({
+        schema_version: '2.2.0-drive-oauth',
+        app_name: 'Sakuruma',
+        currency: 'IDR',
+        google_signin_enabled: true,
+        categories: all.categories,
+        budgets: all.budgets,
+      });
+    }
+
+    if (action === 'config.upsert_budget') {
+      const catKey = String(payload.category_key || '').trim();
+      const mk = String(payload.month_key || monthKey).trim();
+      const limit = Math.max(0, Math.round(Number(payload.monthly_limit || 0)));
+      await appendRow(accessToken, ssId, 'BUDGETS!A:C', [catKey, mk, limit]);
+      const all = await loadAll();
+      return okEnv({
+        schema_version: '2.2.0-drive-oauth',
+        app_name: 'Sakuruma',
+        currency: 'IDR',
+        google_signin_enabled: true,
+        categories: all.categories,
+        budgets: all.budgets,
+      });
+    }
+
+    if (action === 'draft.list') return okEnv({ drafts: [] });
+    if (action === 'checkin.list') return okEnv({ checkins: [] });
+    if (action === 'roulette.list') return okEnv({ rounds: [] });
+    if (action === 'milestone.list') return okEnv({ summaries: [] });
+    if (action === 'user.list') {
+      return okEnv({
+        users: [{
+          user_id: prof.id, email: prof.email || '', display_name: prof.display_name || 'Anggota',
+          role: prof.role, status: 'ACTIVE', created_at: prof.created_at, last_login_at: new Date().toISOString(),
+        }],
+      });
+    }
+
+    return errEnv('ERR_UNSUPPORTED', `Action ${action} belum didukung pada mode 1-Klik Google Drive.`);
+  } catch (e) {
+    return errEnv('ERR_DRIVE_PROXY', e instanceof Error ? e.message : 'Gagal mengakses Google Drive.');
+  }
+});
