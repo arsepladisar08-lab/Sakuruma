@@ -124,6 +124,43 @@ async function updateRange(accessToken: string, spreadsheetId: string, range: st
   );
 }
 
+const FAMILY_HUB_HEADER = ['record_type', 'record_key', 'user_id', 'display_name', 'value_json', 'updated_at'];
+
+async function readOrInitFamilyHub(accessToken: string, spreadsheetId: string): Promise<Record<string, string>[]> {
+  try {
+    return await readSheet(accessToken, spreadsheetId, 'FAMILY_HUB!A:F');
+  } catch {
+    // Tab FAMILY_HUB belum ada di Spreadsheet lama: buat otomatis tanpa ganggu tab keuangan
+    try {
+      await sheetsApi(
+        accessToken,
+        `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}:batchUpdate`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            requests: [{ addSheet: { properties: { title: 'FAMILY_HUB' } } }],
+          }),
+        }
+      );
+      await updateRange(accessToken, spreadsheetId, 'FAMILY_HUB!A1:F1', [FAMILY_HUB_HEADER]);
+    } catch {
+      // Abaikan jika sudah dibuat oleh request paralel lain
+    }
+    try {
+      return await readSheet(accessToken, spreadsheetId, 'FAMILY_HUB!A:F');
+    } catch {
+      return [];
+    }
+  }
+}
+
+function getJakartaDateKey(): string {
+  const now = new Date();
+  const wib = new Date(now.getTime() + 7 * 60 * 60 * 1000);
+  return wib.toISOString().slice(0, 10);
+}
+
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS_HEADERS });
   if (req.method !== 'POST') return errEnv('ERR_METHOD', 'Method not allowed', 405);
@@ -762,8 +799,232 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'draft.list') return okEnv({ drafts: [] });
-    if (action === 'checkin.list') return okEnv({ checkins: [] });
-    if (action === 'roulette.list') return okEnv({ rounds: [] });
+
+    // --- Family Hub: Pertanyaan Harian & Favorit Kartu ---
+    if (action === 'family.daily_state' || action === 'family.daily_answer') {
+      const hubRows = await readOrInitFamilyHub(accessToken, ssId);
+      const todayKey = String(payload.date_key || getJakartaDateKey()).slice(0, 10);
+
+      if (action === 'family.daily_answer') {
+        const promptId = String(payload.prompt_id || `prompt_${todayKey}`).trim();
+        const answerText = String(payload.answer_text || '').trim();
+        if (!answerText) return errEnv('ERR_VALIDATION', 'Jawaban tidak boleh kosong.');
+        const nowIso = new Date().toISOString();
+        const valueJson = JSON.stringify({ prompt_id: promptId, answer_text: answerText });
+
+        const existingIdx = hubRows.findIndex(
+          (r) => r.record_type === 'DAILY_ANSWER' && r.record_key === todayKey && r.user_id === uid
+        );
+        const rowValues = ['DAILY_ANSWER', todayKey, uid, prof.display_name || 'Anggota', valueJson, nowIso];
+        if (existingIdx >= 0) {
+          await updateRange(accessToken, ssId, `FAMILY_HUB!A${existingIdx + 2}:F${existingIdx + 2}`, [rowValues]);
+        } else {
+          await appendRow(accessToken, ssId, 'FAMILY_HUB!A:F', rowValues);
+        }
+        return okEnv({ saved: true, date_key: todayKey });
+      }
+
+      // family.daily_state
+      const historyLimit = Math.max(1, Math.min(30, Number(payload.history_limit || 14)));
+      const { data: members } = await admin
+        .from('profiles')
+        .select('id, display_name')
+        .eq('family_id', prof.family_id)
+        .order('created_at', { ascending: true });
+      const activeUsers = (members && members.length > 0 ? members : [{ id: uid, display_name: prof.display_name || 'Anggota' }]).map((m) => ({
+        user_id: String(m.id),
+        display_name: String(m.display_name || 'Anggota'),
+      }));
+
+      interface ParsedAnswer {
+        date_key: string;
+        user_id: string;
+        prompt_id: string;
+        answer_text: string;
+        updated_at: string;
+      }
+
+      const answerRows: ParsedAnswer[] = [];
+      for (const r of hubRows) {
+        if (r.record_type !== 'DAILY_ANSWER') continue;
+        try {
+          const parsed = JSON.parse(r.value_json || '{}') as { prompt_id?: string; answer_text?: string };
+          if (!parsed.answer_text) continue;
+          answerRows.push({
+            date_key: String(r.record_key || '').slice(0, 10),
+            user_id: String(r.user_id || ''),
+            prompt_id: String(parsed.prompt_id || ''),
+            answer_text: String(parsed.answer_text),
+            updated_at: String(r.updated_at || ''),
+          });
+        } catch {
+          // Lewati baris rusak
+        }
+      }
+
+      const buildSnap = (dk: string) => {
+        const rows = answerRows.filter((a) => a.date_key === dk);
+        const answeredCount = activeUsers.filter((u) => rows.some((r) => r.user_id === u.user_id)).length;
+        const isRevealed = activeUsers.length > 0 && answeredCount >= activeUsers.length;
+        const myRec = rows.find((r) => r.user_id === uid);
+        const promptId = rows[0]?.prompt_id || '';
+        return {
+          date_key: dk,
+          prompt_id: promptId,
+          is_revealed: isRevealed,
+          active_member_count: activeUsers.length,
+          answered_count: answeredCount,
+          my_answer: myRec ? myRec.answer_text : null,
+          answers: activeUsers.map((u) => {
+            const rec = rows.find((r) => r.user_id === u.user_id);
+            const hasAnswered = Boolean(rec);
+            const isMe = u.user_id === uid;
+            const isHidden = hasAnswered && !isRevealed && !isMe;
+            return {
+              user_id: u.user_id,
+              display_name: u.display_name,
+              has_answered: hasAnswered,
+              is_hidden: isHidden,
+              answer_text: hasAnswered && !isHidden && rec ? rec.answer_text : null,
+              answered_at: rec ? rec.updated_at : null,
+            };
+          }),
+        };
+      };
+
+      const todaySnap = buildSnap(todayKey);
+      const otherDates = Array.from(
+        new Set(answerRows.map((a) => a.date_key).filter((dk) => dk && dk < todayKey))
+      )
+        .sort((a, b) => b.localeCompare(a))
+        .slice(0, historyLimit);
+      const historySnaps = otherDates.map((dk) => buildSnap(dk));
+
+      let streakDays = todaySnap.is_revealed ? 1 : 0;
+      for (const h of historySnaps) {
+        if (h.is_revealed) streakDays += 1;
+        else break;
+      }
+
+      return okEnv({
+        today_key: todayKey,
+        streak_days: streakDays,
+        active_member_count: activeUsers.length,
+        today: todaySnap,
+        history: historySnaps,
+        migration_required: false,
+      });
+    }
+
+    if (action === 'family.favorites_get' || action === 'family.favorite_toggle') {
+      const hubRows = await readOrInitFamilyHub(accessToken, ssId);
+      const existingIdx = hubRows.findIndex(
+        (r) => r.record_type === 'FAVORITES' && r.record_key === uid
+      );
+      let favIds: string[] = [];
+      if (existingIdx >= 0) {
+        try {
+          const parsed = JSON.parse(hubRows[existingIdx].value_json || '[]');
+          if (Array.isArray(parsed)) favIds = parsed.map((x) => String(x));
+        } catch {
+          favIds = [];
+        }
+      }
+      if (action === 'family.favorite_toggle') {
+        const cardId = String(payload.card_id || '').trim();
+        if (cardId) {
+          favIds = favIds.includes(cardId) ? favIds.filter((id) => id !== cardId) : [...favIds, cardId];
+          const nowIso = new Date().toISOString();
+          const rowValues = ['FAVORITES', uid, uid, prof.display_name || 'Anggota', JSON.stringify(favIds), nowIso];
+          if (existingIdx >= 0) {
+            await updateRange(accessToken, ssId, `FAMILY_HUB!A${existingIdx + 2}:F${existingIdx + 2}`, [rowValues]);
+          } else {
+            await appendRow(accessToken, ssId, 'FAMILY_HUB!A:F', rowValues);
+          }
+        }
+      }
+      return okEnv({ favorite_card_ids: favIds, migration_required: false });
+    }
+
+    // --- Couple Space: Check-in & Roulette ---
+    if (action === 'checkin.list' || action === 'checkin.create' || action === 'checkin.ack') {
+      const hubRows = await readOrInitFamilyHub(accessToken, ssId);
+      if (action === 'checkin.create') {
+        const nowIso = new Date().toISOString();
+        const checkinId = `chk_${Date.now()}_${crypto.randomUUID().slice(0, 6)}`;
+        const record = {
+          checkin_id: checkinId,
+          week_key: String(payload.week_key || getJakartaDateKey().slice(0, 7)),
+          mood_score: Number(payload.mood_score || 4),
+          mood_label: String(payload.mood_label || 'Tenang'),
+          gratitude_note: String(payload.gratitude_note || '').trim(),
+          concern_note: String(payload.concern_note || '').trim(),
+          created_by: uid,
+          created_by_name: prof.display_name || 'Anggota',
+          created_at: nowIso,
+          acknowledged_by: null,
+          acknowledged_at: null,
+        };
+        await appendRow(accessToken, ssId, 'FAMILY_HUB!A:F', [
+          'CHECKIN', checkinId, uid, prof.display_name || 'Anggota', JSON.stringify(record), nowIso,
+        ]);
+        return okEnv({ checkin: record });
+      }
+      if (action === 'checkin.ack') {
+        const targetId = String(payload.checkin_id || '');
+        const idx = hubRows.findIndex((r) => r.record_type === 'CHECKIN' && r.record_key === targetId);
+        if (idx >= 0) {
+          try {
+            const rec = JSON.parse(hubRows[idx].value_json || '{}') as Record<string, unknown>;
+            const nowIso = new Date().toISOString();
+            rec.acknowledged_by = uid;
+            rec.acknowledged_at = nowIso;
+            await updateRange(accessToken, ssId, `FAMILY_HUB!A${idx + 2}:F${idx + 2}`, [[
+              'CHECKIN', targetId, hubRows[idx].user_id, hubRows[idx].display_name, JSON.stringify(rec), nowIso,
+            ]]);
+          } catch {
+            // abaikan
+          }
+        }
+        return okEnv({ acknowledged: true });
+      }
+      const checkins = hubRows
+        .filter((r) => r.record_type === 'CHECKIN')
+        .map((r) => {
+          try { return JSON.parse(r.value_json || '{}'); } catch { return null; }
+        })
+        .filter(Boolean)
+        .reverse();
+      return okEnv({ checkins, migration_required: false });
+    }
+
+    if (action === 'roulette.list' || action === 'roulette.spin') {
+      const hubRows = await readOrInitFamilyHub(accessToken, ssId);
+      if (action === 'roulette.spin') {
+        const nowIso = new Date().toISOString();
+        const roundId = `rlt_${Date.now()}_${crypto.randomUUID().slice(0, 6)}`;
+        const record = {
+          round_id: roundId,
+          prompt_text: String(payload.prompt_text || 'Obrolan seru keluarga hari ini'),
+          category: String(payload.category || 'Umum'),
+          spun_by: uid,
+          spun_by_name: prof.display_name || 'Anggota',
+          created_at: nowIso,
+        };
+        await appendRow(accessToken, ssId, 'FAMILY_HUB!A:F', [
+          'ROULETTE', roundId, uid, prof.display_name || 'Anggota', JSON.stringify(record), nowIso,
+        ]);
+        return okEnv({ round: record });
+      }
+      const rounds = hubRows
+        .filter((r) => r.record_type === 'ROULETTE')
+        .map((r) => {
+          try { return JSON.parse(r.value_json || '{}'); } catch { return null; }
+        })
+        .filter(Boolean)
+        .reverse();
+      return okEnv({ rounds, migration_required: false });
+    }
     if (action === 'milestone.list') {
       const all = await loadAll();
       const summaries = all.goals

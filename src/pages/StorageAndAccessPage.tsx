@@ -10,6 +10,8 @@ import {
   type DriveConnectionStatus,
 } from '../lib/driveOAuthAdapter';
 import { MatIcon } from '../components/ui/StitchGraphics';
+import { AccountPasswordCard } from '../components/security/AccountPasswordCard';
+import { AdminGameTopicsPanel } from '../components/security/AdminGameTopicsPanel';
 import {
   deleteTrialTransaction,
   fetchTrialTransactions,
@@ -332,6 +334,11 @@ export default function StorageAndAccessPage() {
           </div>
         </section>
       )}
+
+      {isSuperAdmin && <AdminGameTopicsPanel />}
+
+      {/* Tambah / Edit Kata Sandi Login (Tersedia untuk Semua Anggota Keluarga) */}
+      <AccountPasswordCard />
 
       {/* Family Identity & Invite Code Card */}
       <section className="card-surface grid grid-cols-1 gap-4 rounded-2xl border border-line bg-surface p-5 sm:grid-cols-2">

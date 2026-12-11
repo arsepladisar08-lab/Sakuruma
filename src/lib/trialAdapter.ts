@@ -777,10 +777,133 @@ export async function callTrialSupabase<TData = unknown>(
       return ok({ drafts: [] } as unknown as TData);
 
     case 'checkin.list':
-      return ok({ checkins: [] } as unknown as TData);
+      return ok({ checkins: [], migration_required: false } as unknown as TData);
 
     case 'roulette.list':
-      return ok({ rounds: [] } as unknown as TData);
+      return ok({ rounds: [], migration_required: false } as unknown as TData);
+
+    case 'family.daily_state':
+    case 'family.daily_answer': {
+      const storageKey = `sakuruma_trial_daily_${familyId}`;
+      type StoredAns = {
+        date_key: string;
+        prompt_id: string;
+        user_id: string;
+        display_name: string;
+        answer_text: string;
+        updated_at: string;
+      };
+      let stored: StoredAns[] = [];
+      try {
+        const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(storageKey) : null;
+        if (raw) {
+          const parsed: unknown = JSON.parse(raw);
+          if (Array.isArray(parsed)) stored = parsed as StoredAns[];
+        }
+      } catch {
+        stored = [];
+      }
+
+      const todayKey = String(payload.date_key || new Date().toISOString().slice(0, 10)).slice(0, 10);
+
+      if (action === 'family.daily_answer') {
+        const answerText = String(payload.answer_text || '').trim();
+        if (!answerText) return err('ERR_VALIDATION', 'Jawaban tidak boleh kosong.');
+        const promptId = String(payload.prompt_id || `prompt_${todayKey}`);
+        const nowIso = new Date().toISOString();
+        const existing = stored.find((a) => a.date_key === todayKey && a.user_id === user.user_id);
+        if (existing) {
+          existing.answer_text = answerText;
+          existing.updated_at = nowIso;
+        } else {
+          stored.push({
+            date_key: todayKey,
+            prompt_id: promptId,
+            user_id: user.user_id,
+            display_name: user.display_name,
+            answer_text: answerText,
+            updated_at: nowIso,
+          });
+        }
+        try {
+          if (typeof localStorage !== 'undefined') {
+            localStorage.setItem(storageKey, JSON.stringify(stored));
+          }
+        } catch {
+          // abaikan
+        }
+        return ok({ saved: true, date_key: todayKey } as unknown as TData);
+      }
+
+      const activeUsers = [{ user_id: user.user_id, display_name: user.display_name }];
+      const buildSnap = (dk: string) => {
+        const rows = stored.filter((a) => a.date_key === dk);
+        const answeredCount = activeUsers.filter((u) => rows.some((r) => r.user_id === u.user_id)).length;
+        const isRevealed = activeUsers.length > 0 && answeredCount >= activeUsers.length;
+        const myRec = rows.find((r) => r.user_id === user.user_id);
+        return {
+          date_key: dk,
+          prompt_id: rows[0]?.prompt_id || '',
+          is_revealed: isRevealed,
+          active_member_count: activeUsers.length,
+          answered_count: answeredCount,
+          my_answer: myRec ? myRec.answer_text : null,
+          answers: activeUsers.map((u) => {
+            const rec = rows.find((r) => r.user_id === u.user_id);
+            const hasAnswered = Boolean(rec);
+            return {
+              user_id: u.user_id,
+              display_name: u.display_name,
+              has_answered: hasAnswered,
+              is_hidden: false,
+              answer_text: rec ? rec.answer_text : null,
+              answered_at: rec ? rec.updated_at : null,
+            };
+          }),
+        };
+      };
+      const todaySnap = buildSnap(todayKey);
+      const otherDates = Array.from(
+        new Set(stored.map((a) => a.date_key).filter((dk) => dk < todayKey))
+      )
+        .sort((a, b) => b.localeCompare(a))
+        .slice(0, 14);
+      return ok({
+        today_key: todayKey,
+        streak_days: todaySnap.is_revealed ? 1 : 0,
+        active_member_count: activeUsers.length,
+        today: todaySnap,
+        history: otherDates.map((dk) => buildSnap(dk)),
+        migration_required: false,
+      } as unknown as TData);
+    }
+
+    case 'family.favorites_get':
+    case 'family.favorite_toggle': {
+      const favKey = `sakuruma_trial_favs_${user.user_id}`;
+      let favIds: string[] = [];
+      try {
+        const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(favKey) : null;
+        if (raw) {
+          const parsed: unknown = JSON.parse(raw);
+          if (Array.isArray(parsed)) favIds = parsed.map((x) => String(x));
+        }
+      } catch {
+        favIds = [];
+      }
+      if (action === 'family.favorite_toggle') {
+        const cardId = String(payload.card_id || '').trim();
+        if (cardId) {
+          favIds = favIds.includes(cardId) ? favIds.filter((id) => id !== cardId) : [...favIds, cardId];
+          try {
+            if (typeof localStorage !== 'undefined') localStorage.setItem(favKey, JSON.stringify(favIds));
+          } catch {
+            // abaikan
+          }
+        }
+      }
+      return ok({ favorite_card_ids: favIds, migration_required: false } as unknown as TData);
+    }
 
     case 'user.list':
       return ok({ users: [user] } as unknown as TData);

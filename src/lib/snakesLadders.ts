@@ -440,3 +440,55 @@ export function getSnakeRenderGeometry(cellSize = 100): SnakeGeometry[] {
   });
 }
 
+/**
+ * Menghasilkan titik-titik halus sepanjang garis tangga (untuk animasi pion naik tangga).
+ */
+export function sampleLadderLinePoints(
+  fromTile: number,
+  toTile: number,
+  steps = 12,
+  cellSize = 100
+): Array<{ cx: number; cy: number }> {
+  const start = getTileGridCoords(fromTile, cellSize);
+  const end = getTileGridCoords(toTile, cellSize);
+  const pts: Array<{ cx: number; cy: number }> = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    pts.push({
+      cx: start.cx + (end.cx - start.cx) * t,
+      cy: start.cy + (end.cy - start.cy) * t,
+    });
+  }
+  return pts;
+}
+
+/**
+ * Menghasilkan titik-titik halus mengikuti kurva S ular (untuk animasi pion meluncur turun).
+ */
+export function sampleSnakeCurvePoints(
+  fromTile: number,
+  toTile: number,
+  steps = 16,
+  cellSize = 100
+): Array<{ cx: number; cy: number }> {
+  const head = getTileGridCoords(fromTile, cellSize);
+  const tail = getTileGridCoords(toTile, cellSize);
+  const dx = tail.cx - head.cx;
+  const dy = tail.cy - head.cy;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len;
+  const ny = dx / len;
+  const amp = Math.min(42, Math.max(24, len * 0.17));
+
+  const pts: Array<{ cx: number; cy: number }> = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    // Gelombang S lembut yang menempel pada tubuh ular SVG
+    const wave = Math.sin(t * Math.PI * 2) * amp * Math.sin(t * Math.PI);
+    pts.push({
+      cx: head.cx + dx * t + nx * wave,
+      cy: head.cy + dy * t + ny * wave,
+    });
+  }
+  return pts;
+}

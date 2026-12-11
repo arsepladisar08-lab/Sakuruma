@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useApp } from '../context/AppContext';
 import { callGas, getCachedGas, isGasSuccess } from '../lib/gasClient';
@@ -11,15 +11,37 @@ import type {
 } from '../types/family';
 import {
   DICE_PIP_LAYOUTS,
+  LADDERS,
+  SNAKES,
   SNL_CARDS,
   type SnlCardItem,
   type SnlGameState,
+  type SnlPlayerKey,
   createInitialSnlState,
   getPlayerLabel,
   pickTurnCard,
   resolveSnakesLaddersTurn,
+  sampleLadderLinePoints,
+  sampleSnakeCurvePoints,
 } from '../lib/snakesLadders';
-import { SnakesLaddersBoard } from '../components/family/SnakesLaddersBoard';
+import {
+  INITIAL_SNL_ANIM,
+  SnakesLaddersBoard,
+  type SnlAnimState,
+} from '../components/family/SnakesLaddersBoard';
+import {
+  fetchFamilyGameTopics,
+  topicRecordToSnlCard,
+  type FamilyGameTopicRecord,
+} from '../lib/gameTopicsService';
+import { FamilyTopicManagerModal } from '../components/family/FamilyTopicManagerModal';
+import {
+  playDiceRattle,
+  playLadderFanfare,
+  playSnakeSlide,
+  playStepHop,
+  playWinFanfare,
+} from '../lib/snlSoundEffects';
 import { MatIcon } from '../components/ui/StitchGraphics';
 import { SwipeableCardStack } from '../components/ui/SwipeableCardStack';
 import { FamilyDailySkeleton } from '../components/ui/SkeletonLoaders';
@@ -132,9 +154,34 @@ export default function FamilyHubPage() {
   const [deckFilter, setDeckFilter] = useState<'all' | 'fav'>('all');
   const [deckCardIdx, setDeckCardIdx] = useState<number>(0);
 
-  // --- Bagian B: Ular Tangga Mini 6x6 ---
+  // --- Topik Permainan Kustom Keluarga (tersinkron ke DB Admin Sakuruma) ---
+  const [familyTopics, setFamilyTopics] = useState<FamilyGameTopicRecord[]>([]);
+  const [topicModalOpen, setTopicModalOpen] = useState<boolean>(false);
+
+  const loadFamilyTopics = useCallback(async () => {
+    const res = await fetchFamilyGameTopics(user?.family_id || '');
+    setFamilyTopics(res.topics);
+  }, [user?.family_id]);
+
+  useEffect(() => {
+    void loadFamilyTopics();
+  }, [loadFamilyTopics]);
+
+  const allPlayCards = useMemo<readonly SnlCardItem[]>(() => {
+    const customCards = familyTopics.map(topicRecordToSnlCard);
+    return [...customCards, ...SNL_CARDS];
+  }, [familyTopics]);
+
+  // --- Bagian B: Ular Tangga Mini 6x6 (Animasi Langkah demi Langkah Premium) ---
   const [snlStarted, setSnlStarted] = useState<boolean>(false);
   const [snlState, setSnlState] = useState<SnlGameState>(() => createInitialSnlState());
+  const [displayPositions, setDisplayPositions] = useState<Record<SnlPlayerKey, number>>({
+    suami: 1,
+    istri: 1,
+  });
+  const [displayDice, setDisplayDice] = useState<number>(5);
+  const [snlAnim, setSnlAnim] = useState<SnlAnimState>(INITIAL_SNL_ANIM);
+  const [snlMuted, setSnlMuted] = useState<boolean>(false);
   const [snlRolling, setSnlRolling] = useState<boolean>(false);
   const [lastSnlCardId, setLastSnlCardId] = useState<string | null>(null);
   const [lastEventKind, setLastEventKind] = useState<'move' | 'ladder' | 'snake' | 'win' | null>(
@@ -146,6 +193,13 @@ export default function FamilyHubPage() {
     finalTile: number;
     eventKind: 'move' | 'ladder' | 'snake' | 'win';
   } | null>(null);
+  const animRunIdRef = useRef<number>(0);
+
+  useEffect(() => {
+    return () => {
+      animRunIdRef.current += 1;
+    };
+  }, []);
 
   const [favoriteIds, setFavoriteIds] = useState<string[]>(() => loadLocalFavorites());
 
@@ -249,41 +303,191 @@ export default function FamilyHubPage() {
     }
   };
 
+  const sleepMs = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+
   const handleStartSnl = () => {
-    setSnlState(createInitialSnlState());
+    animRunIdRef.current += 1;
+    const init = createInitialSnlState();
+    setSnlState(init);
+    setDisplayPositions({ ...init.positions });
+    setDisplayDice(init.dice);
+    setSnlAnim(INITIAL_SNL_ANIM);
     setLastEventKind(null);
     setActiveSnlTurn(null);
     setSnlRolling(false);
     setSnlStarted(true);
   };
 
-  const handleRollDice = () => {
+  const handleRollDice = async () => {
     if (!snlStarted || snlRolling || activeSnlTurn) return;
+    const runId = ++animRunIdRef.current;
+    const isAlive = () => animRunIdRef.current === runId;
+
     setSnlRolling(true);
+    setSnlAnim(INITIAL_SNL_ANIM);
+    playDiceRattle(snlMuted);
+
     const roll = secureRandomIndex(6) + 1;
-    window.setTimeout(() => {
-      const resolution = resolveSnakesLaddersTurn(snlState, roll);
-      setSnlState(resolution.nextState);
-      setLastEventKind(resolution.eventKind);
-      setSnlRolling(false);
-      const pickedCard = pickTurnCard(SNL_CARDS, lastSnlCardId, (len) => secureRandomIndex(len));
-      setLastSnlCardId(pickedCard.card_id);
-      window.setTimeout(() => {
-        setActiveSnlTurn({
-          card: pickedCard,
-          actorLabel: resolution.actorLabel,
-          finalTile: resolution.finalTile,
-          eventKind: resolution.eventKind,
-        });
-      }, 340);
-    }, 380);
+    const resolution = resolveSnakesLaddersTurn(snlState, roll);
+    const actor = resolution.actor;
+    const startPositions: Record<SnlPlayerKey, number> = snlState.winner
+      ? { suami: 1, istri: 1 }
+      : { ...snlState.positions };
+    const startTile = startPositions[actor];
+
+    // Fase 1: Putar dadu secara visual (6 frame cepat)
+    for (let f = 0; f < 6; f++) {
+      if (!isAlive()) return;
+      setDisplayDice(f === 5 ? roll : ((roll + f + 1) % 6) + 1);
+      await sleepMs(68);
+    }
+    if (!isAlive()) return;
+    setDisplayDice(roll);
+    setDisplayPositions(startPositions);
+
+    // Fase 2: Langkah demi langkah kotak-per-kotak (hop arc + jejak bercahaya)
+    const visited: number[] = [];
+    for (let tile = startTile + 1; tile <= resolution.rawLanding; tile++) {
+      if (!isAlive()) return;
+      visited.push(tile);
+      setDisplayPositions((prev) => ({ ...prev, [actor]: tile }));
+      setSnlAnim({
+        actor,
+        phase: 'hopping',
+        hopTick: tile,
+        trailTiles: [...visited],
+        activeLadder: null,
+        activeSnake: null,
+        overrideCoords: null,
+        bannerText: null,
+      });
+      playStepHop(visited.length - 1, snlMuted);
+      await sleepMs(225);
+    }
+
+    if (!isAlive()) return;
+
+    // Fase 3A: Efek Dramatis Naik Tangga
+    if (LADDERS[resolution.rawLanding] !== undefined) {
+      const targetTile = LADDERS[resolution.rawLanding];
+      const bonus = targetTile - resolution.rawLanding;
+      setSnlAnim({
+        actor,
+        phase: 'ladder_charge',
+        hopTick: resolution.rawLanding,
+        trailTiles: visited,
+        activeLadder: { from: resolution.rawLanding, to: targetTile },
+        activeSnake: null,
+        overrideCoords: null,
+        bannerText: `NAIK TANGGA! +${bonus} Petak`,
+      });
+      playLadderFanfare(snlMuted);
+      await sleepMs(260);
+      if (!isAlive()) return;
+
+      const pts = sampleLadderLinePoints(resolution.rawLanding, targetTile, 14, 100);
+      for (const pt of pts) {
+        if (!isAlive()) return;
+        setSnlAnim((prev) => ({
+          ...prev,
+          phase: 'ladder_climb',
+          overrideCoords: pt,
+        }));
+        await sleepMs(50);
+      }
+      if (!isAlive()) return;
+      setDisplayPositions((prev) => ({ ...prev, [actor]: targetTile }));
+      setSnlAnim((prev) => ({
+        ...prev,
+        overrideCoords: null,
+        trailTiles: [...visited, targetTile],
+      }));
+      await sleepMs(380);
+    }
+    // Fase 3B: Efek Dramatis Terpeleset Ular
+    else if (SNAKES[resolution.rawLanding] !== undefined) {
+      const targetTile = SNAKES[resolution.rawLanding];
+      const drop = resolution.rawLanding - targetTile;
+      setSnlAnim({
+        actor,
+        phase: 'snake_bite',
+        hopTick: resolution.rawLanding,
+        trailTiles: visited,
+        activeLadder: null,
+        activeSnake: { from: resolution.rawLanding, to: targetTile },
+        overrideCoords: null,
+        bannerText: `TERPELESET ULAR! -${drop} Petak`,
+      });
+      playSnakeSlide(snlMuted);
+      await sleepMs(340);
+      if (!isAlive()) return;
+
+      const pts = sampleSnakeCurvePoints(resolution.rawLanding, targetTile, 18, 100);
+      for (const pt of pts) {
+        if (!isAlive()) return;
+        setSnlAnim((prev) => ({
+          ...prev,
+          phase: 'snake_slide',
+          overrideCoords: pt,
+        }));
+        await sleepMs(46);
+      }
+      if (!isAlive()) return;
+      setDisplayPositions((prev) => ({ ...prev, [actor]: targetTile }));
+      setSnlAnim((prev) => ({
+        ...prev,
+        overrideCoords: null,
+        trailTiles: [targetTile],
+      }));
+      await sleepMs(360);
+    }
+    // Fase 3C: Selebrasi Kemenangan Petak 36
+    else if (resolution.eventKind === 'win') {
+      playWinFanfare(snlMuted);
+      setSnlAnim({
+        actor,
+        phase: 'win',
+        hopTick: 36,
+        trailTiles: visited,
+        activeLadder: null,
+        activeSnake: null,
+        overrideCoords: null,
+        bannerText: `${resolution.actorLabel.toUpperCase()} MENANG!`,
+      });
+      await sleepMs(750);
+    }
+
+    if (!isAlive()) return;
+
+    // Fase 4: Commit state akhir & buka kartu obrolan (termasuk topik kustom keluarga)
+    setSnlState(resolution.nextState);
+    setDisplayPositions({ ...resolution.nextState.positions });
+    setLastEventKind(resolution.eventKind);
+    setSnlAnim(INITIAL_SNL_ANIM);
+    setSnlRolling(false);
+
+    const pickedCard = pickTurnCard(allPlayCards, lastSnlCardId, (len) => secureRandomIndex(len));
+    setLastSnlCardId(pickedCard.card_id);
+    await sleepMs(260);
+    if (!isAlive()) return;
+    setActiveSnlTurn({
+      card: pickedCard,
+      actorLabel: resolution.actorLabel,
+      finalTile: resolution.finalTile,
+      eventKind: resolution.eventKind,
+    });
   };
 
   const handleResetSnl = () => {
+    animRunIdRef.current += 1;
+    const init = createInitialSnlState();
     setSnlRolling(false);
     setActiveSnlTurn(null);
     setLastEventKind(null);
-    setSnlState(createInitialSnlState());
+    setSnlAnim(INITIAL_SNL_ANIM);
+    setSnlState(init);
+    setDisplayPositions({ ...init.positions });
+    setDisplayDice(init.dice);
   };
 
   const renderTodayAnswers = (snapshot: DailyDaySnapshot) => {
@@ -607,8 +811,8 @@ export default function FamilyHubPage() {
         {hubTab === 'deck' && (() => {
           const deckCards =
             deckFilter === 'fav'
-              ? SNL_CARDS.filter((c) => favoriteIds.includes(c.card_id))
-              : SNL_CARDS;
+              ? allPlayCards.filter((c) => favoriteIds.includes(c.card_id))
+              : allPlayCards;
           const safeDeckIdx = deckCards.length > 0 ? deckCardIdx % deckCards.length : 0;
 
           return (
@@ -635,7 +839,7 @@ export default function FamilyHubPage() {
                         : 'text-muted hover:text-ink'
                     }`}
                   >
-                    Semua ({SNL_CARDS.length})
+                    Semua ({allPlayCards.length})
                   </button>
                   <button
                     type="button"
@@ -654,16 +858,26 @@ export default function FamilyHubPage() {
                   </button>
                 </div>
 
-                {deckCards.length > 1 && (
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setDeckCardIdx(secureRandomIndex(deckCards.length, safeDeckIdx))}
-                    className="tactile inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-xs font-semibold text-ink shadow-xs hover:bg-elevated"
+                    onClick={() => setTopicModalOpen(true)}
+                    className="tactile inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-pastel-lavender-line bg-pastel-lavender/70 px-3.5 text-xs font-semibold text-pastel-lavender-ink shadow-xs hover:bg-pastel-lavender"
                   >
-                    <MatIcon name="shuffle" size={16} />
-                    <span>Acak Kartu</span>
+                    <MatIcon name="add_circle" size={16} />
+                    <span>Kelola Topik ({familyTopics.length})</span>
                   </button>
-                )}
+                  {deckCards.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => setDeckCardIdx(secureRandomIndex(deckCards.length, safeDeckIdx))}
+                      className="tactile inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-xs font-semibold text-ink shadow-xs hover:bg-elevated"
+                    >
+                      <MatIcon name="shuffle" size={16} />
+                      <span>Acak Kartu</span>
+                    </button>
+                  )}
+                </div>
               </div>
 
               {deckCards.length === 0 ? (
@@ -879,7 +1093,7 @@ export default function FamilyHubPage() {
                       <motion.button
                         type="button"
                         disabled={snlRolling || Boolean(activeSnlTurn)}
-                        onClick={handleRollDice}
+                        onClick={() => void handleRollDice()}
                         whileHover={{ scale: 1.06, rotate: -3 }}
                         whileTap={{ scale: 0.92 }}
                         animate={
@@ -892,11 +1106,11 @@ export default function FamilyHubPage() {
                             : { rotate: 0, y: 0, scale: 1 }
                         }
                         transition={{ duration: 0.38, ease: EASE_PREMIUM }}
-                        aria-label={`Lempar dadu. Angka saat ini ${snlState.dice}`}
+                        aria-label={`Lempar dadu. Angka saat ini ${displayDice}`}
                         className="grid h-16 w-16 shrink-0 grid-cols-3 grid-rows-3 place-items-center rounded-2xl border-2 border-pastel-peach-line bg-surface p-2.5 shadow-[0_6px_0_0_rgba(224,122,95,0.22)] transition-shadow hover:shadow-[0_8px_0_0_rgba(224,122,95,0.28)] disabled:opacity-60"
                       >
                         {Array.from({ length: 9 }).map((_, idx) => {
-                          const active = (DICE_PIP_LAYOUTS[snlState.dice] || []).includes(idx);
+                          const active = (DICE_PIP_LAYOUTS[displayDice] || []).includes(idx);
                           return (
                             <motion.span
                               key={idx}
@@ -933,7 +1147,7 @@ export default function FamilyHubPage() {
                         whileHover={{ y: -1.5, scale: 1.02 }}
                         whileTap={{ scale: 0.96 }}
                         transition={SPRING_SNAPPY}
-                        onClick={handleRollDice}
+                        onClick={() => void handleRollDice()}
                         className="inline-flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-full bg-accent px-5 text-xs font-bold text-accent-on shadow-md hover:opacity-95 disabled:opacity-50 sm:flex-none sm:text-sm"
                       >
                         <MatIcon
@@ -948,6 +1162,28 @@ export default function FamilyHubPage() {
                             ? 'Main Lagi'
                             : 'Lempar Dadu'}
                         </span>
+                      </motion.button>
+
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.94 }}
+                        onClick={() => setTopicModalOpen(true)}
+                        aria-label="Kelola topik permainan keluarga"
+                        title="Kelola topik permainan"
+                        className="inline-flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-full border border-pastel-lavender-line bg-pastel-lavender/60 text-pastel-lavender-ink transition-colors hover:bg-pastel-lavender"
+                      >
+                        <MatIcon name="edit_note" size={20} />
+                      </motion.button>
+
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.94 }}
+                        onClick={() => setSnlMuted((m) => !m)}
+                        aria-label={snlMuted ? 'Nyalakan suara permainan' : 'Matikan suara permainan'}
+                        title={snlMuted ? 'Suara mati' : 'Suara aktif'}
+                        className="inline-flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-full border border-line bg-canvas text-ink transition-colors hover:bg-elevated"
+                      >
+                        <MatIcon name={snlMuted ? 'volume_off' : 'volume_up'} size={20} />
                       </motion.button>
 
                       <motion.button
@@ -970,8 +1206,10 @@ export default function FamilyHubPage() {
             <div className="card-surface rounded-[26px] p-3.5 sm:p-5">
               <SnakesLaddersBoard
                 state={snlState}
+                displayPositions={displayPositions}
                 started={snlStarted}
                 lastEventKind={lastEventKind}
+                anim={snlAnim}
               />
             </div>
           </motion.section>
@@ -1088,6 +1326,13 @@ export default function FamilyHubPage() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      <FamilyTopicManagerModal
+        open={topicModalOpen}
+        topics={familyTopics}
+        onClose={() => setTopicModalOpen(false)}
+        onChanged={() => void loadFamilyTopics()}
+      />
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { buildCashflowAreaSeries } from '../lib/chartData';
 import type { AppConfigData, TransactionRecord, WalletRecord } from '../types/contract';
 import { MoneyText } from '../components/ui/MoneyText';
 import { ReceiptLinkButton } from '../components/tx/ReceiptLinkButton';
+import { ImportTransactionsModal } from '../components/tx/ImportTransactionsModal';
 import { WalletBrandBadge } from '../components/ui/WalletBrandVisuals';
 import { TransactionListSkeleton } from '../components/ui/SkeletonLoaders';
 import { PinStepUpModal } from '../components/security/PinStepUpModal';
@@ -37,6 +38,7 @@ export default function TransactionsPage() {
   const [includeArchived, setIncludeArchived] = useState(false);
 
   const [archiveTarget, setArchiveTarget] = useState<TransactionRecord | null>(null);
+  const [importModalOpen, setImportModalOpen] = useState(false);
   const [pinBusy, setPinBusy] = useState(false);
   const [pinError, setPinError] = useState<string | null>(null);
 
@@ -180,14 +182,24 @@ export default function TransactionsPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => openQuickEntry({ txType: 'EXPENSE' })}
-          className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-semibold text-accent-on md:hidden"
-        >
-          <MatIcon name="add" size={18} />
-          <span>Catat Transaksi</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setImportModalOpen(true)}
+            className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-pastel-sage-line bg-pastel-sage/70 px-4 text-xs font-semibold text-pastel-sage-ink shadow-xs transition hover:bg-pastel-sage"
+          >
+            <MatIcon name="upload_file" size={18} />
+            <span>Impor Excel / Sheet</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => openQuickEntry({ txType: 'EXPENSE' })}
+            className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-semibold text-accent-on md:hidden"
+          >
+            <MatIcon name="add" size={18} />
+            <span>Catat Transaksi</span>
+          </button>
+        </div>
       </section>
 
       {/* Contextual Pastel Summary + Compact Cashflow Area Chart */}
@@ -552,6 +564,17 @@ export default function TransactionsPage() {
         errorMessage={pinError}
         onClose={() => setArchiveTarget(null)}
         onConfirm={handleConfirmArchive}
+      />
+
+      <ImportTransactionsModal
+        open={importModalOpen}
+        wallets={wallets}
+        categories={config?.categories || []}
+        onClose={() => setImportModalOpen(false)}
+        onImported={() => {
+          triggerRefresh();
+          void load();
+        }}
       />
     </div>
   );

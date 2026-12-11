@@ -5,6 +5,7 @@ import { callGas, getCachedGas, isGasSuccess } from '../lib/gasClient';
 import { getCategoryMeta, getToneClasses } from '../lib/stitchHelpers';
 import type { AppConfigData, CategoryKind, UserProfile, UserRole } from '../types/contract';
 import { PinStepUpModal } from '../components/security/PinStepUpModal';
+import { AccountPasswordCard } from '../components/security/AccountPasswordCard';
 import { MatIcon } from '../components/ui/StitchGraphics';
 import {
   EASE_PREMIUM,
@@ -418,6 +419,9 @@ export default function AdminSettingsPage() {
             transition={{ duration: 0.22, ease: EASE_PREMIUM }}
             className="flex flex-col gap-4"
           >
+            {/* Tambah / Edit Kata Sandi Akun (Login Email Tanpa Google) */}
+            <AccountPasswordCard />
+
             {/* Privasi & Folder Drive Privat */}
             <div className="flex flex-col gap-3 rounded-[20px] border border-pastel-sage-line bg-pastel-sage/30 p-6">
               <div className="flex items-center gap-2.5">

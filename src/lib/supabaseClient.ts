@@ -282,3 +282,55 @@ export async function signOutSupabase(): Promise<void> {
     // Ignore sign-out errors
   }
 }
+
+export interface SupabaseAuthIdentitySummary {
+  email: string | null;
+  providers: string[];
+  hasPasswordProvider: boolean;
+}
+
+export async function getSupabaseAuthIdentities(): Promise<SupabaseAuthIdentitySummary> {
+  try {
+    const { data, error } = await supabase.auth.getUser();
+    if (error || !data.user) {
+      return { email: null, providers: [], hasPasswordProvider: false };
+    }
+    const identities = Array.isArray(data.user.identities) ? data.user.identities : [];
+    const providers = Array.from(
+      new Set(
+        identities
+          .map((i) => String(i.provider || '').toLowerCase())
+          .filter(Boolean)
+      )
+    );
+    const metaProviders = Array.isArray(data.user.app_metadata?.providers)
+      ? (data.user.app_metadata.providers as unknown[]).map((p) => String(p).toLowerCase())
+      : [];
+    const allProviders = Array.from(new Set([...providers, ...metaProviders]));
+    return {
+      email: data.user.email ?? null,
+      providers: allProviders,
+      hasPasswordProvider: allProviders.includes('email'),
+    };
+  } catch {
+    return { email: null, providers: [], hasPasswordProvider: false };
+  }
+}
+
+export async function updateSupabaseUserPassword(
+  newPassword: string
+): Promise<{ ok: boolean; error?: string }> {
+  const clean = newPassword.trim();
+  if (clean.length < 8) {
+    return { ok: false, error: 'Kata sandi minimal 8 karakter.' };
+  }
+  try {
+    const { error } = await supabase.auth.updateUser({ password: clean });
+    if (error) {
+      return { ok: false, error: error.message || 'Gagal memperbarui kata sandi.' };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, error: 'Koneksi ke server autentikasi terputus. Coba lagi.' };
+  }
+}
