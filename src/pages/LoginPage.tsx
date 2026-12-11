@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { createDevSandboxSession, type DevSandboxRole } from '../lib/gasClient';
 import { useApp } from '../context/AppContext';
 import {
   fetchMySupabaseProfile,
@@ -47,7 +48,51 @@ const LOGIN_HIGHLIGHT_CARDS: AutoCycleCardItem[] = [
 ];
 
 export function LoginPage() {
-  const { loginSuccess, theme, toggleTheme } = useApp();
+  const { loginSuccess, showToast, theme, toggleTheme } = useApp();
+  const [devModalOpen, setDevModalOpen] = useState(false);
+  const [devPassInput, setDevPassInput] = useState('');
+  const [devError, setDevError] = useState<string | null>(null);
+  const logoTapRef = useRef<{ count: number; lastTs: number }>({ count: 0, lastTs: 0 });
+  const requiredDevKey = (import.meta.env.VITE_DEV_BYPASS_KEY || '').trim();
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        setDevError(null);
+        setDevModalOpen((v) => !v);
+      } else if (e.key === 'Escape') {
+        setDevModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const handleLogoSecretTap = () => {
+    const now = Date.now();
+    const prev = logoTapRef.current;
+    const nextCount = now - prev.lastTs <= 2500 ? prev.count + 1 : 1;
+    logoTapRef.current = { count: nextCount, lastTs: now };
+    if (nextCount >= 5) {
+      logoTapRef.current = { count: 0, lastTs: 0 };
+      setDevError(null);
+      setDevModalOpen(true);
+    }
+  };
+
+  const handleEnterDevSandbox = (role: DevSandboxRole) => {
+    if (requiredDevKey && devPassInput.trim() !== requiredDevKey) {
+      setDevError('Kunci developer tidak cocok.');
+      return;
+    }
+    const { token, user } = createDevSandboxSession(role);
+    setDevModalOpen(false);
+    setDevPassInput('');
+    setDevError(null);
+    loginSuccess(token, user);
+    showToast(`Mode Developer Sandbox aktif (${user.display_name}). Data simulasi lokal.`, 'info');
+  };
   const [authTab, setAuthTab] = useState<'login' | 'signup'>('login');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -134,7 +179,10 @@ export function LoginPage() {
       {/* Left Panel: Warm Editorial Showcase (Stitch 1:1) */}
       <section className="bg-dot-warm relative flex flex-col justify-between overflow-hidden border-b border-line bg-elevated/60 px-4 pb-5 pt-6 lg:col-span-7 lg:border-b-0 lg:border-r lg:px-12 lg:py-12">
         <div className="relative z-10 flex items-center gap-2.5 pr-12 lg:gap-3 lg:pr-0">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent text-accent-on shadow-sm lg:h-11 lg:w-11">
+          <div
+            onClick={handleLogoSecretTap}
+            className="flex h-10 w-10 shrink-0 cursor-default select-none items-center justify-center rounded-2xl bg-accent text-accent-on shadow-sm lg:h-11 lg:w-11"
+          >
             <SakurumaLogo className="h-5 w-5 lg:h-6 lg:w-6" />
           </div>
           <div className="flex flex-col">
@@ -335,6 +383,92 @@ export function LoginPage() {
           </p>
         </main>
       </section>
+
+      {devModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Developer Sandbox Access"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+          onClick={() => setDevModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl border border-line bg-surface p-5 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <MatIcon name="terminal" size={20} className="text-accent" />
+                <h3 className="text-sm font-bold text-ink">Developer Sandbox Bypass</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDevModalOpen(false)}
+                aria-label="Tutup"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-elevated hover:text-ink"
+              >
+                <MatIcon name="close" size={18} />
+              </button>
+            </div>
+            <p className="mt-1.5 text-xs leading-relaxed text-muted">
+              Masuk cepat ke mode simulasi lokal terisolasi (nol akses database Supabase/Drive produksi).
+            </p>
+
+            {requiredDevKey && (
+              <div className="mt-3 flex flex-col gap-1">
+                <label htmlFor="dev-bypass-key" className="text-[11px] font-semibold text-muted">
+                  Kunci Developer
+                </label>
+                <input
+                  id="dev-bypass-key"
+                  type="password"
+                  value={devPassInput}
+                  onChange={(e) => {
+                    setDevPassInput(e.target.value);
+                    setDevError(null);
+                  }}
+                  placeholder="Masukkan VITE_DEV_BYPASS_KEY"
+                  className="min-h-[42px] rounded-xl border border-line bg-canvas px-3 text-xs text-ink focus:border-accent"
+                  autoFocus
+                />
+              </div>
+            )}
+
+            {devError && (
+              <p className="mt-2 rounded-lg bg-expense-soft px-3 py-1.5 text-xs font-semibold text-expense">
+                {devError}
+              </p>
+            )}
+
+            <div className="mt-4 flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => handleEnterDevSandbox('ADMIN')}
+                className="tactile inline-flex min-h-[42px] w-full items-center justify-between rounded-xl bg-accent px-3.5 text-xs font-semibold text-accent-on"
+              >
+                <span>Masuk sebagai Kepala Keluarga (Admin)</span>
+                <MatIcon name="arrow_forward" size={16} />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleEnterDevSandbox('MEMBER')}
+                className="tactile inline-flex min-h-[42px] w-full items-center justify-between rounded-xl border border-line bg-canvas px-3.5 text-xs font-semibold text-ink hover:bg-elevated"
+              >
+                <span>Masuk sebagai Istri (Anggota)</span>
+                <MatIcon name="arrow_forward" size={16} />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleEnterDevSandbox('ANAK')}
+                className="tactile inline-flex min-h-[42px] w-full items-center justify-between rounded-xl border border-line bg-canvas px-3.5 text-xs font-semibold text-ink hover:bg-elevated"
+              >
+                <span>Masuk sebagai Anak (Dompet Pribadi)</span>
+                <MatIcon name="arrow_forward" size={16} />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -268,7 +268,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const registered = hasQuickPin(profile.user_id);
       setHasRegisteredPin(registered);
       setPinLocked(false);
-      setPinSetupOpen(!registered && !isQuickPinPromptDismissed(profile.user_id));
+      const isDevSandbox = token.startsWith('sim_tok_');
+      setPinSetupOpen(!isDevSandbox && !registered && !isQuickPinPromptDismissed(profile.user_id));
       setUser(profile);
       setActiveTab('dashboard');
       // Hanya panggil GAS bootstrap jika memakai token HMAC GAS (bukan Supabase JWT 3-segmen)

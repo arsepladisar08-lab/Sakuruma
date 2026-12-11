@@ -281,6 +281,22 @@ export async function callGas<TData = unknown, TPayload = Record<string, unknown
     const activeGasUrl = getActiveGasApiUrl();
     const isSupabaseJwt = Boolean(token && token.split('.').length === 3);
 
+    // Jalur Dev Sandbox (terisolasi 100% di memori lokal, nol akses Supabase/Drive produksi)
+    if (token && token.startsWith('sim_tok_')) {
+      const simRes = await runLocalSimulation<TData>(action, payloadObj, token, options);
+      if (isGasSuccess(simRes)) {
+        if (isRead) {
+          setCachedGas(action, payloadObj, simRes.data);
+          if (action === 'app.bootstrap') {
+            primeCacheFromBootstrap(simRes.data as unknown as AppBootstrapData);
+          }
+        } else if (MUTATION_ACTIONS.has(action)) {
+          invalidateGasCache();
+        }
+      }
+      return simRes;
+    }
+
     // Jalur 0: Mode 1-Klik Google Drive (BYO_OAUTH_DRIVE) -> lewat Supabase Edge Function google-drive-proxy
     if (isSupabaseJwt && activeStorageMode === 'BYO_OAUTH_DRIVE') {
       const driveRes = await callDriveOAuthProxy<TData>(action, payloadObj, options);
@@ -477,6 +493,21 @@ const simState: SimState = {
       status: 'ACTIVE',
       created_at: '2026-11-01T08:05:00+07:00',
       last_login_at: '2026-12-06T18:40:00+07:00',
+    },
+    {
+      user_id: 'usr_child_03',
+      email: 'anak@sakuruma.local',
+      display_name: 'Anak (Simulasi)',
+      role: 'MEMBER',
+      family_role: 'ANAK',
+      family_id: 'fam_harmoni_01',
+      family_name: 'Keluarga Harmoni',
+      invite_code: 'SKR-8241',
+      storage_mode: 'TRIAL',
+      trial_tx_limit: 100,
+      status: 'ACTIVE',
+      created_at: '2026-11-01T08:10:00+07:00',
+      last_login_at: '2026-12-06T19:00:00+07:00',
     },
   ],
   wallets: [
@@ -1470,4 +1501,24 @@ async function runLocalSimulation<TData>(
   }
 
   return fail('ERR_UNKNOWN_ACTION', `Action tidak dikenal: ${action}`);
+}
+export type DevSandboxRole = 'ADMIN' | 'MEMBER' | 'ANAK';
+
+export function isDevSandboxToken(token: string | null | undefined): boolean {
+  return Boolean(token && token.startsWith('sim_tok_'));
+}
+
+export function createDevSandboxSession(role: DevSandboxRole = 'ADMIN'): {
+  token: string;
+  user: UserProfile;
+} {
+  const userId =
+    role === 'ANAK' ? 'usr_child_03' : role === 'MEMBER' ? 'usr_member_02' : 'usr_admin_01';
+  const target = simState.users.find((u) => u.user_id === userId) || simState.users[0];
+  simState.currentUserId = target.user_id;
+  target.last_login_at = new Date().toISOString();
+  return {
+    token: `sim_tok_${target.user_id}`,
+    user: { ...target },
+  };
 }
