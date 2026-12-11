@@ -11,7 +11,7 @@ import {
 } from '../lib/gasClient';
 import { getCurrentMonthKey } from '../lib/format';
 import { mapSupabaseProfile } from '../lib/profileMapper';
-import { completeGoogleDriveOAuth } from '../lib/driveOAuthAdapter';
+import { completeGoogleDriveOAuth, parseDriveOAuthStateFlag } from '../lib/driveOAuthAdapter';
 import {
   dismissQuickPinPrompt,
   hasQuickPin,
@@ -442,19 +442,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (isDriveOAuthCallback && params) {
         const code = params.get('code') || '';
         const stateRaw = params.get('state') || '';
-        let migrateFromTrial = true;
-        try {
-          const decoded = JSON.parse(atob(stateRaw)) as { mig?: string };
-          migrateFromTrial = decoded.mig !== '0';
-        } catch {
-          migrateFromTrial = true;
-        }
+        const migrateFromTrial = parseDriveOAuthStateFlag(stateRaw);
         if (window.history.replaceState) {
           window.history.replaceState({}, document.title, window.location.pathname);
         }
         setActiveTab('storage');
         showToast('Menyiapkan folder & Google Sheets di Google Drive Anda...', 'info');
-        const res = await completeGoogleDriveOAuth(code, migrateFromTrial);
+        const res = await completeGoogleDriveOAuth(code, migrateFromTrial, stateRaw);
         if (res.ok) {
           showToast(
             res.migratedTransactions && res.migratedTransactions > 0

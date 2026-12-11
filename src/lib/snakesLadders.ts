@@ -245,9 +245,17 @@ export function pickTurnCard(
     excludeCardId && cards.length > 1
       ? cards.filter((c) => c.card_id !== excludeCardId)
       : cards;
+  const secureIdx = (): number => {
+    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+      const buf = new Uint32Array(1);
+      crypto.getRandomValues(buf);
+      return buf[0] % pool.length;
+    }
+    return 0;
+  };
   const idx = pickIndex
     ? Math.abs(Math.floor(pickIndex(pool.length))) % pool.length
-    : Math.floor(Math.random() * pool.length);
+    : secureIdx();
   return pool[idx] ?? pool[0];
 }
 

@@ -14,6 +14,18 @@ export function getDriveOAuthRedirectUri(): string {
   return `${window.location.origin}/?drive_oauth=callback`;
 }
 
+export function parseDriveOAuthStateFlag(stateRaw: string): boolean {
+  if (!stateRaw) return true;
+  try {
+    const encoded = stateRaw.includes('.') ? stateRaw.split('.')[0] : stateRaw;
+    const padded = encoded.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((encoded.length + 3) % 4);
+    const decoded = JSON.parse(atob(padded)) as { mig?: string };
+    return decoded.mig !== '0';
+  } catch {
+    return true;
+  }
+}
+
 export async function getDriveConnectionStatus(): Promise<DriveConnectionStatus> {
   try {
     const { data, error } = await supabase.rpc('get_family_drive_connection_status');
@@ -61,7 +73,8 @@ export async function startGoogleDriveOAuth(
 
 export async function completeGoogleDriveOAuth(
   code: string,
-  migrateFromTrial: boolean
+  migrateFromTrial: boolean,
+  state?: string
 ): Promise<{
   ok: boolean;
   spreadsheetId?: string;
@@ -74,6 +87,7 @@ export async function completeGoogleDriveOAuth(
       body: {
         action: 'complete',
         code,
+        state: state || '',
         redirect_uri: getDriveOAuthRedirectUri(),
         migrate_from_trial: migrateFromTrial,
       },

@@ -1,4 +1,4 @@
-// Shared AES-256-GCM encryption & Google OAuth helpers for Supabase Edge Functions (Deno)
+// Shared AES-256-GCM encryption, HMAC OAuth state signing & Google OAuth helpers for Supabase Edge Functions (Deno)
 
 export const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
@@ -26,9 +26,66 @@ function base64ToBytes(b64: string): Uint8Array {
   return out;
 }
 
+function toBase64Url(bytes: Uint8Array): string {
+  return bytesToBase64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function fromBase64Url(str: string): Uint8Array {
+  const padded = str.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((str.length + 3) % 4);
+  return base64ToBytes(padded);
+}
+
 async function importAesKey(secret: string): Promise<CryptoKey> {
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret));
   return crypto.subtle.importKey('raw', hash, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+}
+
+async function importHmacKey(secret: string): Promise<CryptoKey> {
+  return crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign', 'verify']
+  );
+}
+
+export async function signOAuthState(
+  payload: Record<string, unknown>,
+  secretKey: string
+): Promise<string> {
+  const encoded = toBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
+  const key = await importHmacKey(secretKey);
+  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(encoded));
+  return `${encoded}.${toBase64Url(new Uint8Array(sig))}`;
+}
+
+export async function verifyOAuthState<T extends Record<string, unknown>>(
+  state: string,
+  secretKey: string,
+  maxAgeMs = 15 * 60 * 1000
+): Promise<T | null> {
+  try {
+    const parts = state.split('.');
+    if (parts.length !== 2) return null;
+    const [encoded, sigB64Url] = parts;
+    const key = await importHmacKey(secretKey);
+    const sigBytes = fromBase64Url(sigB64Url);
+    const valid = await crypto.subtle.verify(
+      'HMAC',
+      key,
+      sigBytes,
+      new TextEncoder().encode(encoded)
+    );
+    if (!valid) return null;
+    const parsed = JSON.parse(new TextDecoder().decode(fromBase64Url(encoded))) as T;
+    if (typeof parsed.ts === 'number' && Math.abs(Date.now() - parsed.ts) > maxAgeMs) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
 }
 
 export async function encryptSecret(

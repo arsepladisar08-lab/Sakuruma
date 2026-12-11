@@ -194,6 +194,7 @@ export async function fetchTrialTransactions(familyId: string): Promise<TrialTra
       .from('trial_transactions')
       .select('id, family_id, user_id, tx_type, wallet_name, to_wallet_name, category_label, amount, occurred_at, note, created_at')
       .eq('family_id', familyId)
+      .eq('is_archived', false)
       .order('occurred_at', { ascending: false })
       .limit(100);
     if (error || !data) return [];

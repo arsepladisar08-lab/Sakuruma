@@ -106,6 +106,10 @@ Deno.serve(async (req) => {
   const clientSecret = Deno.env.get('GOOGLE_OAUTH_CLIENT_SECRET') || '';
   const encKey = Deno.env.get('GOOGLE_TOKEN_ENCRYPTION_KEY') || '';
 
+  if (!clientId || !clientSecret || !encKey) {
+    return errEnv('ERR_CONFIG_MISSING', 'Secrets OAuth Google / kunci enkripsi belum dikonfigurasi di Supabase.');
+  }
+
   const authHeader = req.headers.get('Authorization') || '';
   const jwt = authHeader.replace(/^Bearer\s+/i, '').trim();
   if (!jwt) return errEnv('FORBIDDEN', 'Token sesi Supabase tidak ditemukan.');
@@ -207,11 +211,17 @@ Deno.serve(async (req) => {
         is_active: String(c.is_active || 'TRUE').toUpperCase() !== 'FALSE',
       }));
 
-      const budgets = bRows.map((b) => ({
-        category_key: b.category_key,
-        month_key: b.month_key,
-        monthly_limit: Number(b.monthly_limit || 0),
-      }));
+      // Deduplicate budgets by (category_key, month_key) keeping the latest row
+      const budgetDedup = new Map<string, { category_key: string; month_key: string; monthly_limit: number }>();
+      for (const b of bRows) {
+        if (!b.category_key || !b.month_key) continue;
+        budgetDedup.set(`${b.category_key}::${b.month_key}`, {
+          category_key: b.category_key,
+          month_key: b.month_key,
+          monthly_limit: Number(b.monthly_limit || 0),
+        });
+      }
+      const budgets = Array.from(budgetDedup.values());
 
       const goals = gRows
         .map((g) => ({
@@ -350,6 +360,36 @@ Deno.serve(async (req) => {
       });
     }
 
+    if (action === 'wallet.update_meta' || action === 'wallet.archive') {
+      const walletId = String(payload.wallet_id || '').trim();
+      if (!walletId) return errEnv('ERR_VALIDATION', 'ID dompet wajib diisi.');
+      const rawWallets = await readSheet(accessToken, ssId, 'WALLETS!A:J');
+      const idx = rawWallets.findIndex((w) => w.wallet_id === walletId);
+      if (idx < 0) return errEnv('ERR_NOT_FOUND', 'Dompet tidak ditemukan.');
+      const target = rawWallets[idx];
+      if (isChild && target.owner_user_id !== uid) {
+        return errEnv('FORBIDDEN', 'Anda hanya dapat mengubah dompet milik sendiri.');
+      }
+      const nowIso = new Date().toISOString();
+      const nextName = action === 'wallet.update_meta' ? String(payload.name || '').trim() || target.name : target.name;
+      const nextStatus = action === 'wallet.archive' ? 'ARCHIVED' : target.status || 'ACTIVE';
+      await updateRange(accessToken, ssId, `WALLETS!A${idx + 2}:J${idx + 2}`, [[
+        target.wallet_id, nextName, target.ownership_type || 'SHARED', target.owner_user_id || uid,
+        target.currency || 'IDR', Number(target.initial_balance || 0), Number(target.current_balance || 0),
+        nextStatus, target.created_at || nowIso, nowIso,
+      ]]);
+      return okEnv({
+        wallet: {
+          wallet_id: target.wallet_id, name: nextName,
+          ownership_type: target.ownership_type === 'PERSONAL' ? 'PERSONAL' : 'SHARED',
+          owner_user_id: target.owner_user_id || uid, currency: 'IDR',
+          initial_balance: Number(target.initial_balance || 0),
+          current_balance: Number(target.current_balance || 0),
+          status: nextStatus, created_at: target.created_at || nowIso, updated_at: nowIso,
+        },
+      });
+    }
+
     if (action === 'tx.list') {
       const all = await loadAll();
       const includeArchived = Boolean(payload.include_archived);
@@ -372,7 +412,19 @@ Deno.serve(async (req) => {
       const toWalletId = payload.to_wallet_id ? String(payload.to_wallet_id).trim() : null;
       const goalId = payload.goal_id ? String(payload.goal_id).trim() : null;
       const amount = Math.round(Number(payload.amount || 0));
-      if (!walletId || amount <= 0) return errEnv('ERR_VALIDATION', 'Dompet dan nominal > 0 wajib diisi.');
+      if (!walletId || !Number.isFinite(amount) || amount <= 0) {
+        return errEnv('ERR_VALIDATION', 'Dompet dan nominal > 0 wajib diisi.');
+      }
+      if (txType === 'TRANSFER' && (!toWalletId || toWalletId === walletId)) {
+        return errEnv('ERR_VALIDATION', 'Dompet tujuan transfer wajib berbeda dari dompet asal.');
+      }
+
+      const rawWallets = await readSheet(accessToken, ssId, 'WALLETS!A:J');
+      const srcWallet = rawWallets.find((w) => w.wallet_id === walletId);
+      if (!srcWallet) return errEnv('ERR_NOT_FOUND', 'Dompet sumber tidak ditemukan.');
+      if (isChild && srcWallet.owner_user_id !== uid) {
+        return errEnv('FORBIDDEN', 'Anda hanya dapat mencatat pada dompet pribadi milik sendiri.');
+      }
 
       const nowIso = new Date().toISOString();
       const occurredAt = payload.occurred_at ? String(payload.occurred_at) : nowIso;
@@ -387,8 +439,7 @@ Deno.serve(async (req) => {
       ]);
 
       // Update saldo dompet di tab WALLETS
-      const rawWallets = await readSheet(accessToken, ssId, 'WALLETS!A:J');
-      const updatedRows = rawWallets.map((w) => {
+      const updatedWallets = rawWallets.map((w) => {
         let bal = Number(w.current_balance || 0);
         if (w.wallet_id === walletId) {
           if (txType === 'INCOME' || txType === 'GOAL_WITHDRAWAL') bal += amount;
@@ -402,8 +453,26 @@ Deno.serve(async (req) => {
           Number(w.initial_balance || 0), bal, w.status || 'ACTIVE', w.created_at, nowIso,
         ];
       });
-      if (updatedRows.length > 0) {
-        await updateRange(accessToken, ssId, `WALLETS!A2:J${updatedRows.length + 1}`, updatedRows);
+      if (updatedWallets.length > 0) {
+        await updateRange(accessToken, ssId, `WALLETS!A2:J${updatedWallets.length + 1}`, updatedWallets);
+      }
+
+      // Update progres target tabungan di tab GOALS jika GOAL_CONTRIBUTION / GOAL_WITHDRAWAL
+      if (goalId && (txType === 'GOAL_CONTRIBUTION' || txType === 'GOAL_WITHDRAWAL')) {
+        const rawGoals = await readSheet(accessToken, ssId, 'GOALS!A:J');
+        const gIdx = rawGoals.findIndex((g) => g.goal_id === goalId);
+        if (gIdx >= 0) {
+          const g = rawGoals[gIdx];
+          const cur = Number(g.current_amount || 0);
+          const target = Number(g.target_amount || 0);
+          const nextCur = txType === 'GOAL_CONTRIBUTION' ? cur + amount : Math.max(0, cur - amount);
+          const nextStatus =
+            g.status === 'ARCHIVED' ? 'ARCHIVED' : target > 0 && nextCur >= target ? 'COMPLETED' : 'ACTIVE';
+          await updateRange(accessToken, ssId, `GOALS!A${gIdx + 2}:J${gIdx + 2}`, [[
+            g.goal_id, g.title, target, nextCur, g.default_wallet_id || '',
+            nextStatus, g.created_by || uid, g.created_at || nowIso, nowIso, g.target_date_hint || '',
+          ]]);
+        }
       }
 
       return okEnv({
@@ -418,6 +487,80 @@ Deno.serve(async (req) => {
           created_at: nowIso, is_archived: false, archived_at: null, archived_by: null,
         },
       });
+    }
+
+    if (action === 'tx.archive') {
+      const txId = String(payload.tx_id || '').trim();
+      if (!txId) return errEnv('ERR_VALIDATION', 'ID transaksi wajib diisi.');
+      const rawTxs = await readSheet(accessToken, ssId, 'TRANSACTIONS!A:R');
+      const idx = rawTxs.findIndex((t) => t.tx_id === txId);
+      if (idx < 0) return errEnv('ERR_NOT_FOUND', 'Transaksi tidak ditemukan.');
+      const t = rawTxs[idx];
+      if (isChild && t.created_by !== uid) {
+        return errEnv('FORBIDDEN', 'Anda hanya dapat mengarsipkan transaksi milik sendiri.');
+      }
+      const alreadyArchived = String(t.is_archived || '').toUpperCase() === 'TRUE';
+      const nowIso = new Date().toISOString();
+      if (!alreadyArchived) {
+        const amount = Number(t.amount || 0);
+        const txType = String(t.tx_type || 'EXPENSE').toUpperCase();
+
+        // Tandai transaksi sebagai diarsipkan
+        await updateRange(accessToken, ssId, `TRANSACTIONS!Q${idx + 2}:R${idx + 2}`, [['TRUE', nowIso]]);
+
+        // Rollback saldo dompet
+        const rawWallets = await readSheet(accessToken, ssId, 'WALLETS!A:J');
+        const updatedWallets = rawWallets.map((w) => {
+          let bal = Number(w.current_balance || 0);
+          if (w.wallet_id === t.wallet_id) {
+            if (txType === 'INCOME' || txType === 'GOAL_WITHDRAWAL') bal -= amount;
+            else bal += amount;
+          }
+          if (txType === 'TRANSFER' && t.to_wallet_id && w.wallet_id === t.to_wallet_id) {
+            bal -= amount;
+          }
+          return [
+            w.wallet_id, w.name, w.ownership_type, w.owner_user_id, w.currency || 'IDR',
+            Number(w.initial_balance || 0), bal, w.status || 'ACTIVE', w.created_at, nowIso,
+          ];
+        });
+        if (updatedWallets.length > 0) {
+          await updateRange(accessToken, ssId, `WALLETS!A2:J${updatedWallets.length + 1}`, updatedWallets);
+        }
+
+        // Rollback progres goal jika terkait goal
+        if (t.goal_id && (txType === 'GOAL_CONTRIBUTION' || txType === 'GOAL_WITHDRAWAL')) {
+          const rawGoals = await readSheet(accessToken, ssId, 'GOALS!A:J');
+          const gIdx = rawGoals.findIndex((g) => g.goal_id === t.goal_id);
+          if (gIdx >= 0) {
+            const g = rawGoals[gIdx];
+            const cur = Number(g.current_amount || 0);
+            const target = Number(g.target_amount || 0);
+            const nextCur = txType === 'GOAL_CONTRIBUTION' ? Math.max(0, cur - amount) : cur + amount;
+            const nextStatus =
+              g.status === 'ARCHIVED' ? 'ARCHIVED' : target > 0 && nextCur >= target ? 'COMPLETED' : 'ACTIVE';
+            await updateRange(accessToken, ssId, `GOALS!A${gIdx + 2}:J${gIdx + 2}`, [[
+              g.goal_id, g.title, target, nextCur, g.default_wallet_id || '',
+              nextStatus, g.created_by || uid, g.created_at || nowIso, nowIso, g.target_date_hint || '',
+            ]]);
+          }
+        }
+      }
+
+      return okEnv(
+        {
+          transaction: {
+            tx_id: t.tx_id, idempotency_key: t.idempotency_key || t.tx_id, tx_type: t.tx_type,
+            wallet_id: t.wallet_id, to_wallet_id: t.to_wallet_id || null, goal_id: t.goal_id || null,
+            category_key: t.category_key || 'lainnya', amount: Number(t.amount || 0),
+            occurred_at: t.occurred_at, month_key: t.month_key, note: t.note || '',
+            receipt_file_id: t.receipt_file_id || null, receipt_url: t.receipt_url || null,
+            created_by: t.created_by || uid, created_by_name: t.created_by_name || undefined,
+            created_at: t.created_at, is_archived: true, archived_at: t.archived_at || nowIso, archived_by: uid,
+          },
+        },
+        alreadyArchived ? 'IDEMPOTENT_REPLAY' : 'OK'
+      );
     }
 
     if (action === 'receipt.upload') {
@@ -481,7 +624,79 @@ Deno.serve(async (req) => {
       });
     }
 
+    if (action === 'goal.update_meta' || action === 'goal.archive') {
+      const goalId = String(payload.goal_id || '').trim();
+      if (!goalId) return errEnv('ERR_VALIDATION', 'ID target wajib diisi.');
+      const rawGoals = await readSheet(accessToken, ssId, 'GOALS!A:J');
+      const idx = rawGoals.findIndex((g) => g.goal_id === goalId);
+      if (idx < 0) return errEnv('ERR_NOT_FOUND', 'Target tabungan tidak ditemukan.');
+      const g = rawGoals[idx];
+      if (isChild && g.created_by !== uid) {
+        return errEnv('FORBIDDEN', 'Anda hanya dapat mengubah target milik sendiri.');
+      }
+      const nowIso = new Date().toISOString();
+      const nextTitle =
+        action === 'goal.update_meta' && payload.title ? String(payload.title).trim() : g.title;
+      const nextTarget =
+        action === 'goal.update_meta' && payload.target_amount !== undefined
+          ? Math.max(1, Math.round(Number(payload.target_amount)))
+          : Number(g.target_amount || 0);
+      const nextHint =
+        action === 'goal.update_meta' && payload.target_date_hint !== undefined
+          ? String(payload.target_date_hint || '')
+          : g.target_date_hint || '';
+      const nextStatus = action === 'goal.archive' ? 'ARCHIVED' : g.status || 'ACTIVE';
+      await updateRange(accessToken, ssId, `GOALS!A${idx + 2}:J${idx + 2}`, [[
+        g.goal_id, nextTitle, nextTarget, Number(g.current_amount || 0),
+        g.default_wallet_id || '', nextStatus, g.created_by || uid,
+        g.created_at || nowIso, nowIso, nextHint,
+      ]]);
+      return okEnv({
+        goal: {
+          goal_id: g.goal_id, title: nextTitle, target_amount: nextTarget,
+          current_amount: Number(g.current_amount || 0),
+          default_wallet_id: g.default_wallet_id || null, status: nextStatus,
+          created_by: g.created_by || uid, created_at: g.created_at || nowIso,
+          updated_at: nowIso, target_date_hint: nextHint || null,
+        },
+      });
+    }
+
     if (action === 'config.get') {
+      const all = await loadAll();
+      return okEnv({
+        schema_version: '2.2.0-drive-oauth',
+        app_name: 'Sakuruma',
+        currency: 'IDR',
+        google_signin_enabled: true,
+        categories: all.categories,
+        budgets: all.budgets,
+      });
+    }
+
+    if (action === 'config.upsert_category') {
+      const label = String(payload.label || '').trim();
+      const rawKey = String(payload.category_key || '').trim();
+      const catKey =
+        rawKey ||
+        label
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '_')
+          .replace(/^_|_$/g, '');
+      if (!catKey || !label) return errEnv('ERR_VALIDATION', 'Nama kategori wajib diisi.');
+      const kind = String(payload.kind || 'EXPENSE').toUpperCase() === 'INCOME' ? 'INCOME' : 'EXPENSE';
+      const ownershipScope =
+        String(payload.ownership_scope || 'SHARED').toUpperCase() === 'PERSONAL' ? 'PERSONAL' : 'SHARED';
+      const isActive = payload.is_active === undefined ? true : Boolean(payload.is_active);
+
+      const rawCats = await readSheet(accessToken, ssId, 'CATEGORIES!A:E');
+      const idx = rawCats.findIndex((c) => c.category_key === catKey);
+      const rowValues = [catKey, label, kind, ownershipScope, isActive ? 'TRUE' : 'FALSE'];
+      if (idx >= 0) {
+        await updateRange(accessToken, ssId, `CATEGORIES!A${idx + 2}:E${idx + 2}`, [rowValues]);
+      } else {
+        await appendRow(accessToken, ssId, 'CATEGORIES!A:E', rowValues);
+      }
       const all = await loadAll();
       return okEnv({
         schema_version: '2.2.0-drive-oauth',
@@ -497,7 +712,15 @@ Deno.serve(async (req) => {
       const catKey = String(payload.category_key || '').trim();
       const mk = String(payload.month_key || monthKey).trim();
       const limit = Math.max(0, Math.round(Number(payload.monthly_limit || 0)));
-      await appendRow(accessToken, ssId, 'BUDGETS!A:C', [catKey, mk, limit]);
+      if (!catKey) return errEnv('ERR_VALIDATION', 'Kategori anggaran wajib dipilih.');
+
+      const rawBudgets = await readSheet(accessToken, ssId, 'BUDGETS!A:C');
+      const idx = rawBudgets.findIndex((b) => b.category_key === catKey && b.month_key === mk);
+      if (idx >= 0) {
+        await updateRange(accessToken, ssId, `BUDGETS!A${idx + 2}:C${idx + 2}`, [[catKey, mk, limit]]);
+      } else {
+        await appendRow(accessToken, ssId, 'BUDGETS!A:C', [catKey, mk, limit]);
+      }
       const all = await loadAll();
       return okEnv({
         schema_version: '2.2.0-drive-oauth',
@@ -512,14 +735,55 @@ Deno.serve(async (req) => {
     if (action === 'draft.list') return okEnv({ drafts: [] });
     if (action === 'checkin.list') return okEnv({ checkins: [] });
     if (action === 'roulette.list') return okEnv({ rounds: [] });
-    if (action === 'milestone.list') return okEnv({ summaries: [] });
+    if (action === 'milestone.list') {
+      const all = await loadAll();
+      const summaries = all.goals
+        .filter((g) => g.status !== 'ARCHIVED')
+        .map((g) => {
+          const pct =
+            g.target_amount > 0 ? Math.min(100, Math.round((g.current_amount / g.target_amount) * 100)) : 0;
+          const thresholds = [
+            { p: 25, title: 'Langkah Pertama 25%', key: 'bronze' },
+            { p: 50, title: 'Setengah Jalan 50%', key: 'silver' },
+            { p: 75, title: 'Hampir Sampai 75%', key: 'gold' },
+            { p: 100, title: 'Target Tercapai 100%', key: 'crown' },
+          ];
+          const milestones = thresholds.map((t) => ({
+            milestone_id: `${g.goal_id}_${t.p}`,
+            goal_id: g.goal_id,
+            title: t.title,
+            target_percent: t.p,
+            achieved_at: pct >= t.p ? g.updated_at : null,
+            badge_key: t.key,
+          }));
+          return {
+            goal_id: g.goal_id,
+            progress_percent: pct,
+            achieved_count: milestones.filter((m) => m.achieved_at).length,
+            target_date_hint: g.target_date_hint ?? null,
+            projection_disclaimer: g.target_date_hint ? 'Estimasi indikatif berdasarkan target.' : null,
+            milestones,
+          };
+        });
+      return okEnv({ summaries });
+    }
     if (action === 'user.list') {
-      return okEnv({
-        users: [{
-          user_id: prof.id, email: prof.email || '', display_name: prof.display_name || 'Anggota',
-          role: prof.role, status: 'ACTIVE', created_at: prof.created_at, last_login_at: new Date().toISOString(),
-        }],
-      });
+      const { data: members } = await admin
+        .from('profiles')
+        .select('id, email, display_name, role, family_role, created_at')
+        .eq('family_id', prof.family_id)
+        .order('created_at', { ascending: true });
+      const users = (members && members.length > 0 ? members : [prof]).map((m) => ({
+        user_id: m.id,
+        email: m.email || '',
+        display_name: m.display_name || 'Anggota',
+        role: m.role,
+        family_role: m.family_role,
+        status: 'ACTIVE',
+        created_at: m.created_at,
+        last_login_at: new Date().toISOString(),
+      }));
+      return okEnv({ users });
     }
 
     return errEnv('ERR_UNSUPPORTED', `Action ${action} belum didukung pada mode 1-Klik Google Drive.`);

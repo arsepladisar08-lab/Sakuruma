@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { formatDateTimeId, formatIdr } from '../lib/format';
-import { setActiveGasApiUrl } from '../lib/gasClient';
+import { callGas, isGasSuccess, setActiveGasApiUrl } from '../lib/gasClient';
+import type { WalletRecord } from '../types/contract';
 import {
   disconnectGoogleDriveOAuth,
   getDriveConnectionStatus,
@@ -27,7 +28,7 @@ const FAMILY_ROLE_LABEL: Record<string, string> = {
 };
 
 export default function StorageAndAccessPage() {
-  const { user, refreshSupabaseProfile, showToast } = useApp();
+  const { user, refreshSupabaseProfile, showToast, triggerRefresh } = useApp();
   const isHead =
     user?.family_role === 'KEPALA_KELUARGA' || user?.platform_role === 'SUPER_ADMIN';
   const isSuperAdmin = user?.platform_role === 'SUPER_ADMIN';
@@ -103,30 +104,89 @@ export default function StorageAndAccessPage() {
       return;
     }
     setSavingTx(true);
-    const res = await insertTrialTransaction({
-      family_id: user.family_id,
-      user_id: user.user_id,
-      tx_type: txType,
-      wallet_name: walletName.trim() || 'Kas Utama',
-      category_label: categoryLabel.trim() || 'Lainnya',
-      amount: numeric,
-      note: note.trim(),
-    });
+    // Gunakan jalur RPC kanonik (callGas tx.create) di mode TRIAL agar saldo dompet & dashboard 100% sinkron
+    let savedOk = false;
+    let errMsg = '';
+    if (storageMode === 'TRIAL') {
+      const wRes = await callGas<{ wallets: WalletRecord[] }>('wallet.list');
+      const activeWallets = isGasSuccess(wRes)
+        ? (wRes.data.wallets || []).filter((w) => w.status === 'ACTIVE')
+        : [];
+      const matchedWallet =
+        activeWallets.find((w) => w.name.toLowerCase() === walletName.trim().toLowerCase()) ||
+        activeWallets[0];
+      const toWallet =
+        txType === 'TRANSFER'
+          ? activeWallets.find((w) => w.wallet_id !== matchedWallet?.wallet_id)
+          : undefined;
+      if (matchedWallet && (txType !== 'TRANSFER' || toWallet)) {
+        const txRes = await callGas('tx.create', {
+          tx_type: txType,
+          wallet_id: matchedWallet.wallet_id,
+          to_wallet_id: toWallet?.wallet_id ?? null,
+          category_key:
+            categoryLabel
+              .trim()
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, '_')
+              .replace(/^_|_$/g, '') || 'lainnya',
+          amount: numeric,
+          note: note.trim(),
+        });
+        savedOk = isGasSuccess(txRes);
+        errMsg = txRes.message || '';
+      } else {
+        const res = await insertTrialTransaction({
+          family_id: user.family_id,
+          user_id: user.user_id,
+          tx_type: txType,
+          wallet_name: walletName.trim() || 'Kas Utama',
+          category_label: categoryLabel.trim() || 'Lainnya',
+          amount: numeric,
+          note: note.trim(),
+        });
+        savedOk = res.ok;
+        errMsg = res.error || '';
+      }
+    } else {
+      const res = await insertTrialTransaction({
+        family_id: user.family_id,
+        user_id: user.user_id,
+        tx_type: txType,
+        wallet_name: walletName.trim() || 'Kas Utama',
+        category_label: categoryLabel.trim() || 'Lainnya',
+        amount: numeric,
+        note: note.trim(),
+      });
+      savedOk = res.ok;
+      errMsg = res.error || '';
+    }
     setSavingTx(false);
-    if (!res.ok) {
-      showToast(res.error || 'Gagal menyimpan transaksi uji coba.', 'error');
+    if (!savedOk) {
+      showToast(errMsg || 'Gagal menyimpan transaksi uji coba.', 'error');
       return;
     }
     setAmount('');
     setNote('');
-    showToast('Transaksi uji coba tersimpan di Mode Coba-Coba.', 'success');
+    showToast('Transaksi uji coba tersimpan & saldo dompet diperbarui.', 'success');
+    triggerRefresh();
     await loadTrial();
   };
 
   const handleDeleteTrialTx = async (id: string) => {
+    if (storageMode === 'TRIAL') {
+      const res = await callGas('tx.archive', { tx_id: id });
+      if (isGasSuccess(res)) {
+        setTrialRows((prev) => prev.filter((r) => r.id !== id));
+        triggerRefresh();
+        showToast('Transaksi uji coba diarsipkan & saldo dompet dikembalikan.', 'info');
+        return;
+      }
+    }
     const ok = await deleteTrialTransaction(id);
     if (ok) {
       setTrialRows((prev) => prev.filter((r) => r.id !== id));
+      triggerRefresh();
       showToast('Transaksi uji coba dihapus.', 'info');
     }
   };
@@ -148,6 +208,7 @@ export default function StorageAndAccessPage() {
     setActiveGasApiUrl(cleanUrl);
     showToast('Google Sheets pribadi terhubung! Seluruh rumah kini memakai database sendiri.', 'success');
     await refreshSupabaseProfile();
+    triggerRefresh();
   };
 
   const handleStartDriveOAuth = async () => {
@@ -172,6 +233,7 @@ export default function StorageAndAccessPage() {
     setDriveStatus({ connected: false });
     showToast('Koneksi Google Drive diputus. File di Drive tetap milik Anda.', 'info');
     await refreshSupabaseProfile();
+    triggerRefresh();
   };
 
   const handleSwitchBackTrial = async () => {
@@ -180,8 +242,10 @@ export default function StorageAndAccessPage() {
     setSavingConn(false);
     if (res.ok) {
       setActiveGasApiUrl(null);
+      setDriveStatus({ connected: false });
       showToast('Kembali ke Mode Uji Coba.', 'info');
       await refreshSupabaseProfile();
+      triggerRefresh();
     }
   };
 

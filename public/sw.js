@@ -1,45 +1,59 @@
 const CACHE_NAME = 'sakuruma-shell-v2';
+const PRECACHE_URLS = [
+  '/',
+  '/manifest.webmanifest',
+  '/icon.svg',
+  '/pwa-192x192.png',
+  '/pwa-512x512.png',
+  '/apple-touch-icon.png',
+];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(self.skipWaiting());
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE_URLS)).then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) =>
-        Promise.all(
-          keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
-        )
-      )
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
-
-  // Jangan pernah menyentuh POST (Google Apps Script API) atau domain eksternal
   if (request.method !== 'GET') return;
+
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Navigasi halaman (HTML): Network-First agar deploy terbaru langsung aktif
+  // Navigation requests: network-first, ONLY cache exact '/' without query string to prevent cache poisoning
+  // (visiting /panduan.html, /privacy.html, /terms.html, or /?drive_oauth=callback must never overwrite '/')
   if (request.mode === 'navigate') {
+    const isRootShell = url.pathname === '/' && !url.search;
     event.respondWith(
-      fetch(request, { cache: 'no-store' })
+      fetch(request)
         .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put('/', copy)).catch(() => {});
+          if (isRootShell && response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('/', copy)).catch(() => {});
+          }
           return response;
         })
-        .catch(() => caches.match('/') || Response.error())
+        .catch(() =>
+          caches
+            .match(isRootShell ? '/' : request)
+            .then((cached) => cached || caches.match('/'))
+            .then((fallback) => fallback || Response.error())
+        )
     );
     return;
   }
 
-  // Aset statis hashed (/assets/*, ikon PWA): Stale-While-Revalidate
+  // Static assets: stale-while-revalidate
   if (
     url.pathname.startsWith('/assets/') ||
     url.pathname.endsWith('.png') ||
@@ -47,19 +61,18 @@ self.addEventListener('fetch', (event) => {
     url.pathname.endsWith('.webmanifest')
   ) {
     event.respondWith(
-      caches.open(CACHE_NAME).then((cache) =>
-        cache.match(request).then((cached) => {
-          const networkPromise = fetch(request)
-            .then((networkRes) => {
-              if (networkRes && networkRes.ok) {
-                cache.put(request, networkRes.clone()).catch(() => {});
-              }
-              return networkRes;
-            })
-            .catch(() => cached);
-          return cached || networkPromise;
-        })
-      )
+      caches.match(request).then((cached) => {
+        const networkFetch = fetch(request)
+          .then((response) => {
+            if (response.ok) {
+              const copy = response.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
+            }
+            return response;
+          })
+          .catch(() => cached || Response.error());
+        return cached || networkFetch;
+      })
     );
   }
 });

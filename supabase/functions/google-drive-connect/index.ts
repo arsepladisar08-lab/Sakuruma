@@ -11,9 +11,19 @@ import {
   encryptSecret,
   exchangeGoogleAuthCode,
   jsonResp,
+  signOAuthState,
+  verifyOAuthState,
 } from '../_shared/crypto.ts';
 
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file openid email';
+
+interface TrialMigrationSeed {
+  wallets: unknown[][];
+  categories: unknown[][];
+  budgets: unknown[][];
+  goals: unknown[][];
+  transactions: unknown[][];
+}
 
 async function googleFetch(accessToken: string, url: string, init: RequestInit = {}) {
   const resp = await fetch(url, {
@@ -38,7 +48,12 @@ async function googleFetch(accessToken: string, url: string, init: RequestInit =
   return json;
 }
 
-async function createSakurumaDriveWorkspace(accessToken: string, familyName: string, ownerUserId: string) {
+async function createSakurumaDriveWorkspace(
+  accessToken: string,
+  familyName: string,
+  ownerUserId: string,
+  seed?: TrialMigrationSeed | null
+) {
   // 1. Buat folder utama Sakuruma di Google Drive milik user
   const rootFolder = await googleFetch(accessToken, 'https://www.googleapis.com/drive/v3/files', {
     method: 'POST',
@@ -84,8 +99,57 @@ async function createSakurumaDriveWorkspace(accessToken: string, familyName: str
     { method: 'PATCH', body: JSON.stringify({}) }
   );
 
-  // 4. Tulis header & data starter
+  // 4. Tulis header & data starter (atau data hasil migrasi Trial yang utuh beserta saldo dompet)
   const nowIso = new Date().toISOString();
+  const walletHeader = [
+    'wallet_id', 'name', 'ownership_type', 'owner_user_id', 'currency',
+    'initial_balance', 'current_balance', 'status', 'created_at', 'updated_at',
+  ];
+  const walletRows =
+    seed && seed.wallets.length > 0
+      ? [walletHeader, ...seed.wallets]
+      : [
+          walletHeader,
+          ['w_shared_1', 'Kas Bersama', 'SHARED', ownerUserId, 'IDR', 0, 0, 'ACTIVE', nowIso, nowIso],
+          ['w_personal_1', 'Dompet Pribadi', 'PERSONAL', ownerUserId, 'IDR', 0, 0, 'ACTIVE', nowIso, nowIso],
+        ];
+
+  const txHeader = [
+    'tx_id', 'idempotency_key', 'tx_type', 'wallet_id', 'to_wallet_id', 'goal_id',
+    'category_key', 'amount', 'occurred_at', 'month_key', 'note',
+    'receipt_file_id', 'receipt_url', 'created_by', 'created_by_name',
+    'created_at', 'is_archived', 'archived_at',
+  ];
+  const txRows = seed && seed.transactions.length > 0 ? [txHeader, ...seed.transactions] : [txHeader];
+
+  const catHeader = ['category_key', 'label', 'kind', 'ownership_scope', 'is_active'];
+  const catRows =
+    seed && seed.categories.length > 0
+      ? [catHeader, ...seed.categories]
+      : [
+          catHeader,
+          ['makan', 'Makan & Minum', 'EXPENSE', 'SHARED', 'TRUE'],
+          ['belanja_bulanan', 'Belanja Bulanan', 'EXPENSE', 'SHARED', 'TRUE'],
+          ['tagihan', 'Tagihan & Utilitas', 'EXPENSE', 'SHARED', 'TRUE'],
+          ['transport', 'Transportasi', 'EXPENSE', 'SHARED', 'TRUE'],
+          ['kesehatan', 'Kesehatan', 'EXPENSE', 'SHARED', 'TRUE'],
+          ['pendidikan', 'Pendidikan & Anak', 'EXPENSE', 'SHARED', 'TRUE'],
+          ['hiburan', 'Hiburan & Jalan', 'EXPENSE', 'SHARED', 'TRUE'],
+          ['lainnya', 'Lainnya', 'EXPENSE', 'SHARED', 'TRUE'],
+          ['gaji', 'Gaji & Tunjangan', 'INCOME', 'SHARED', 'TRUE'],
+          ['usaha', 'Usaha / Sampingan', 'INCOME', 'SHARED', 'TRUE'],
+          ['hadiah', 'Bonus & Hadiah', 'INCOME', 'SHARED', 'TRUE'],
+        ];
+
+  const budgetHeader = ['category_key', 'month_key', 'monthly_limit'];
+  const budgetRows = seed && seed.budgets.length > 0 ? [budgetHeader, ...seed.budgets] : [budgetHeader];
+
+  const goalHeader = [
+    'goal_id', 'title', 'target_amount', 'current_amount', 'default_wallet_id',
+    'status', 'created_by', 'created_at', 'updated_at', 'target_date_hint',
+  ];
+  const goalRows = seed && seed.goals.length > 0 ? [goalHeader, ...seed.goals] : [goalHeader];
+
   await googleFetch(
     accessToken,
     `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values:batchUpdate`,
@@ -94,51 +158,11 @@ async function createSakurumaDriveWorkspace(accessToken: string, familyName: str
       body: JSON.stringify({
         valueInputOption: 'USER_ENTERED',
         data: [
-          {
-            range: 'WALLETS!A1:J3',
-            values: [
-              ['wallet_id', 'name', 'ownership_type', 'owner_user_id', 'currency', 'initial_balance', 'current_balance', 'status', 'created_at', 'updated_at'],
-              ['w_shared_1', 'Kas Bersama', 'SHARED', ownerUserId, 'IDR', 0, 0, 'ACTIVE', nowIso, nowIso],
-              ['w_personal_1', 'Dompet Pribadi', 'PERSONAL', ownerUserId, 'IDR', 0, 0, 'ACTIVE', nowIso, nowIso],
-            ],
-          },
-          {
-            range: 'TRANSACTIONS!A1:R1',
-            values: [[
-              'tx_id', 'idempotency_key', 'tx_type', 'wallet_id', 'to_wallet_id', 'goal_id',
-              'category_key', 'amount', 'occurred_at', 'month_key', 'note',
-              'receipt_file_id', 'receipt_url', 'created_by', 'created_by_name',
-              'created_at', 'is_archived', 'archived_at',
-            ]],
-          },
-          {
-            range: 'CATEGORIES!A1:E12',
-            values: [
-              ['category_key', 'label', 'kind', 'ownership_scope', 'is_active'],
-              ['makan', 'Makan & Minum', 'EXPENSE', 'SHARED', 'TRUE'],
-              ['belanja_bulanan', 'Belanja Bulanan', 'EXPENSE', 'SHARED', 'TRUE'],
-              ['tagihan', 'Tagihan & Utilitas', 'EXPENSE', 'SHARED', 'TRUE'],
-              ['transport', 'Transportasi', 'EXPENSE', 'SHARED', 'TRUE'],
-              ['kesehatan', 'Kesehatan', 'EXPENSE', 'SHARED', 'TRUE'],
-              ['pendidikan', 'Pendidikan & Anak', 'EXPENSE', 'SHARED', 'TRUE'],
-              ['hiburan', 'Hiburan & Jalan', 'EXPENSE', 'SHARED', 'TRUE'],
-              ['lainnya', 'Lainnya', 'EXPENSE', 'SHARED', 'TRUE'],
-              ['gaji', 'Gaji & Tunjangan', 'INCOME', 'SHARED', 'TRUE'],
-              ['usaha', 'Usaha / Sampingan', 'INCOME', 'SHARED', 'TRUE'],
-              ['hadiah', 'Bonus & Hadiah', 'INCOME', 'SHARED', 'TRUE'],
-            ],
-          },
-          {
-            range: 'BUDGETS!A1:C1',
-            values: [['category_key', 'month_key', 'monthly_limit']],
-          },
-          {
-            range: 'GOALS!A1:J1',
-            values: [[
-              'goal_id', 'title', 'target_amount', 'current_amount', 'default_wallet_id',
-              'status', 'created_by', 'created_at', 'updated_at', 'target_date_hint',
-            ]],
-          },
+          { range: `WALLETS!A1:J${walletRows.length}`, values: walletRows },
+          { range: `TRANSACTIONS!A1:R${txRows.length}`, values: txRows },
+          { range: `CATEGORIES!A1:E${catRows.length}`, values: catRows },
+          { range: `BUDGETS!A1:C${budgetRows.length}`, values: budgetRows },
+          { range: `GOALS!A1:J${goalRows.length}`, values: goalRows },
           {
             range: 'AUDIT_LOG!A1:E1',
             values: [['timestamp', 'actor_id', 'action', 'target_id', 'detail']],
@@ -191,11 +215,19 @@ Deno.serve(async (req) => {
   const action = String(body.action || '');
 
   if (action === 'start') {
-    if (!clientId) return jsonResp({ error: 'GOOGLE_OAUTH_CLIENT_ID belum dikonfigurasi di Supabase Secrets.' }, 500);
+    if (!clientId || !encKey) {
+      return jsonResp(
+        { error: 'GOOGLE_OAUTH_CLIENT_ID / GOOGLE_TOKEN_ENCRYPTION_KEY belum dikonfigurasi di Supabase Secrets.' },
+        500
+      );
+    }
     const redirectUri = String(body.redirect_uri || '').trim();
     if (!redirectUri) return jsonResp({ error: 'redirect_uri wajib diisi.' }, 400);
     const migrateFlag = body.migrate_from_trial ? '1' : '0';
-    const state = btoa(JSON.stringify({ fam: prof.family_id, mig: migrateFlag, ts: Date.now() }));
+    const state = await signOAuthState(
+      { fam: prof.family_id, uid, mig: migrateFlag, ts: Date.now() },
+      encKey
+    );
     const authUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
     authUrl.searchParams.set('client_id', clientId);
     authUrl.searchParams.set('redirect_uri', redirectUri);
@@ -213,8 +245,24 @@ Deno.serve(async (req) => {
     }
     const code = String(body.code || '').trim();
     const redirectUri = String(body.redirect_uri || '').trim();
-    const migrateFromTrial = Boolean(body.migrate_from_trial);
+    const stateRaw = String(body.state || '').trim();
+    let migrateFromTrial = Boolean(body.migrate_from_trial);
     if (!code || !redirectUri) return jsonResp({ error: 'Parameter code & redirect_uri wajib diisi.' }, 400);
+
+    // Verifikasi tanda tangan HMAC state untuk mencegah CSRF
+    if (stateRaw) {
+      const verified = await verifyOAuthState<{ fam?: string; uid?: string; mig?: string; ts?: number }>(
+        stateRaw,
+        encKey
+      );
+      if (!verified || verified.fam !== prof.family_id || verified.uid !== uid) {
+        return jsonResp(
+          { error: 'Token keamanan OAuth (state) tidak valid atau kedaluwarsa. Ulangi proses hubungkan Google Drive.' },
+          400
+        );
+      }
+      migrateFromTrial = verified.mig !== '0';
+    }
 
     try {
       const tokens = await exchangeGoogleAuthCode({ code, redirectUri, clientId, clientSecret });
@@ -231,53 +279,105 @@ Deno.serve(async (req) => {
         // fallback ke email Supabase
       }
 
+      // Kumpulkan seluruh data Mode Uji Coba (dompet + saldo riil, kategori, anggaran, target, transaksi aktif)
+      let seed: TrialMigrationSeed | null = null;
+      let migratedCount = 0;
+      if (migrateFromTrial) {
+        const [wRes, cRes, bRes, gRes, tRes] = await Promise.all([
+          admin.from('trial_wallets').select('*').eq('family_id', prof.family_id).order('created_at', { ascending: true }),
+          admin.from('trial_categories').select('*').eq('family_id', prof.family_id).order('created_at', { ascending: true }),
+          admin.from('trial_budgets').select('*').eq('family_id', prof.family_id),
+          admin.from('trial_goals').select('*').eq('family_id', prof.family_id).order('created_at', { ascending: true }),
+          admin
+            .from('trial_transactions')
+            .select('*')
+            .eq('family_id', prof.family_id)
+            .eq('is_archived', false)
+            .order('occurred_at', { ascending: true }),
+        ]);
+
+        const trialWallets = wRes.data || [];
+        const fallbackWalletId = trialWallets[0]?.id || 'w_shared_1';
+
+        const walletRows = trialWallets.map((w) => [
+          w.id,
+          w.name || 'Dompet',
+          w.ownership_type === 'PERSONAL' ? 'PERSONAL' : 'SHARED',
+          w.owner_user_id || uid,
+          w.currency || 'IDR',
+          Number(w.initial_balance || 0),
+          Number(w.current_balance || 0),
+          w.status || 'ACTIVE',
+          w.created_at || new Date().toISOString(),
+          w.updated_at || new Date().toISOString(),
+        ]);
+
+        const catRows = (cRes.data || []).map((c) => [
+          c.category_key,
+          c.label,
+          c.kind === 'INCOME' ? 'INCOME' : 'EXPENSE',
+          c.ownership_scope === 'PERSONAL' ? 'PERSONAL' : 'SHARED',
+          c.is_active === false ? 'FALSE' : 'TRUE',
+        ]);
+
+        const budgetRows = (bRes.data || []).map((b) => [
+          b.category_key,
+          b.month_key,
+          Number(b.monthly_limit || 0),
+        ]);
+
+        const goalRows = (gRes.data || []).map((g) => [
+          g.id,
+          g.title,
+          Number(g.target_amount || 0),
+          Number(g.current_amount || 0),
+          g.default_wallet_id || '',
+          g.status || 'ACTIVE',
+          g.created_by || uid,
+          g.created_at || new Date().toISOString(),
+          g.updated_at || new Date().toISOString(),
+          g.target_date_hint || '',
+        ]);
+
+        const txRows = (tRes.data || []).map((t) => [
+          t.id,
+          t.idempotency_key || t.id,
+          t.tx_type,
+          t.wallet_id || fallbackWalletId,
+          t.to_wallet_id || '',
+          t.goal_id || '',
+          t.category_key || 'lainnya',
+          Number(t.amount || 0),
+          t.occurred_at,
+          t.month_key || String(t.occurred_at || '').slice(0, 7),
+          t.note || '',
+          '',
+          '',
+          t.user_id,
+          t.created_by_name || 'Anggota',
+          t.created_at,
+          'FALSE',
+          '',
+        ]);
+
+        seed = {
+          wallets: walletRows,
+          categories: catRows,
+          budgets: budgetRows,
+          goals: goalRows,
+          transactions: txRows,
+        };
+        migratedCount = txRows.length;
+      }
+
       const famObj = Array.isArray(prof.families) ? prof.families[0] : prof.families;
       const familyName = String((famObj as { name?: string } | null)?.name || 'Keluarga Sakuruma');
       const { spreadsheetId, receiptFolderId } = await createSakurumaDriveWorkspace(
         tokens.access_token,
         familyName,
-        uid
+        uid,
+        seed
       );
-
-      // Opsional: migrasikan transaksi uji coba yang aktif ke tab TRANSACTIONS Spreadsheet baru
-      let migratedCount = 0;
-      if (migrateFromTrial) {
-        const { data: trialTxs } = await admin
-          .from('trial_transactions')
-          .select('*')
-          .eq('family_id', prof.family_id)
-          .eq('is_archived', false)
-          .order('occurred_at', { ascending: true });
-
-        if (trialTxs && trialTxs.length > 0) {
-          const rows = trialTxs.map((t) => [
-            t.id,
-            t.idempotency_key || t.id,
-            t.tx_type,
-            'w_shared_1',
-            t.tx_type === 'TRANSFER' ? 'w_personal_1' : '',
-            '',
-            t.category_key || 'lainnya',
-            Number(t.amount || 0),
-            t.occurred_at,
-            t.month_key || String(t.occurred_at || '').slice(0, 7),
-            t.note || '',
-            '',
-            '',
-            t.user_id,
-            t.created_by_name || 'Anggota',
-            t.created_at,
-            'FALSE',
-            '',
-          ]);
-          await googleFetch(
-            tokens.access_token,
-            `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/TRANSACTIONS!A2:append?valueInputOption=USER_ENTERED`,
-            { method: 'POST', body: JSON.stringify({ values: rows }) }
-          );
-          migratedCount = rows.length;
-        }
-      }
 
       const { cipherB64, ivB64 } = await encryptSecret(tokens.refresh_token, encKey);
       const { error: upsertErr } = await admin.from('family_google_connections').upsert({
@@ -293,7 +393,7 @@ Deno.serve(async (req) => {
       });
       if (upsertErr) throw new Error(upsertErr.message);
 
-      await admin
+      const { error: famErr } = await admin
         .from('families')
         .update({
           storage_mode: 'BYO_OAUTH_DRIVE',
@@ -301,6 +401,7 @@ Deno.serve(async (req) => {
           receipt_folder_id: receiptFolderId,
         })
         .eq('id', prof.family_id);
+      if (famErr) throw new Error(famErr.message);
 
       return jsonResp({
         ok: true,
@@ -315,8 +416,18 @@ Deno.serve(async (req) => {
   }
 
   if (action === 'disconnect') {
-    await admin.from('family_google_connections').delete().eq('family_id', prof.family_id);
-    await admin.from('families').update({ storage_mode: 'TRIAL' }).eq('id', prof.family_id);
+    const { error: delErr } = await admin
+      .from('family_google_connections')
+      .delete()
+      .eq('family_id', prof.family_id);
+    if (delErr) return jsonResp({ error: delErr.message }, 500);
+
+    const { error: updErr } = await admin
+      .from('families')
+      .update({ storage_mode: 'TRIAL' })
+      .eq('id', prof.family_id);
+    if (updErr) return jsonResp({ error: updErr.message }, 500);
+
     return jsonResp({ ok: true, storage_mode: 'TRIAL' });
   }
 
