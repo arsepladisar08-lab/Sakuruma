@@ -1,5 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import {
   fetchMySupabaseProfile,
@@ -8,16 +7,9 @@ import {
   signUpSupabaseEmail,
 } from '../lib/supabaseClient';
 import { mapSupabaseProfile } from '../lib/profileMapper';
-import {
-  DEV_BYPASS_PRESETS,
-  type DevBypassPresetId,
-  activateDevBypass,
-  isDevBypassShortcut,
-  recordSecretTap,
-} from '../lib/devBypass';
 import { SakurumaLogo } from '../components/ui/SakurumaLogo';
 import { MatIcon, PocketWalletIllustration } from '../components/ui/StitchGraphics';
-import { EASE_PREMIUM, SegmentedTabs } from '../components/ui/MotionPrimitives';
+import { SegmentedTabs } from '../components/ui/MotionPrimitives';
 import { PWAInstallButton } from '../components/pwa/PwaControls';
 import { AutoCycleCardStack, type AutoCycleCardItem } from '../components/ui/AutoCycleCardStack';
 
@@ -55,7 +47,7 @@ const LOGIN_HIGHLIGHT_CARDS: AutoCycleCardItem[] = [
 ];
 
 export function LoginPage() {
-  const { loginSuccess, theme, toggleTheme, showToast } = useApp();
+  const { loginSuccess, theme, toggleTheme } = useApp();
   const [authTab, setAuthTab] = useState<'login' | 'signup'>('login');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -64,45 +56,8 @@ export function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
-  const [devModalOpen, setDevModalOpen] = useState(false);
-  const secretTapTimestampsRef = useRef<number[]>([]);
 
   const isSignup = authTab === 'signup';
-
-  const handleLogoSecretTap = useCallback(() => {
-    const result = recordSecretTap(secretTapTimestampsRef.current, Date.now());
-    secretTapTimestampsRef.current = result.timestamps;
-    if (result.unlocked) {
-      setDevModalOpen(true);
-    }
-  }, []);
-
-  const handleDevBypassLogin = useCallback(
-    (presetId: DevBypassPresetId) => {
-      const { token, profile } = activateDevBypass(presetId);
-      setDevModalOpen(false);
-      setError(null);
-      setInfo(null);
-      loginSuccess(token, profile);
-      showToast(`Masuk sebagai ${profile.display_name} (Sandbox Lokal).`, 'info');
-    },
-    [loginSuccess, showToast]
-  );
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (isDevBypassShortcut(event)) {
-        event.preventDefault();
-        setDevModalOpen((open) => !open);
-        return;
-      }
-      if (event.key === 'Escape') {
-        setDevModalOpen(false);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -179,11 +134,7 @@ export function LoginPage() {
       {/* Left Panel: Warm Editorial Showcase (Stitch 1:1) */}
       <section className="bg-dot-warm relative flex flex-col justify-between overflow-hidden border-b border-line bg-elevated/60 px-4 pb-5 pt-6 lg:col-span-7 lg:border-b-0 lg:border-r lg:px-12 lg:py-12">
         <div className="relative z-10 flex items-center gap-2.5 pr-12 lg:gap-3 lg:pr-0">
-          <div
-            onClick={handleLogoSecretTap}
-            data-testid="sakuruma-brand-badge"
-            className="flex h-10 w-10 shrink-0 select-none items-center justify-center rounded-2xl bg-accent text-accent-on shadow-sm lg:h-11 lg:w-11"
-          >
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent text-accent-on shadow-sm lg:h-11 lg:w-11">
             <SakurumaLogo className="h-5 w-5 lg:h-6 lg:w-6" />
           </div>
           <div className="flex flex-col">
@@ -377,96 +328,13 @@ export function LoginPage() {
             <a href="/privacy.html" target="_blank" rel="noopener noreferrer" className="font-semibold text-accent hover:underline">
               Kebijakan Privasi
             </a>{' '}
-            Sakuruma.
+            Sakuruma.{' '}
+            <a href="/panduan.html" target="_blank" rel="noopener noreferrer" className="font-semibold text-ink underline decoration-line underline-offset-2 hover:text-accent">
+              Baca Panduan
+            </a>
           </p>
         </main>
       </section>
-
-      <AnimatePresence>
-        {devModalOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18, ease: EASE_PREMIUM }}
-            onClick={() => setDevModalOpen(false)}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[3px]"
-          >
-            <motion.div
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="dev-bypass-title"
-              data-testid="dev-bypass-modal"
-              initial={{ opacity: 0, scale: 0.94, y: 12 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 8 }}
-              transition={{ duration: 0.22, ease: EASE_PREMIUM }}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-[400px] overflow-hidden rounded-3xl border border-line bg-surface p-5 shadow-xl"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-pastel-sky-line bg-pastel-sky text-pastel-sky-ink">
-                    <MatIcon name="terminal" size={20} />
-                  </div>
-                  <div>
-                    <h3 id="dev-bypass-title" className="text-base font-bold tracking-tight text-ink">
-                      Akses Developer
-                    </h3>
-                    <p className="text-[11px] font-medium text-muted">
-                      Sandbox Lokal · Memori Sementara
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setDevModalOpen(false)}
-                  aria-label="Tutup panel akses developer"
-                  className="tactile flex h-9 w-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-elevated hover:text-ink"
-                >
-                  <MatIcon name="close" size={18} />
-                </button>
-              </div>
-
-              <p className="mt-3 rounded-2xl border border-line bg-elevated/70 px-3.5 py-2.5 text-xs leading-relaxed text-muted">
-                Masuk instan tanpa autentikasi server. Seluruh data berjalan di simulasi lokal dan tidak mengubah Supabase atau Google Sheets.
-              </p>
-
-              <div className="mt-4 flex flex-col gap-2.5">
-                {DEV_BYPASS_PRESETS.map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    data-testid={`dev-bypass-preset-${preset.id}`}
-                    onClick={() => handleDevBypassLogin(preset.id)}
-                    className="tactile group flex w-full items-center gap-3 rounded-2xl border border-line bg-surface p-3 text-left transition-colors hover:border-accent/40 hover:bg-elevated/60"
-                  >
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent transition-transform group-hover:scale-105">
-                      <MatIcon name={preset.icon} size={20} />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-semibold text-ink">{preset.label}</span>
-                        <span className="text-[10px] font-bold tracking-wider text-accent">
-                          {preset.badge}
-                        </span>
-                      </div>
-                      <p className="mt-0.5 text-xs leading-snug text-muted">
-                        {preset.description}
-                      </p>
-                    </div>
-                    <MatIcon
-                      name="chevron_right"
-                      size={18}
-                      className="shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-accent"
-                    />
-                  </button>
-                ))}
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </div>
   );
 }

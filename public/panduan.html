@@ -1,0 +1,1172 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Panduan Resmi Sakuruma — Keuangan Keluarga yang Tenang & Rapi</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root,
+    [data-theme="light"] {
+      --bg-canvas: #FAF7F2;
+      --bg-surface: #FFFFFF;
+      --bg-elevated: #F3EDE4;
+      --text-primary: #231F1C;
+      --text-secondary: #5C544D;
+      --border-subtle: #E2D9CE;
+      --accent-primary: #AE421F;
+      --accent-on: #FFFFFF;
+      --accent-soft: #FBEAE3;
+      --income: #1E6F50;
+      --income-bg: #EBF6F0;
+      --warning: #9A5B00;
+      --warning-bg: #FDF6E7;
+      --sky: #1E5A8A;
+      --sky-bg: #EDF4FB;
+      --lavender: #5A4099;
+      --lavender-bg: #F3EFFA;
+      --shadow-card: 0 2px 12px rgba(35, 31, 28, 0.05);
+    }
+
+    [data-theme="dark"] {
+      --bg-canvas: #191715;
+      --bg-surface: #221F1D;
+      --bg-elevated: #2C2825;
+      --text-primary: #F5EFE8;
+      --text-secondary: #BFB5AA;
+      --border-subtle: rgba(255, 255, 255, 0.1);
+      --accent-primary: #E57A54;
+      --accent-on: #191715;
+      --accent-soft: #3A261F;
+      --income: #5CD6A3;
+      --income-bg: #192F27;
+      --warning: #F5B951;
+      --warning-bg: #332917;
+      --sky: #7EC0F2;
+      --sky-bg: #1B2936;
+      --lavender: #B8A3F5;
+      --lavender-bg: #272136;
+      --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 10px 26px rgba(0, 0, 0, 0.42);
+    }
+
+    html {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      scroll-behavior: smooth;
+    }
+
+    body {
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      transition: background-color 220ms ease, color 220ms ease;
+    }
+
+    .surface-card {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-card);
+    }
+
+    .elevated-box {
+      background-color: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .text-ink { color: var(--text-primary); }
+    .text-muted { color: var(--text-secondary); }
+    .text-accent { color: var(--accent-primary); }
+    .bg-accent { background-color: var(--accent-primary); color: var(--accent-on); }
+    .bg-accent-soft { background-color: var(--accent-soft); color: var(--accent-primary); }
+    .border-line { border-color: var(--border-subtle); }
+
+    .dot-pattern {
+      background-image: radial-gradient(rgba(174, 66, 31, 0.14) 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+
+    [data-theme="dark"] .dot-pattern {
+      background-image: radial-gradient(rgba(229, 122, 84, 0.14) 1px, transparent 1px);
+    }
+
+    .tab-btn[aria-selected="true"] {
+      background-color: var(--accent-primary);
+      color: var(--accent-on);
+      border-color: transparent;
+    }
+
+    .tab-btn[aria-selected="false"] {
+      background-color: var(--bg-surface);
+      color: var(--text-secondary);
+      border-color: var(--border-subtle);
+    }
+
+    .tab-btn[aria-selected="false"]:hover {
+      color: var(--text-primary);
+      background-color: var(--bg-elevated);
+    }
+
+    .faq-content {
+      display: grid;
+      grid-template-rows: 0fr;
+      transition: grid-template-rows 220ms ease;
+    }
+
+    .faq-item[data-open="true"] .faq-content {
+      grid-template-rows: 1fr;
+    }
+
+    .faq-item[data-open="true"] .faq-chevron {
+      transform: rotate(180deg);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-[#AE421F]/20">
+  <!-- Sticky Top Navigation -->
+  <header class="sticky top-0 z-40 border-b border-line backdrop-blur-md" style="background-color: color-mix(in srgb, var(--bg-canvas) 88%, transparent);">
+    <div class="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+      <a href="#beranda" class="flex items-center gap-2.5 focus:outline-none">
+        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent shadow-sm" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 10.5L12 3l9 7.5" />
+            <path d="M5 9.5V19a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9.5" />
+            <circle cx="12" cy="14" r="2.2" />
+          </svg>
+        </span>
+        <div class="flex flex-col leading-tight">
+          <span class="text-sm font-extrabold tracking-tight text-ink">Sakuruma</span>
+          <span class="text-[11px] font-medium text-muted">Pusat Panduan</span>
+        </div>
+      </a>
+
+      <nav aria-label="Navigasi utama panduan" class="hidden items-center gap-1 md:flex">
+        <a href="#mulai-cepat" class="rounded-full px-3.5 py-2 text-xs font-semibold text-muted transition hover:bg-[var(--bg-elevated)] hover:text-ink">Mulai Cepat</a>
+        <a href="#fitur-inti" class="rounded-full px-3.5 py-2 text-xs font-semibold text-muted transition hover:bg-[var(--bg-elevated)] hover:text-ink">Panduan Fitur</a>
+        <a href="#penyimpanan" class="rounded-full px-3.5 py-2 text-xs font-semibold text-muted transition hover:bg-[var(--bg-elevated)] hover:text-ink">Penyimpanan Data</a>
+        <a href="#pasang-pwa" class="rounded-full px-3.5 py-2 text-xs font-semibold text-muted transition hover:bg-[var(--bg-elevated)] hover:text-ink">Pasang di HP</a>
+        <a href="#faq" class="rounded-full px-3.5 py-2 text-xs font-semibold text-muted transition hover:bg-[var(--bg-elevated)] hover:text-ink">FAQ</a>
+      </nav>
+
+      <div class="flex items-center gap-2">
+        <a href="/" class="bg-accent hidden min-h-[38px] items-center gap-1.5 rounded-full px-4 text-xs font-bold shadow-sm transition hover:opacity-95 sm:inline-flex"><span>Buka Aplikasi</span><i data-lucide="arrow-up-right" class="h-3.5 w-3.5"></i></a>
+        <button id="theme-toggle" type="button" aria-label="Ganti tema terang atau gelap" class="surface-card inline-flex h-10 w-10 items-center justify-center rounded-full text-ink transition hover:opacity-90">
+          <i data-lucide="moon" id="theme-icon-moon" class="h-4 w-4"></i>
+          <i data-lucide="sun" id="theme-icon-sun" class="hidden h-4 w-4"></i>
+        </button>
+        <button id="mobile-menu-btn" type="button" aria-label="Buka menu navigasi" aria-expanded="false" class="surface-card inline-flex h-10 w-10 items-center justify-center rounded-full text-ink md:hidden">
+          <i data-lucide="menu" class="h-4 w-4"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Dropdown Nav -->
+    <div id="mobile-nav" class="hidden border-t border-line px-4 py-3 md:hidden" style="background-color: var(--bg-surface);">
+      <div class="flex flex-col gap-1">
+        <a href="#mulai-cepat" class="mobile-nav-link rounded-xl px-3 py-2.5 text-sm font-semibold text-ink hover:bg-[var(--bg-elevated)]">Mulai Cepat (4 Langkah)</a>
+        <a href="#fitur-inti" class="mobile-nav-link rounded-xl px-3 py-2.5 text-sm font-semibold text-ink hover:bg-[var(--bg-elevated)]">Panduan Fitur Utama</a>
+        <a href="#penyimpanan" class="mobile-nav-link rounded-xl px-3 py-2.5 text-sm font-semibold text-ink hover:bg-[var(--bg-elevated)]">3 Mode Penyimpanan Data</a>
+        <a href="#pasang-pwa" class="mobile-nav-link rounded-xl px-3 py-2.5 text-sm font-semibold text-ink hover:bg-[var(--bg-elevated)]">Pasang Aplikasi (PWA)</a>
+        <a href="#faq" class="mobile-nav-link rounded-xl px-3 py-2.5 text-sm font-semibold text-ink hover:bg-[var(--bg-elevated)]">Pertanyaan Umum (FAQ)</a>
+        <a href="/" class="bg-accent mt-1 inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-sm font-bold">Buka Aplikasi Sakuruma</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="beranda" class="mx-auto flex max-w-6xl flex-col gap-14 px-4 pb-20 pt-8 sm:px-6 sm:pt-12">
+    <!-- HERO SECTION -->
+    <section class="dot-pattern surface-card relative overflow-hidden rounded-[28px] p-6 sm:p-10">
+      <div class="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
+        <div class="flex flex-col gap-5 lg:col-span-7">
+          <div class="inline-flex w-fit items-center gap-2 rounded-full bg-accent-soft px-3.5 py-1.5 text-xs font-bold">
+            <i data-lucide="sparkles" class="h-3.5 w-3.5"></i>
+            <span>Panduan Resmi Pengguna Sakuruma</span>
+          </div>
+
+          <h1 class="text-3xl font-extrabold tracking-tight text-ink sm:text-4xl sm:leading-[1.15]">
+            Atur keuangan keluarga jadi <span class="text-accent">tenang, rapi, dan transparan</span> dalam 5 menit.
+          </h1>
+
+          <p class="max-w-xl text-sm leading-relaxed text-muted sm:text-base">
+            Temukan langkah cepat mulai dari Mode Uji Coba gratis, memisahkan pos bersama dan pribadi, menghubungkan 1-klik ke Google Drive pribadi, hingga memasang Sakuruma di HP dan tablet.
+          </p>
+
+          <!-- Real-Time Guide Search -->
+          <div class="relative max-w-lg">
+            <i data-lucide="search" class="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"></i>
+            <input
+              id="guide-search"
+              type="search"
+              placeholder="Cari panduan: PIN, Google Drive, PWA, Swipe, Anggaran..."
+              aria-label="Cari topik panduan Sakuruma"
+              class="surface-card min-h-[50px] w-full rounded-2xl pl-11 pr-24 text-sm text-ink placeholder:text-muted focus:border-[var(--accent-primary)] focus:outline-none"
+            />
+            <button
+              id="clear-search-btn"
+              type="button"
+              class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 rounded-xl bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-semibold text-ink hover:opacity-90"
+            >
+              Reset
+            </button>
+          </div>
+
+          <!-- Quick Topic Chips -->
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-semibold text-muted">Populer:</span>
+            <button type="button" data-search-chip="Drive" class="search-chip rounded-full border border-line bg-[var(--bg-surface)] px-3 py-1 text-xs font-semibold text-ink transition hover:border-[var(--accent-primary)] hover:text-accent">1-Klik Google Drive</button>
+            <button type="button" data-search-chip="PWA" class="search-chip rounded-full border border-line bg-[var(--bg-surface)] px-3 py-1 text-xs font-semibold text-ink transition hover:border-[var(--accent-primary)] hover:text-accent">Install di HP</button>
+            <button type="button" data-search-chip="PIN" class="search-chip rounded-full border border-line bg-[var(--bg-surface)] px-3 py-1 text-xs font-semibold text-ink transition hover:border-[var(--accent-primary)] hover:text-accent">Kunci PIN 6 Digit</button>
+            <button type="button" data-search-chip="Swipe" class="search-chip rounded-full border border-line bg-[var(--bg-surface)] px-3 py-1 text-xs font-semibold text-ink transition hover:border-[var(--accent-primary)] hover:text-accent">Swipe Draft</button>
+          </div>
+        </div>
+
+        <!-- Right Visual: Interactive Mini Card Preview (Sakuruma Signature Bank & E-Wallet Stack) -->
+        <div class="lg:col-span-5">
+          <div class="relative mx-auto max-w-sm">
+            <div class="rounded-[24px] p-5 text-white shadow-xl transition-transform duration-300" style="background: linear-gradient(135deg, #003D7A 0%, #005AA7 55%, #0B74C4 100%);">
+              <div class="flex items-start justify-between">
+                <span class="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-semibold backdrop-blur-sm">
+                  <i data-lucide="users" class="h-3 w-3"></i>
+                  <span>Pos Bersama</span>
+                </span>
+                <div class="text-right">
+                  <div class="text-base font-black tracking-tight">BCA</div>
+                  <div class="text-[10px] text-white/75">Bank Central Asia</div>
+                </div>
+              </div>
+              <div class="mt-5 flex items-center justify-between">
+                <div class="h-6 w-9 rounded-md border border-amber-200/50" style="background: linear-gradient(135deg, #F8E3A3, #D9B15F);"></div>
+                <span class="font-mono text-[11px] tracking-widest text-white/75">•••• SAKURUMA</span>
+              </div>
+              <div class="mt-4">
+                <div class="text-[11px] font-semibold uppercase tracking-wider text-white/75">BCA Belanja Keluarga</div>
+                <div class="mt-0.5 text-2xl font-extrabold tabular-nums">Rp 6.450.000</div>
+              </div>
+            </div>
+
+            <div class="surface-card -mt-4 ml-6 rounded-2xl p-4 shadow-lg">
+              <div class="flex items-center justify-between text-xs font-bold text-ink">
+                <span class="inline-flex items-center gap-1.5">
+                  <span class="inline-flex h-6 w-6 items-center justify-center rounded-lg" style="background-color: var(--income-bg); color: var(--income);">
+                    <i data-lucide="activity" class="h-3.5 w-3.5"></i>
+                  </span>
+                  <span>Anggaran Belanja Dapur</span>
+                </span>
+                <span style="color: var(--income);">Aman · 38%</span>
+              </div>
+              <div class="relative mt-2.5 h-2.5 w-full rounded-full" style="background-color: var(--bg-elevated);">
+                <div class="h-full w-[38%] rounded-full" style="background-color: var(--income);"></div>
+                <div title="Penanda posisi hari ini" class="absolute -top-1 bottom-[-4px] left-[42%] w-[2.5px] rounded-full" style="background-color: var(--text-primary);"></div>
+              </div>
+              <div class="mt-1.5 flex items-center justify-between text-[11px] text-muted">
+                <span>Penanda vertikal = posisi hari ini</span>
+                <span class="font-semibold text-ink">Sesuai jadwal</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Search Results Banner (Shown when searching) -->
+      <div id="search-summary" class="mt-6 hidden rounded-2xl border border-line px-4 py-3 text-xs font-semibold text-ink" style="background-color: var(--bg-elevated);"></div>
+    </section>
+
+    <!-- SECTION 1: MULAI CEPAT (4 LANGKAH + CHECKLIST PROGRES INTERAKTIF) -->
+    <section id="mulai-cepat" class="scroll-mt-24 flex flex-col gap-5">
+      <div class="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-accent">Langkah Pertama</span>
+          <h2 class="mt-1 text-2xl font-extrabold tracking-tight text-ink">Mulai Cepat dalam 4 Langkah</h2>
+          <p class="mt-1 text-sm text-muted">Centang langkah yang sudah kamu selesaikan—progresmu tersimpan otomatis di browser ini.</p>
+        </div>
+
+        <div class="surface-card flex items-center gap-3 rounded-2xl px-4 py-2.5">
+          <div class="flex flex-col">
+            <span class="text-[11px] font-semibold text-muted">Progres Persiapan</span>
+            <span id="checklist-progress-text" class="text-sm font-extrabold text-ink tabular-nums">0 dari 4 selesai</span>
+          </div>
+          <div class="h-2.5 w-24 overflow-hidden rounded-full" style="background-color: var(--bg-elevated);">
+            <div id="checklist-progress-bar" class="h-full w-0 rounded-full bg-accent transition-all duration-300"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <!-- Step 1 -->
+        <article class="searchable-card surface-card flex flex-col justify-between gap-4 rounded-2xl p-5" data-keywords="daftar masuk akun uji coba trial 100 transaksi gratis google">
+          <div class="flex items-start justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-sm font-extrabold">1</span>
+              <div>
+                <h3 class="text-base font-bold text-ink">Masuk &amp; Coba Mode Uji Coba</h3>
+                <p class="text-xs text-muted">Tanpa setup awal, langsung aktif 100 transaksi</p>
+              </div>
+            </div>
+            <button type="button" data-step-check="step-1" aria-pressed="false" class="step-check-btn inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-line px-3 text-xs font-semibold text-muted transition hover:border-[var(--accent-primary)] hover:text-ink">
+              <i data-lucide="circle" class="check-icon h-4 w-4"></i>
+              <span class="check-label">Tandai</span>
+            </button>
+          </div>
+          <p class="text-sm leading-relaxed text-muted">
+            Buka Sakuruma dan masuk memakai <strong class="text-ink">Email</strong> atau <strong class="text-ink">Masuk dengan Google</strong>. Akun baru otomatis masuk ke <strong class="text-ink">Mode Uji Coba</strong> (kuota 100 transaksi tersimpan aman di cloud) agar kamu bisa langsung mencoba semua menu tanpa perlu menyiapkan Google Sheets dulu.
+          </p>
+        </article>
+
+        <!-- Step 2 -->
+        <article class="searchable-card surface-card flex flex-col justify-between gap-4 rounded-2xl p-5" data-keywords="rumah tangga keluarga pasangan undang kode gabung suami istri">
+          <div class="flex items-start justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-extrabold" style="background-color: var(--income-bg); color: var(--income);">2</span>
+              <div>
+                <h3 class="text-base font-bold text-ink">Buat Rumah Tangga &amp; Ajak Pasangan</h3>
+                <p class="text-xs text-muted">Sinkron otomatis lewat Kode Keluarga</p>
+              </div>
+            </div>
+            <button type="button" data-step-check="step-2" aria-pressed="false" class="step-check-btn inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-line px-3 text-xs font-semibold text-muted transition hover:border-[var(--accent-primary)] hover:text-ink">
+              <i data-lucide="circle" class="check-icon h-4 w-4"></i>
+              <span class="check-label">Tandai</span>
+            </button>
+          </div>
+          <p class="text-sm leading-relaxed text-muted">
+            Buat nama rumah tanggamu (mis. <em>Keluarga Raka &amp; Dinda</em>), lalu bagikan <strong class="text-ink">Kode Undangan Keluarga</strong> ke pasangan. Begitu pasangan bergabung, seluruh <strong class="text-ink">Pos Bersama</strong>, target tabungan, dan ruang refleksi langsung tersinkron dua arah.
+          </p>
+        </article>
+
+        <!-- Step 3 -->
+        <article class="searchable-card surface-card flex flex-col justify-between gap-4 rounded-2xl p-5" data-keywords="dompet bank e-wallet bca mandiri bri bni bsi jago seabank gopay ovo dana shopeepay tunai">
+          <div class="flex items-start justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-extrabold" style="background-color: var(--sky-bg); color: var(--sky);">3</span>
+              <div>
+                <h3 class="text-base font-bold text-ink">Tambahkan Dompet Bank &amp; E-Wallet</h3>
+                <p class="text-xs text-muted">Deteksi otomatis 20+ identitas bank &amp; e-wallet</p>
+              </div>
+            </div>
+            <button type="button" data-step-check="step-3" aria-pressed="false" class="step-check-btn inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-line px-3 text-xs font-semibold text-muted transition hover:border-[var(--accent-primary)] hover:text-ink">
+              <i data-lucide="circle" class="check-icon h-4 w-4"></i>
+              <span class="check-label">Tandai</span>
+            </button>
+          </div>
+          <p class="text-sm leading-relaxed text-muted">
+            Buka menu <strong class="text-ink">Dompet</strong> → ketuk <strong class="text-ink">Tambah Dompet</strong>. Cukup ketik nama seperti <em>BCA Bersama</em>, <em>GoPay Suami</em>, <em>ShopeePay</em>, atau <em>Tunai Rumah</em>—Sakuruma otomatis mengubah tampilan kartu sesuai warna &amp; identitas bank/e-wallet aslinya.
+          </p>
+        </article>
+
+        <!-- Step 4 -->
+        <article class="searchable-card surface-card flex flex-col justify-between gap-4 rounded-2xl p-5" data-keywords="pwa install pasang hp tablet pin 6 digit kunci keamanan privasi">
+          <div class="flex items-start justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-extrabold" style="background-color: var(--lavender-bg); color: var(--lavender);">4</span>
+              <div>
+                <h3 class="text-base font-bold text-ink">Pasang di Layar HP &amp; Aktifkan PIN</h3>
+                <p class="text-xs text-muted">Akses 1-tap seperti aplikasi native + kunci lokal</p>
+              </div>
+            </div>
+            <button type="button" data-step-check="step-4" aria-pressed="false" class="step-check-btn inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-line px-3 text-xs font-semibold text-muted transition hover:border-[var(--accent-primary)] hover:text-ink">
+              <i data-lucide="circle" class="check-icon h-4 w-4"></i>
+              <span class="check-label">Tandai</span>
+            </button>
+          </div>
+          <p class="text-sm leading-relaxed text-muted">
+            Pasang Sakuruma ke layar utama HP atau tablet (<a href="#pasang-pwa" class="font-semibold text-accent underline">lihat cara pasang</a>), lalu aktifkan <strong class="text-ink">Kunci PIN 6 Digit</strong> di pengaturan agar catatan keuangan tetap aman meski perangkat dipakai bergantian di rumah.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <!-- SECTION 2: PANDUAN FITUR UTAMA (INTERACTIVE TABS) -->
+    <section id="fitur-inti" class="scroll-mt-24 flex flex-col gap-5">
+      <div>
+        <span class="text-xs font-bold uppercase tracking-wider text-accent">Kenali Setiap Menu</span>
+        <h2 class="mt-1 text-2xl font-extrabold tracking-tight text-ink">Panduan Fitur Utama Sakuruma</h2>
+        <p class="mt-1 text-sm text-muted">Pilih tab di bawah untuk mempelajari cara pakai dan tips terbaik di tiap halaman.</p>
+      </div>
+
+      <!-- Tab Bar -->
+      <div role="tablist" aria-label="Pilih kategori fitur Sakuruma" class="flex flex-wrap gap-2">
+        <button type="button" role="tab" aria-selected="true" data-feature-tab="dompet" class="tab-btn inline-flex min-h-[42px] items-center gap-2 rounded-full border px-4 text-xs font-bold transition">
+          <i data-lucide="wallet" class="h-4 w-4"></i>
+          <span>Dompet &amp; Transaksi</span>
+        </button>
+        <button type="button" role="tab" aria-selected="false" data-feature-tab="anggaran" class="tab-btn inline-flex min-h-[42px] items-center gap-2 rounded-full border px-4 text-xs font-bold transition">
+          <i data-lucide="pie-chart" class="h-4 w-4"></i>
+          <span>Anggaran &amp; Pace Marker</span>
+        </button>
+        <button type="button" role="tab" aria-selected="false" data-feature-tab="target" class="tab-btn inline-flex min-h-[42px] items-center gap-2 rounded-full border px-4 text-xs font-bold transition">
+          <i data-lucide="flag" class="h-4 w-4"></i>
+          <span>Target Tabungan</span>
+        </button>
+        <button type="button" role="tab" aria-selected="false" data-feature-tab="inbox" class="tab-btn inline-flex min-h-[42px] items-center gap-2 rounded-full border px-4 text-xs font-bold transition">
+          <i data-lucide="inbox" class="h-4 w-4"></i>
+          <span>Inbox Drafts (Swipe)</span>
+        </button>
+        <button type="button" role="tab" aria-selected="false" data-feature-tab="keluarga" class="tab-btn inline-flex min-h-[42px] items-center gap-2 rounded-full border px-4 text-xs font-bold transition">
+          <i data-lucide="heart-handshake" class="h-4 w-4"></i>
+          <span>Ruang Pasangan &amp; Keluarga</span>
+        </button>
+      </div>
+
+      <!-- Feature Tab Panels -->
+      <div id="feature-panel-container" class="searchable-card surface-card rounded-[24px] p-6 sm:p-8" data-keywords="dompet transaksi transfer struk anggaran pace marker target tabungan milestone inbox drafts swipe keluarga pasangan pertanyaan harian ular tangga refleksi roulette">
+        <!-- Rendered dynamically by JS for crisp state sync -->
+      </div>
+    </section>
+
+    <!-- SECTION 3: 3 MODE PENYIMPANAN DATA (PRIVASI & KEPEMILIKAN) -->
+    <section id="penyimpanan" class="scroll-mt-24 flex flex-col gap-5">
+      <div>
+        <span class="text-xs font-bold uppercase tracking-wider text-accent">Kendali Penuh Data</span>
+        <h2 class="mt-1 text-2xl font-extrabold tracking-tight text-ink">3 Mode Penyimpanan Data</h2>
+        <p class="mt-1 text-sm text-muted">Kamu bebas mulai dari yang paling praktis, lalu naik tingkat ke penyimpanan Google Drive pribadimu kapan saja.</p>
+      </div>
+
+      <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <!-- Mode 1: Trial -->
+        <article class="searchable-card surface-card flex flex-col justify-between gap-4 rounded-[22px] p-6" data-keywords="mode uji coba trial 100 transaksi gratis cloud mulai cepat">
+          <div class="flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+              <span class="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft">
+                <i data-lucide="zap" class="h-5 w-5"></i>
+              </span>
+              <span class="rounded-full px-2.5 py-1 text-[11px] font-bold" style="background-color: var(--bg-elevated); color: var(--text-secondary);">Otomatis Aktif</span>
+            </div>
+            <h3 class="text-lg font-extrabold text-ink">1. Mode Uji Coba</h3>
+            <p class="text-sm leading-relaxed text-muted">
+              Cocok untuk pengguna baru yang ingin langsung mencoba mencatat transaksi, anggaran, dan target tanpa konfigurasi apa pun.
+            </p>
+            <ul class="mt-1 flex flex-col gap-2 text-xs text-muted">
+              <li class="flex items-start gap-2"><i data-lucide="check" class="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent"></i><span>Kuota gratis hingga <strong class="text-ink">100 transaksi</strong> tersimpan lintas perangkat.</span></li>
+              <li class="flex items-start gap-2"><i data-lucide="check" class="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent"></i><span>Semua menu aktif: Dasbor, Dompet, Anggaran, Target, dan Ruang Keluarga.</span></li>
+            </ul>
+          </div>
+          <div class="rounded-xl px-3.5 py-2.5 text-xs font-semibold" style="background-color: var(--bg-elevated); color: var(--text-primary);">
+            Siap dalam 30 detik · Tanpa setup
+          </div>
+        </article>
+
+        <!-- Mode 2: 1-Klik Google Drive (Recommended) -->
+        <article class="searchable-card surface-card relative flex flex-col justify-between gap-4 rounded-[22px] p-6 ring-2 ring-[var(--accent-primary)]" data-keywords="1-klik google drive oauth drive.file privat struk spreadsheet otomatis rekomendasi">
+          <div class="flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+              <span class="inline-flex h-10 w-10 items-center justify-center rounded-xl" style="background-color: var(--income-bg); color: var(--income);">
+                <i data-lucide="hard-drive" class="h-5 w-5"></i>
+              </span>
+              <span class="rounded-full bg-accent px-3 py-1 text-[11px] font-bold">Direkomendasikan</span>
+            </div>
+            <h3 class="text-lg font-extrabold text-ink">2. 1-Klik Google Drive</h3>
+            <p class="text-sm leading-relaxed text-muted">
+              Jalur termudah untuk kepemilikan data penuh. Cukup 1 klik di menu <strong class="text-ink">Penyimpanan &amp; Akses</strong>, Sakuruma otomatis membuat Spreadsheet &amp; folder struk di Google Drive pribadimu.
+            </p>
+            <ul class="mt-1 flex flex-col gap-2 text-xs text-muted">
+              <li class="flex items-start gap-2"><i data-lucide="check" class="mt-0.5 h-3.5 w-3.5 shrink-0" style="color: var(--income);"></i><span>Memakai izin terbatas <code class="rounded bg-[var(--bg-elevated)] px-1 font-mono text-[11px]">drive.file</code>—hanya mengakses file milik Sakuruma, <strong>tidak membaca</strong> file pribadimu yang lain.</span></li>
+              <li class="flex items-start gap-2"><i data-lucide="check" class="mt-0.5 h-3.5 w-3.5 shrink-0" style="color: var(--income);"></i><span>Transaksi tanpa batas kuota &amp; foto struk tersimpan privat di Drive sendiri.</span></li>
+            </ul>
+          </div>
+          <div class="rounded-xl px-3.5 py-2.5 text-xs font-semibold" style="background-color: var(--income-bg); color: var(--income);">
+            Data 100% milik keluarga · Tanpa coding
+          </div>
+        </article>
+
+        <!-- Mode 3: BYO Apps Script -->
+        <article class="searchable-card surface-card flex flex-col justify-between gap-4 rounded-[22px] p-6" data-keywords="apps script gas byo sheets power user exec url manual">
+          <div class="flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+              <span class="inline-flex h-10 w-10 items-center justify-center rounded-xl" style="background-color: var(--sky-bg); color: var(--sky);">
+                <i data-lucide="terminal" class="h-5 w-5"></i>
+              </span>
+              <span class="rounded-full px-2.5 py-1 text-[11px] font-bold" style="background-color: var(--bg-elevated); color: var(--text-secondary);">Power User</span>
+            </div>
+            <h3 class="text-lg font-extrabold text-ink">3. Apps Script Pribadi</h3>
+            <p class="text-sm leading-relaxed text-muted">
+              Untuk pengguna tingkat lanjut yang ingin menjalankan backend Google Apps Script sendiri (<code class="font-mono text-xs">.../exec</code>) atau menambahkan otomasi Gmail/Android kustom.
+            </p>
+            <ul class="mt-1 flex flex-col gap-2 text-xs text-muted">
+              <li class="flex items-start gap-2"><i data-lucide="check" class="mt-0.5 h-3.5 w-3.5 shrink-0" style="color: var(--sky);"></i><span>Mendukung integrasi MacroDroid Android &amp; sinkronisasi email mutasi.</span></li>
+              <li class="flex items-start gap-2"><i data-lucide="check" class="mt-0.5 h-3.5 w-3.5 shrink-0" style="color: var(--sky);"></i><span>Kontrol penuh atas skrip dan struktur tab Google Sheets.</span></li>
+            </ul>
+          </div>
+          <div class="rounded-xl px-3.5 py-2.5 text-xs font-semibold" style="background-color: var(--sky-bg); color: var(--sky);">
+            Fleksibel untuk otomasi lanjutan
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- SECTION 4: PANDUAN PASANG PWA (ANDROID / IPHONE / TABLET & DESKTOP) -->
+    <section id="pasang-pwa" class="scroll-mt-24 flex flex-col gap-5">
+      <div class="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-accent">Akses Cepat Seperti Aplikasi Native</span>
+          <h2 class="mt-1 text-2xl font-extrabold tracking-tight text-ink">Cara Pasang Sakuruma di HP &amp; Tablet</h2>
+          <p class="mt-1 text-sm text-muted">Tidak perlu unduh lewat Play Store atau App Store. Ringan dan langsung mendukung layar landscape di tablet.</p>
+        </div>
+
+        <div role="tablist" aria-label="Pilih perangkat pemasangan PWA" class="flex flex-wrap gap-2">
+          <button type="button" role="tab" aria-selected="true" data-pwa-tab="android" class="tab-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-4 text-xs font-bold transition">
+            <i data-lucide="smartphone" class="h-3.5 w-3.5"></i>
+            <span>Android (Chrome)</span>
+          </button>
+          <button type="button" role="tab" aria-selected="false" data-pwa-tab="ios" class="tab-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-4 text-xs font-bold transition">
+            <i data-lucide="tablet-smartphone" class="h-3.5 w-3.5"></i>
+            <span>iPhone / iPad (Safari)</span>
+          </button>
+          <button type="button" role="tab" aria-selected="false" data-pwa-tab="desktop" class="tab-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-4 text-xs font-bold transition">
+            <i data-lucide="laptop" class="h-3.5 w-3.5"></i>
+            <span>Tablet &amp; Desktop</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="pwa-guide-panel" class="searchable-card surface-card rounded-[24px] p-6 sm:p-7" data-keywords="pwa install pasang android chrome iphone ipad safari tablet landscape desktop layar utama">
+        <!-- Populated by JS -->
+      </div>
+    </section>
+
+    <!-- SECTION 5: KEAMANAN & PRIVASI -->
+    <section id="keamanan" class="scroll-mt-24">
+      <div class="searchable-card surface-card rounded-[24px] p-6 sm:p-8" data-keywords="keamanan privasi pin 6 digit pbkdf2 struk rahasia drive lockout">
+        <div class="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+          <div class="max-w-xl">
+            <span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold" style="background-color: var(--lavender-bg); color: var(--lavender);">
+              <i data-lucide="shield-check" class="h-3.5 w-3.5"></i>
+              <span>Keamanan &amp; Privasi Keluarga</span>
+            </span>
+            <h2 class="mt-3 text-2xl font-extrabold tracking-tight text-ink">Dirancang agar aman dipakai di perangkat bersama</h2>
+            <p class="mt-2 text-sm leading-relaxed text-muted">
+              Setiap detail privasi Sakuruma dibuat praktis tanpa mengorbankan kenyamanan harian.
+            </p>
+          </div>
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:max-w-2xl">
+            <div class="elevated-box rounded-2xl p-4">
+              <i data-lucide="key-round" class="h-5 w-5 text-accent"></i>
+              <h3 class="mt-2.5 text-sm font-bold text-ink">Kunci PIN 6 Digit Lokal</h3>
+              <p class="mt-1 text-xs leading-relaxed text-muted">PIN dienkripsi lokal (PBKDF2) dengan batas 5 kali salah percobaan untuk mencegah tebak PIN.</p>
+            </div>
+            <div class="elevated-box rounded-2xl p-4">
+              <i data-lucide="eye-off" class="h-5 w-5 text-accent"></i>
+              <h3 class="mt-2.5 text-sm font-bold text-ink">Mode Samarkan Saldo</h3>
+              <p class="mt-1 text-xs leading-relaxed text-muted">Sembunyikan angka nominal dengan 1 ketukan saat membuka aplikasi di tempat umum.</p>
+            </div>
+            <div class="elevated-box rounded-2xl p-4">
+              <i data-lucide="lock" class="h-5 w-5 text-accent"></i>
+              <h3 class="mt-2.5 text-sm font-bold text-ink">Struk Drive Privat</h3>
+              <p class="mt-1 text-xs leading-relaxed text-muted">Lampiran struk hanya bisa dibuka akun Google yang berhak—tidak pernah dibagikan publik.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 6: FAQ INTERAKTIF -->
+    <section id="faq" class="scroll-mt-24 flex flex-col gap-5">
+      <div class="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-accent">Tanya Jawab</span>
+          <h2 class="mt-1 text-2xl font-extrabold tracking-tight text-ink">Pertanyaan yang Sering Ditanyakan</h2>
+        </div>
+
+        <div class="flex flex-wrap gap-1.5" role="group" aria-label="Filter kategori FAQ">
+          <button type="button" data-faq-filter="all" aria-pressed="true" class="faq-filter-btn rounded-full bg-accent px-3.5 py-1.5 text-xs font-bold transition">Semua</button>
+          <button type="button" data-faq-filter="mulai" aria-pressed="false" class="faq-filter-btn rounded-full border border-line bg-[var(--bg-surface)] px-3.5 py-1.5 text-xs font-semibold text-muted transition hover:text-ink">Mulai &amp; Akun</button>
+          <button type="button" data-faq-filter="data" aria-pressed="false" class="faq-filter-btn rounded-full border border-line bg-[var(--bg-surface)] px-3.5 py-1.5 text-xs font-semibold text-muted transition hover:text-ink">Data &amp; Privasi</button>
+          <button type="button" data-faq-filter="fitur" aria-pressed="false" class="faq-filter-btn rounded-full border border-line bg-[var(--bg-surface)] px-3.5 py-1.5 text-xs font-semibold text-muted transition hover:text-ink">Pemakaian Harian</button>
+        </div>
+      </div>
+
+      <div id="faq-list" class="flex flex-col gap-3">
+        <!-- Populated by JS -->
+      </div>
+    </section>
+
+    <!-- SECTION 7: BUTUH BANTUAN / KOMUNITAS -->
+    <section class="surface-card rounded-[28px] p-6 sm:p-8">
+      <div class="flex flex-col items-start justify-between gap-6 md:flex-row md:items-center">
+        <div class="flex flex-col gap-2">
+          <h2 class="text-xl font-extrabold tracking-tight text-ink sm:text-2xl">Masih ada pertanyaan atau usulan fitur?</h2>
+          <p class="max-w-xl text-sm text-muted">
+            Gabung ke Ruang Diskusi Pengguna Sakuruma untuk bertanya langsung, berbagi tips mengatur pos keluarga, atau melaporkan kendala.
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button id="copy-guide-btn" type="button" class="surface-card inline-flex min-h-[46px] items-center gap-2 rounded-full px-5 text-xs font-bold text-ink transition hover:bg-[var(--bg-elevated)]">
+            <i data-lucide="share-2" class="h-4 w-4 text-accent"></i>
+            <span>Salin Ringkasan Panduan</span>
+          </button>
+          <a href="#mulai-cepat" class="bg-accent inline-flex min-h-[46px] items-center gap-2 rounded-full px-5 text-xs font-bold shadow-sm transition hover:opacity-95">
+            <i data-lucide="arrow-up" class="h-4 w-4"></i>
+            <span>Mulai dari Langkah 1</span>
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="border-t border-line py-6 text-center text-xs text-muted">
+    <div class="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 sm:flex-row sm:px-6">
+      <span>Sakuruma · Keuangan Keluarga yang Tenang &amp; Rapi</span>
+      <span>Tips: Jaga privasimu — jangan pernah bagikan PIN atau tautan Drive pribadi di grup diskusi.</span>
+    </div>
+  </footer>
+
+  <!-- In-page Toast Notification -->
+  <div id="toast" role="status" aria-live="polite" class="pointer-events-none fixed bottom-5 left-1/2 z-50 -translate-x-1/2 translate-y-4 rounded-full px-5 py-2.5 text-xs font-bold text-white opacity-0 shadow-xl transition-all duration-300" style="background-color: #231F1C;">
+    Disalin!
+  </div>
+
+  <script>
+    (function () {
+      // =========================================================================
+      // DATA: FEATURE TABS, PWA GUIDES, FAQ
+      // =========================================================================
+      const FEATURE_TABS = {
+        dompet: {
+          badge: 'Dompet & Transaksi',
+          title: 'Catat pengeluaran cepat dengan kartu Bank & E-Wallet yang langsung dikenali',
+          summary: 'Pisahkan dompet Bersama (belanja dapur, tagihan rumah) dan dompet Pribadi (jajan, hobi) tanpa saling tumpang tindih.',
+          steps: [
+            { title: 'Deck Kartu Dompet Interaktif', desc: 'Di halaman Dompet, geser kartu kiri/kanan untuk melihat saldo tiap rekening BCA, Mandiri, BRI, Jago, GoPay, OVO, DANA, ShopeePay, hingga Tunai.' },
+            { title: 'Catat Transaksi 1-Ketuk', desc: 'Tekan tombol + di navigasi bawah/atas untuk mencatat Pengeluaran, Pemasukan, Transfer antar dompet, atau setor Target Tabungan.' },
+            { title: 'Riwayat per Hari & Subtotal', desc: 'Di halaman Transaksi, catatan otomatis dikelompokkan per tanggal (Hari Ini, Kemarin) lengkap dengan subtotal harian dan avatar pembuat.' },
+            { title: 'Lampiran Struk Privat', desc: 'Lampirkan foto struk langsung dari kamera/galeri. Di riwayat transaksi, ketuk tombol Struk untuk membuka jendela pratinjau aman ke Google Drive.' }
+          ],
+          tip: 'Gunakan jenis "Transfer" saat memindahkan saldo antar rekening sendiri (mis. BCA ke GoPay) agar tidak terhitung sebagai pengeluaran bulanan.'
+        },
+        anggaran: {
+          badge: 'Anggaran & Pace Marker',
+          title: 'Pantau laju belanja harian sebelum kebobolan di akhir bulan',
+          summary: 'Setiap pos anggaran dilengkapi Penanda Posisi Hari Ini (Pace Marker) supaya kamu langsung tahu belanjamu masih aman atau mulai terlalu cepat.',
+          steps: [
+            { title: 'Atur Batas Bulanan per Pos', desc: 'Admin keluarga bisa mengatur batas nominal tiap kategori (Belanja Dapur, Listrik & Air, Transport, Makan di Luar, dll.) sesuai ritme bulanan.' },
+            { title: 'Cara Membaca Pace Marker', desc: 'Garis vertikal kecil di tengah progress bar menandakan posisi tanggal hari ini. Jika warna bar masih di kiri garis, laju belanjamu sesuai jadwal.' },
+            { title: 'Warna Status Otomatis', desc: 'Hijau (Aman < 75%), Kuning (Mendekati Batas 75–100%), dan Merah (Melebihi Batas > 100%) membantu kamu mengambil keputusan cepat.' }
+          ],
+          tip: 'Cek ringkasan Rata-rata / Hari di kartu atas Anggaran setiap akhir pekan untuk mengevaluasi pengeluaran keluarga secara santai.'
+        },
+        target: {
+          badge: 'Target Tabungan',
+          title: 'Wujudkan rencana keluarga bareng-bareng tanpa menebak saldo',
+          summary: 'Dana darurat, liburan keluarga, hingga tabungan pendidikan anak tercatat rapi dalam tumpukan kartu target yang memotivasi.',
+          steps: [
+            { title: 'Geser Sorotan Target', desc: 'Lihat progres persentase dan sisa nominal setiap target langsung dari Dasbor atau halaman Target dengan gestur geser.' },
+            { title: 'Setor & Tarik Terhubung ke Dompet', desc: 'Setiap setoran (+ Tabung) atau penarikan (Tarik) otomatis tercatat di arus kas dan memperbarui saldo dompet terkait secara konsisten.' },
+            { title: 'Milestone 25% · 50% · 75% · 100%', desc: 'Tiap pencapaian kuartal menyalakan lencana milestone—dan saat menyentuh 100%, kartu target merayakan pencapaian kalian.' }
+          ],
+          tip: 'Hubungkan setiap target ke dompet khusus (mis. Bank Jago atau Tabungan Darurat) agar dana target tidak tercampur uang belanja harian.'
+        },
+        inbox: {
+          badge: 'Inbox Drafts (Triage Swipe)',
+          title: 'Tinjau mutasi otomatis cukup dengan geser kanan atau kiri',
+          summary: 'Jika kamu mengaktifkan sinkronisasi mutasi email/notifikasi Android, seluruh draft masuk ke Inbox Drafts untuk kamu verifikasi sebelum dicatat.',
+          steps: [
+            { title: 'Mode Tumpukan Swipe', desc: 'Geser kartu ke KANAN untuk Setujui & Catat (tint hijau), atau geser ke KIRI untuk Abaikan (tint merah). Kamu juga bisa beralih ke tampilan Daftar kapan saja.' },
+            { title: 'Edit Cepat Sebelum Disetujui', desc: 'Ubah tipe transaksi, dompet, kategori, nominal, atau nama merchant langsung di atas kartu sebelum menggeser.' },
+            { title: 'Deteksi Pasangan Transfer Otomatis', desc: 'Jika ada dua mutasi dengan nominal sama dalam 15 menit di dompet berbeda, Sakuruma memberi peringatan agar kamu bisa menandainya sebagai Transfer.' }
+          ],
+          tip: 'Selesaikan seluruh draft menunggu untuk mencapai status Inbox Zero sehingga laporan bulananmu selalu 100% akurat.'
+        },
+        keluarga: {
+          badge: 'Ruang Pasangan & Keluarga',
+          title: 'Bikin obrolan rumah tangga dan keuangan terasa lebih hangat',
+          summary: 'Sakuruma bukan sekadar angka—tersedia ruang refleksi dan permainan ringan agar suami-istri tetap sejalan.',
+          steps: [
+            { title: 'Pertanyaan Harian & Streak', desc: 'Jawab 1 pertanyaan hangat setiap hari. Jawabanmu tetap privat sampai pasangan ikut menjawab, lalu terbuka bersama.' },
+            { title: 'Deck Kartu Obrolan', desc: 'Geser tumpukan kartu topik obrolan santai saat sedang ngopi berdua, acak kartu, dan simpan kartu favoritmu.' },
+            { title: 'Ular Tangga Keluarga 6×6', desc: 'Main berdua di satu layar HP/tablet! Lempar dadu dan buka kartu tantangan obrolan di setiap giliran.' },
+            { title: 'Refleksi Mingguan & Date-Night Roulette', desc: 'Catat syukur, perhatian, dan langkah minggu depan dalam kartu jurnal bertumpuk, lalu putar roda ide kencan hemat.' }
+          ],
+          tip: 'Luangkan 10 menit tiap Minggu sore untuk mengisi Refleksi Mingguan sekaligus mengecek pos anggaran bareng pasangan.'
+        }
+      };
+
+      const PWA_GUIDES = {
+        android: {
+          title: 'Android (Google Chrome / Edge)',
+          subtitle: 'Tampil layar penuh tanpa bilah alamat browser',
+          steps: [
+            'Buka tautan aplikasi Sakuruma melalui browser Google Chrome di HP Android.',
+            'Ketuk tombol "Pasang Aplikasi" di halaman masuk, atau ketuk ikon titik tiga (⋮) di pojok kanan atas Chrome.',
+            'Pilih menu "Tambahkan ke layar utama" (Add to Home screen) lalu pilih "Instal".',
+            'Ikon Sakuruma langsung muncul di daftar aplikasi dan siap dibuka dalam 1 ketukan.'
+          ]
+        },
+        ios: {
+          title: 'iPhone & iPad (Safari)',
+          subtitle: 'Gunakan browser Safari bawaan agar fitur pasang aktif',
+          steps: [
+            'Buka tautan aplikasi Sakuruma menggunakan browser Safari (bukan dari browser dalam WhatsApp/Instagram).',
+            'Ketuk tombol Bagikan (ikon kotak dengan panah ke atas) di bagian bawah layar iPhone atau atas layar iPad.',
+            'Gulir ke bawah lalu pilih "Tambahkan ke Layar Utama" (Add to Home Screen).',
+            'Ketuk "Tambah" di pojok kanan atas. Ikon Sakuruma akan tampil rapi di layar utama.'
+          ]
+        },
+        desktop: {
+          title: 'Tablet (Landscape) & Laptop/Desktop',
+          subtitle: 'Mendukung orientasi layar lebar otomatis (portrait & landscape)',
+          steps: [
+            'Buka Sakuruma di Chrome, Edge, atau Safari pada tablet/laptop.',
+            'Di tablet, Sakuruma otomatis menyesuaikan orientasi layar—bisa dipakai mendatar (landscape) maupun tegak (portrait) dengan nyaman.',
+            'Di laptop/PC (Chrome/Edge), klik ikon "Install" (layar dengan panah bawah) di sisi kanan bilah alamat URL.',
+            'Klik "Instal" agar Sakuruma terbuka di jendela aplikasinya sendiri.'
+          ]
+        }
+      };
+
+      const FAQ_ITEMS = [
+        {
+          id: 'faq-1',
+          category: 'mulai',
+          q: 'Apakah Sakuruma gratis untuk dicoba?',
+          a: 'Ya! Kamu bisa langsung menggunakan Mode Uji Coba gratis hingga 100 transaksi tanpa kartu kredit dan tanpa setup Google Sheets terlebih dahulu. Setelah cocok, kamu bisa menyambungkan Google Drive pribadimu dengan 1 klik.'
+        },
+        {
+          id: 'faq-2',
+          category: 'data',
+          q: 'Kalau saya hubungkan ke Google Drive (1-Klik), apakah Sakuruma bisa membaca file Drive saya yang lain?',
+          a: 'Tidak. Sakuruma menggunakan izin terbatas drive.file dari Google, sehingga aplikasi hanya dapat membaca dan menulis file spreadsheet serta folder struk yang dibuat oleh Sakuruma sendiri—tidak punya akses ke dokumen, foto, atau file pribadimu yang lain.'
+        },
+        {
+          id: 'faq-3',
+          category: 'mulai',
+          q: 'Bagaimana cara memakai Sakuruma berdua dengan pasangan di HP berbeda?',
+          a: 'Satu orang membuat Rumah Tangga terlebih dahulu, lalu membuka menu Pengaturan / Keluarga untuk menyalin Kode Undangan Keluarga. Pasangan cukup masuk dengan akunnya sendiri, pilih "Gabung Keluarga", dan masukkan kode tersebut.'
+        },
+        {
+          id: 'faq-4',
+          category: 'data',
+          q: 'Bagaimana jika saya lupa Kunci PIN 6 digit?',
+          a: 'Karena PIN 6 digit disimpan secara lokal di perangkatmu untuk menjaga privasi, jika lupa PIN kamu cukup keluar (Logout) dari tombol di layar kunci PIN lalu masuk kembali menggunakan Email/Google. Data keuanganmu di cloud/Drive tetap aman dan tidak hilang.'
+        },
+        {
+          id: 'faq-5',
+          category: 'fitur',
+          q: 'Kenapa kartu dompet saya otomatis berubah warna seperti BCA atau GoPay?',
+          a: 'Sakuruma mengenali otomatis 20+ nama Bank dan E-Wallet populer di Indonesia (BCA, Mandiri, BRI, BNI, BSI, Jago, SeaBank, blu, CIMB, GoPay, OVO, DANA, ShopeePay, LinkAja, Tunai, dll.) dari nama dompet yang kamu tulis agar mudah dibedakan sekilas.'
+        },
+        {
+          id: 'faq-6',
+          category: 'fitur',
+          q: 'Apakah data transaksi saya bisa diekspor atau dibuka langsung di Excel / Google Sheets?',
+          a: 'Bisa banget. Saat menggunakan mode 1-Klik Google Drive atau Apps Script pribadi, seluruh catatan transaksimu tersimpan langsung sebagai file Google Sheets asli di Google Drive kamu sendiri—bisa kamu buka, filter, atau unduh ke Excel kapan saja.'
+        }
+      ];
+
+      // =========================================================================
+      // STATE & PERSISTENCE (SANDBOX-SAFE LOCALSTORAGE)
+      // =========================================================================
+      const STORAGE_THEME_KEY = 'sakuruma_guide_theme_v1';
+      const STORAGE_CHECKLIST_KEY = 'sakuruma_guide_checklist_v1';
+
+      let activeFeature = 'dompet';
+      let activePwa = 'android';
+      let activeFaqFilter = 'all';
+      let openFaqIds = new Set(['faq-1']);
+      let completedSteps = new Set();
+
+      function safeReadStorage(key) {
+        try { return localStorage.getItem(key); } catch (e) { return null; }
+      }
+      function safeWriteStorage(key, val) {
+        try { localStorage.setItem(key, val); } catch (e) {}
+      }
+
+      // Restore theme
+      const savedTheme = safeReadStorage(STORAGE_THEME_KEY);
+      if (savedTheme === 'dark' || savedTheme === 'light') {
+        document.documentElement.setAttribute('data-theme', savedTheme);
+      }
+
+      // Restore checklist
+      try {
+        const rawChecks = safeReadStorage(STORAGE_CHECKLIST_KEY);
+        if (rawChecks) {
+          const parsed = JSON.parse(rawChecks);
+          if (Array.isArray(parsed)) parsed.forEach((id) => completedSteps.add(id));
+        }
+      } catch (e) {}
+
+      // =========================================================================
+      // TOAST HELPER
+      // =========================================================================
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.remove('opacity-0', 'translate-y-4');
+        el.classList.add('opacity-100', 'translate-y-0');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          el.classList.add('opacity-0', 'translate-y-4');
+          el.classList.remove('opacity-100', 'translate-y-0');
+        }, 2600);
+      }
+
+      // =========================================================================
+      // THEME TOGGLE
+      // =========================================================================
+      function syncThemeIcon() {
+        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        const moon = document.getElementById('theme-icon-moon');
+        const sun = document.getElementById('theme-icon-sun');
+        if (moon && sun) {
+          moon.classList.toggle('hidden', isDark);
+          sun.classList.toggle('hidden', !isDark);
+        }
+      }
+
+      document.getElementById('theme-toggle').addEventListener('click', () => {
+        const cur = document.documentElement.getAttribute('data-theme') || 'light';
+        const next = cur === 'dark' ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', next);
+        safeWriteStorage(STORAGE_THEME_KEY, next);
+        syncThemeIcon();
+      });
+
+      // Mobile menu
+      const mobileBtn = document.getElementById('mobile-menu-btn');
+      const mobileNav = document.getElementById('mobile-nav');
+      mobileBtn.addEventListener('click', () => {
+        const willOpen = mobileNav.classList.contains('hidden');
+        mobileNav.classList.toggle('hidden', !willOpen);
+        mobileBtn.setAttribute('aria-expanded', String(willOpen));
+      });
+      document.querySelectorAll('.mobile-nav-link').forEach((link) => {
+        link.addEventListener('click', () => {
+          mobileNav.classList.add('hidden');
+          mobileBtn.setAttribute('aria-expanded', 'false');
+        });
+      });
+
+      // =========================================================================
+      // CHECKLIST LOGIC
+      // =========================================================================
+      function renderChecklist() {
+        const total = 4;
+        const done = completedSteps.size;
+        const pct = Math.round((done / total) * 100);
+        const textEl = document.getElementById('checklist-progress-text');
+        const barEl = document.getElementById('checklist-progress-bar');
+        if (textEl) textEl.textContent = done + ' dari ' + total + ' selesai';
+        if (barEl) barEl.style.width = pct + '%';
+
+        document.querySelectorAll('.step-check-btn').forEach((btn) => {
+          const id = btn.getAttribute('data-step-check');
+          const isDone = completedSteps.has(id);
+          btn.setAttribute('aria-pressed', String(isDone));
+          const label = btn.querySelector('.check-label');
+          if (isDone) {
+            btn.style.backgroundColor = 'var(--income-bg)';
+            btn.style.color = 'var(--income)';
+            btn.style.borderColor = 'transparent';
+            if (label) label.textContent = 'Selesai ✓';
+          } else {
+            btn.style.backgroundColor = '';
+            btn.style.color = '';
+            btn.style.borderColor = '';
+            if (label) label.textContent = 'Tandai';
+          }
+        });
+      }
+
+      document.querySelectorAll('.step-check-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-step-check');
+          if (completedSteps.has(id)) {
+            completedSteps.delete(id);
+          } else {
+            completedSteps.add(id);
+            if (completedSteps.size === 4) {
+              showToast('Mantap! Semua 4 langkah persiapan sudah selesai.');
+            }
+          }
+          safeWriteStorage(STORAGE_CHECKLIST_KEY, JSON.stringify(Array.from(completedSteps)));
+          renderChecklist();
+        });
+      });
+
+      // =========================================================================
+      // FEATURE TABS RENDERER
+      // =========================================================================
+      function renderFeaturePanel() {
+        const data = FEATURE_TABS[activeFeature];
+        const container = document.getElementById('feature-panel-container');
+        if (!data || !container) return;
+
+        document.querySelectorAll('[data-feature-tab]').forEach((btn) => {
+          btn.setAttribute('aria-selected', String(btn.getAttribute('data-feature-tab') === activeFeature));
+        });
+
+        const stepsHtml = data.steps
+          .map(
+            (s, i) => `
+              <div class="elevated-box flex flex-col gap-1.5 rounded-2xl p-4">
+                <div class="flex items-center gap-2">
+                  <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[11px] font-extrabold">${i + 1}</span>
+                  <h4 class="text-sm font-bold text-ink">${s.title}</h4>
+                </div>
+                <p class="text-xs leading-relaxed text-muted">${s.desc}</p>
+              </div>
+            `
+          )
+          .join('');
+
+        container.innerHTML = `
+          <div class="flex flex-col gap-5">
+            <div class="flex flex-col gap-2">
+              <span class="w-fit rounded-full bg-accent-soft px-3 py-1 text-[11px] font-bold">${data.badge}</span>
+              <h3 class="text-xl font-extrabold tracking-tight text-ink sm:text-2xl">${data.title}</h3>
+              <p class="max-w-2xl text-sm leading-relaxed text-muted">${data.summary}</p>
+            </div>
+            <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              ${stepsHtml}
+            </div>
+            <div class="flex items-start gap-3 rounded-2xl border border-line px-4 py-3.5 text-xs leading-relaxed" style="background-color: var(--warning-bg); color: var(--warning);">
+              <i data-lucide="lightbulb" class="mt-0.5 h-4 w-4 shrink-0"></i>
+              <span><strong>Tips Praktis:</strong> ${data.tip}</span>
+            </div>
+          </div>
+        `;
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      document.querySelectorAll('[data-feature-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeFeature = btn.getAttribute('data-feature-tab');
+          renderFeaturePanel();
+        });
+      });
+
+      // =========================================================================
+      // PWA TABS RENDERER
+      // =========================================================================
+      function renderPwaPanel() {
+        const data = PWA_GUIDES[activePwa];
+        const panel = document.getElementById('pwa-guide-panel');
+        if (!data || !panel) return;
+
+        document.querySelectorAll('[data-pwa-tab]').forEach((btn) => {
+          btn.setAttribute('aria-selected', String(btn.getAttribute('data-pwa-tab') === activePwa));
+        });
+
+        const stepsHtml = data.steps
+          .map(
+            (text, idx) => `
+              <li class="elevated-box flex items-start gap-3 rounded-2xl p-4">
+                <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-extrabold">${idx + 1}</span>
+                <span class="text-sm leading-relaxed text-ink">${text}</span>
+              </li>
+            `
+          )
+          .join('');
+
+        panel.innerHTML = `
+          <div class="flex flex-col gap-4">
+            <div>
+              <h3 class="text-lg font-extrabold text-ink">${data.title}</h3>
+              <p class="text-xs text-muted">${data.subtitle}</p>
+            </div>
+            <ol class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              ${stepsHtml}
+            </ol>
+          </div>
+        `;
+      }
+
+      document.querySelectorAll('[data-pwa-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activePwa = btn.getAttribute('data-pwa-tab');
+          renderPwaPanel();
+        });
+      });
+
+      // =========================================================================
+      // FAQ RENDERER & FILTER
+      // =========================================================================
+      function renderFaq(queryText) {
+        const list = document.getElementById('faq-list');
+        if (!list) return;
+        const q = (queryText || '').trim().toLowerCase();
+
+        const filtered = FAQ_ITEMS.filter((item) => {
+          const catOk = activeFaqFilter === 'all' || item.category === activeFaqFilter;
+          const textOk = !q || item.q.toLowerCase().includes(q) || item.a.toLowerCase().includes(q);
+          return catOk && textOk;
+        });
+
+        if (filtered.length === 0) {
+          list.innerHTML = `
+            <div class="surface-card rounded-2xl p-6 text-center text-sm text-muted">
+              Tidak ada FAQ yang cocok dengan pencarian tersebut. Coba kata kunci lain seperti <strong>Drive</strong>, <strong>PIN</strong>, atau <strong>Pasangan</strong>.
+            </div>
+          `;
+          return;
+        }
+
+        list.innerHTML = filtered
+          .map((item) => {
+            const isOpen = openFaqIds.has(item.id) || Boolean(q);
+            return `
+              <div class="faq-item surface-card overflow-hidden rounded-2xl" data-faq-id="${item.id}" data-open="${isOpen}">
+                <button type="button" aria-expanded="${isOpen}" class="faq-toggle flex w-full items-center justify-between gap-3 px-5 py-4 text-left text-sm font-bold text-ink transition hover:bg-[var(--bg-elevated)]/50">
+                  <span>${item.q}</span>
+                  <i data-lucide="chevron-down" class="faq-chevron h-4 w-4 shrink-0 text-muted transition-transform duration-200"></i>
+                </button>
+                <div class="faq-content">
+                  <div class="overflow-hidden">
+                    <p class="border-t border-line px-5 py-4 text-sm leading-relaxed text-muted">${item.a}</p>
+                  </div>
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+
+        list.querySelectorAll('.faq-toggle').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const parent = btn.closest('.faq-item');
+            const id = parent.getAttribute('data-faq-id');
+            if (openFaqIds.has(id)) openFaqIds.delete(id);
+            else openFaqIds.add(id);
+            renderFaq(document.getElementById('guide-search').value);
+          });
+        });
+
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      document.querySelectorAll('.faq-filter-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeFaqFilter = btn.getAttribute('data-faq-filter');
+          document.querySelectorAll('.faq-filter-btn').forEach((b) => {
+            const active = b.getAttribute('data-faq-filter') === activeFaqFilter;
+            b.setAttribute('aria-pressed', String(active));
+            b.className = active
+              ? 'faq-filter-btn rounded-full bg-accent px-3.5 py-1.5 text-xs font-bold transition'
+              : 'faq-filter-btn rounded-full border border-line bg-[var(--bg-surface)] px-3.5 py-1.5 text-xs font-semibold text-muted transition hover:text-ink';
+          });
+          renderFaq(document.getElementById('guide-search').value);
+        });
+      });
+
+      // =========================================================================
+      // GLOBAL GUIDE SEARCH
+      // =========================================================================
+      const searchInput = document.getElementById('guide-search');
+      const clearBtn = document.getElementById('clear-search-btn');
+      const searchSummary = document.getElementById('search-summary');
+
+      function applySearch(raw) {
+        const q = (raw || '').trim().toLowerCase();
+        clearBtn.classList.toggle('hidden', !q);
+
+        // Auto-switch feature tab if query matches a specific feature strongly
+        if (q.includes('swipe') || q.includes('draft') || q.includes('inbox')) {
+          activeFeature = 'inbox';
+          renderFeaturePanel();
+        } else if (q.includes('pace') || q.includes('anggaran') || q.includes('budget')) {
+          activeFeature = 'anggaran';
+          renderFeaturePanel();
+        } else if (q.includes('target') || q.includes('tabung') || q.includes('milestone')) {
+          activeFeature = 'target';
+          renderFeaturePanel();
+        } else if (q.includes('keluarga') || q.includes('pasangan') || q.includes('ular') || q.includes('refleksi')) {
+          activeFeature = 'keluarga';
+          renderFeaturePanel();
+        }
+
+        let matchedCards = 0;
+        document.querySelectorAll('.searchable-card').forEach((card) => {
+          const kw = (card.getAttribute('data-keywords') || '').toLowerCase();
+          const txt = (card.textContent || '').toLowerCase();
+          const match = !q || kw.includes(q) || txt.includes(q);
+          card.style.opacity = match ? '1' : '0.35';
+          card.style.outline = q && match ? '2px solid var(--accent-primary)' : 'none';
+          if (match) matchedCards++;
+        });
+
+        renderFaq(q);
+
+        if (q) {
+          searchSummary.classList.remove('hidden');
+          searchSummary.textContent = 'Menyorot ' + matchedCards + ' bagian panduan yang cocok dengan "' + raw.trim() + '". Gulir ke bawah untuk melihat bagian yang ditandai.';
+        } else {
+          searchSummary.classList.add('hidden');
+        }
+      }
+
+      searchInput.addEventListener('input', (e) => applySearch(e.target.value));
+      clearBtn.addEventListener('click', () => {
+        searchInput.value = '';
+        applySearch('');
+        searchInput.focus();
+      });
+
+      document.querySelectorAll('.search-chip').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          const term = chip.getAttribute('data-search-chip') || '';
+          searchInput.value = term;
+          applySearch(term);
+        });
+      });
+
+      // =========================================================================
+      // COPY SUMMARY BUTTON (WITH FALLBACK)
+      // =========================================================================
+      document.getElementById('copy-guide-btn').addEventListener('click', () => {
+        const summaryText =
+          'Panduan Cepat Sakuruma:\n' +
+          '1. Masuk dengan Email/Google (otomatis Mode Uji Coba gratis 100 transaksi).\n' +
+          '2. Buat Rumah Tangga & bagikan Kode Undangan ke pasangan.\n' +
+          '3. Tambah Dompet Bank/E-Wallet (BCA, Mandiri, BRI, GoPay, OVO, DANA, ShopeePay, Tunai).\n' +
+          '4. Pasang sebagai aplikasi (PWA) di HP/Tablet & aktifkan Kunci PIN 6 digit.\n' +
+          '5. Kapan saja siap, klik 1-Klik Google Drive di menu Penyimpanan & Akses agar data 100% tersimpan di Drive pribadi.';
+
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(summaryText).then(
+            () => showToast('Ringkasan panduan disalin ke clipboard!'),
+            () => fallbackCopy(summaryText)
+          );
+        } else {
+          fallbackCopy(summaryText);
+        }
+      });
+
+      function fallbackCopy(text) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          showToast('Ringkasan panduan disalin ke clipboard!');
+        } catch (e) {
+          showToast('Gagal menyalin otomatis. Silakan salin manual.');
+        }
+      }
+
+      // =========================================================================
+      // INITIAL RENDER
+      // =========================================================================
+      syncThemeIcon();
+      renderChecklist();
+      renderFeaturePanel();
+      renderPwaPanel();
+      renderFaq('');
+      if (window.lucide) window.lucide.createIcons();
+    })();
+  </script>
+</body>
+</html>

@@ -672,26 +672,36 @@ export function AppShell({ children }: AppShellProps) {
                 </button>
               )}
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-3 gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     setMoreOpen(false);
                     setReportModalOpen(true);
                   }}
-                  className="tactile flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-line bg-canvas px-3 text-xs font-semibold text-ink hover:bg-accent-soft hover:text-accent"
+                  className="tactile flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-line bg-canvas px-2 text-xs font-semibold text-ink hover:bg-accent-soft hover:text-accent"
                 >
-                  <MatIcon name="bar_chart" size={18} />
+                  <MatIcon name="bar_chart" size={17} />
                   <span>Laporan</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleStartTour}
-                  className="tactile flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-line bg-canvas px-3 text-xs font-semibold text-ink hover:bg-accent-soft hover:text-accent"
+                  className="tactile flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-line bg-canvas px-2 text-xs font-semibold text-ink hover:bg-accent-soft hover:text-accent"
                 >
-                  <MatIcon name="help" size={18} />
-                  <span>Panduan</span>
+                  <MatIcon name="tour" size={17} />
+                  <span>Tur</span>
                 </button>
+                <a
+                  href="/panduan.html"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setMoreOpen(false)}
+                  className="tactile flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-line bg-canvas px-2 text-xs font-semibold text-ink hover:bg-accent-soft hover:text-accent"
+                >
+                  <MatIcon name="menu_book" size={17} />
+                  <span>Panduan</span>
+                </a>
               </div>
 
               <div className="flex items-center justify-between gap-2">
