@@ -547,6 +547,18 @@ const simState: SimState = {
       created_at: '2026-11-01T08:15:00+07:00',
       updated_at: '2026-12-06T14:20:00+07:00',
     },
+    {
+      wallet_id: 'wal_child_01',
+      name: 'Uang Saku Anak',
+      ownership_type: 'PERSONAL',
+      owner_user_id: 'usr_child_03',
+      currency: 'IDR',
+      initial_balance: 350000,
+      current_balance: 350000,
+      status: 'ACTIVE',
+      created_at: '2026-11-01T08:20:00+07:00',
+      updated_at: '2026-12-06T14:20:00+07:00',
+    },
   ],
   categories: [
     { category_key: 'belanja_dapur', label: 'Belanja Dapur & Rumah', kind: 'EXPENSE', ownership_scope: 'SHARED', is_active: true },
@@ -882,16 +894,24 @@ async function runLocalSimulation<TData>(
     return ok(data as TData);
   }
 
+  const isChildActor = actor.family_role === 'ANAK';
+
   if (action === 'wallet.list') {
-    return ok({ wallets: simState.wallets.filter((w) => w.status === 'ACTIVE') } as TData);
+    return ok({
+      wallets: simState.wallets.filter(
+        (w) => w.status === 'ACTIVE' && (!isChildActor || w.owner_user_id === actor.user_id)
+      ),
+    } as TData);
   }
 
   if (action === 'wallet.create') {
+    const cleanName = String(payload.name || '').trim();
+    if (!cleanName) return fail('ERR_VALIDATION', 'Nama dompet wajib diisi.');
     const initial = Math.max(0, Math.round(Number(payload.initial_balance || 0)));
     const newWallet: WalletRecord = {
       wallet_id: `wal_${newIdempotencyKey().slice(0, 8)}`,
-      name: String(payload.name || '').trim(),
-      ownership_type: payload.ownership_type === 'PERSONAL' ? 'PERSONAL' : 'SHARED',
+      name: cleanName,
+      ownership_type: isChildActor ? 'PERSONAL' : payload.ownership_type === 'PERSONAL' ? 'PERSONAL' : 'SHARED',
       owner_user_id: actor.user_id,
       currency: 'IDR',
       initial_balance: initial,
@@ -941,7 +961,12 @@ async function runLocalSimulation<TData>(
     const monthKey = String(payload.month_key || SIM_MONTH);
     const includeArchived = Boolean(payload.include_archived);
     const list = simState.transactions
-      .filter((t) => t.month_key === monthKey && (includeArchived || !t.is_archived))
+      .filter(
+        (t) =>
+          t.month_key === monthKey &&
+          (includeArchived || !t.is_archived) &&
+          (!isChildActor || t.created_by === actor.user_id)
+      )
       .sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
     return ok({ transactions: list } as TData);
   }
@@ -1038,12 +1063,24 @@ async function runLocalSimulation<TData>(
       if (tx.tx_type === 'GOAL_CONTRIBUTION') {
         src.current_balance += tx.amount;
         const g = simState.goals.find((x) => x.goal_id === tx.goal_id);
-        if (g) g.current_amount = Math.max(0, g.current_amount - tx.amount);
+        if (g) {
+          g.current_amount = Math.max(0, g.current_amount - tx.amount);
+          if (g.status !== 'ARCHIVED') {
+            g.status = g.current_amount >= g.target_amount ? 'COMPLETED' : 'ACTIVE';
+          }
+          g.updated_at = new Date().toISOString();
+        }
       }
       if (tx.tx_type === 'GOAL_WITHDRAWAL') {
         src.current_balance -= tx.amount;
         const g = simState.goals.find((x) => x.goal_id === tx.goal_id);
-        if (g) g.current_amount += tx.amount;
+        if (g) {
+          g.current_amount += tx.amount;
+          if (g.status !== 'ARCHIVED') {
+            g.status = g.current_amount >= g.target_amount ? 'COMPLETED' : 'ACTIVE';
+          }
+          g.updated_at = new Date().toISOString();
+        }
       }
     }
     tx.is_archived = true;

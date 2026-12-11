@@ -312,6 +312,14 @@ export function TransactionDrawer() {
       setRecoveryError('Pilih dompet terlebih dahulu.');
       return;
     }
+    if (txType === 'TRANSFER' && (!toWalletId || toWalletId === walletId)) {
+      setRecoveryError('Pilih dompet tujuan yang berbeda dari dompet asal (minimal punya 2 dompet aktif).');
+      return;
+    }
+    if (isGoalMode && !goalId) {
+      setRecoveryError('Pilih atau buat Target Tabungan terlebih dahulu.');
+      return;
+    }
 
     setSaving(true);
     setRecoveryError(null);
