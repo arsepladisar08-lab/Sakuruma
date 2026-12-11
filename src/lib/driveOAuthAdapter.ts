@@ -154,6 +154,14 @@ export async function callDriveOAuthProxy<TData = unknown>(
         data: null,
       };
     }
+    if (!data || typeof data !== 'object' || !('status' in data)) {
+      return {
+        status: 'error',
+        code: 'ERR_INVALID_RESPONSE',
+        message: 'Respons server Google Drive tidak valid. Pastikan Edge Function google-drive-proxy sudah di-deploy.',
+        data: null,
+      };
+    }
     return data as GasResponseEnvelope<TData>;
   } catch {
     return {

@@ -337,6 +337,7 @@ export function TransactionDrawer() {
             : categoryKey || filteredCategories[0]?.category_key || 'belanja_dapur',
         amount: numericAmount,
         occurred_at: `${occurredDate}T12:00:00+07:00`,
+        month_key: occurredDate.slice(0, 7),
         note: note.trim(),
         receipt_file_id: uploadedReceipt?.receipt_file_id || null,
         receipt_url: uploadedReceipt?.receipt_url || null,

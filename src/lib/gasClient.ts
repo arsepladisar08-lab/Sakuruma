@@ -42,13 +42,14 @@ let activeStorageMode: StorageMode = (() => {
 })();
 
 export function setActiveStorageMode(mode: StorageMode): void {
+  const changed = activeStorageMode !== mode;
   activeStorageMode = mode;
   try {
     localStorage.setItem(STORAGE_MODE_KEY, mode);
   } catch {
     // Ignore storage error
   }
-  invalidateGasCache();
+  if (changed) invalidateGasCache();
 }
 let dynamicGasApiUrl: string | null = (() => {
   try {
@@ -64,7 +65,9 @@ export function getActiveGasApiUrl(): string {
 
 export function setActiveGasApiUrl(url: string | null): void {
   const clean = (url || '').trim();
-  dynamicGasApiUrl = clean.length > 0 ? clean : null;
+  const next = clean.length > 0 ? clean : null;
+  const changed = dynamicGasApiUrl !== next;
+  dynamicGasApiUrl = next;
   try {
     if (dynamicGasApiUrl) {
       localStorage.setItem(BYO_GAS_URL_KEY, dynamicGasApiUrl);
@@ -74,7 +77,7 @@ export function setActiveGasApiUrl(url: string | null): void {
   } catch {
     // Ignore storage errors
   }
-  invalidateGasCache();
+  if (changed) invalidateGasCache();
 }
 
 export const IS_SIMULATION_MODE = !import.meta.env.PROD && DEFAULT_GAS_API_URL.length === 0;
@@ -228,6 +231,7 @@ export function setCachedGas<TData = unknown>(
 
 export function invalidateGasCache(): void {
   memoryReadCache.clear();
+  inFlightReadMap.clear();
   try {
     const toRemove: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {

@@ -156,7 +156,7 @@ async function createSakurumaDriveWorkspace(
     {
       method: 'POST',
       body: JSON.stringify({
-        valueInputOption: 'USER_ENTERED',
+        valueInputOption: 'RAW',
         data: [
           { range: `WALLETS!A1:J${walletRows.length}`, values: walletRows },
           { range: `TRANSACTIONS!A1:R${txRows.length}`, values: txRows },

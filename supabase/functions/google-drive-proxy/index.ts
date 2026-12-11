@@ -56,13 +56,41 @@ async function sheetsApi(accessToken: string, url: string, init: RequestInit = {
   return json;
 }
 
+function parseSheetNumber(val: unknown): number {
+  if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+  const raw = String(val ?? '').trim();
+  if (!raw) return 0;
+  const direct = Number(raw);
+  if (Number.isFinite(direct)) return direct;
+  // Tangani format lokal Indonesia/Rp (mis. "Rp 1.500.000" atau "1,500,000")
+  const cleaned = raw.replace(/[^0-9-]/g, '');
+  const parsed = Number(cleaned);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function normalizeMonthKey(rawMonthKey: unknown, occurredAt?: unknown): string {
+  const s = String(rawMonthKey ?? '').trim();
+  if (/^\d{4}-\d{2}$/.test(s)) return s;
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 7);
+  // Tangani serial date Google Sheets (mis. 46357 akibat penulisan USER_ENTERED sebelumnya)
+  const serial = Number(s);
+  if (Number.isFinite(serial) && serial > 30000 && serial < 90000) {
+    const baseMs = Date.UTC(1899, 11, 30);
+    const d = new Date(baseMs + Math.round(serial) * 86400000);
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+  }
+  const occ = String(occurredAt ?? '').trim();
+  if (/^\d{4}-\d{2}/.test(occ)) return occ.slice(0, 7);
+  return new Date().toISOString().slice(0, 7);
+}
+
 function rowsToObjects(values: unknown[][]): Record<string, string>[] {
   if (!values || values.length < 2) return [];
   const headers = values[0].map((h) => String(h || '').trim());
   const out: Record<string, string>[] = [];
   for (let i = 1; i < values.length; i++) {
     const row = values[i] || [];
-    if (row.every((c) => String(c || '').trim() === '')) continue;
+    if (row.every((c) => String(c ?? '').trim() === '')) continue;
     const obj: Record<string, string> = {};
     for (let j = 0; j < headers.length; j++) {
       obj[headers[j]] = row[j] !== undefined && row[j] !== null ? String(row[j]) : '';
@@ -75,7 +103,7 @@ function rowsToObjects(values: unknown[][]): Record<string, string>[] {
 async function readSheet(accessToken: string, spreadsheetId: string, range: string) {
   const res = await sheetsApi(
     accessToken,
-    `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(range)}`
+    `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(range)}?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING`
   );
   return rowsToObjects((res.values as unknown[][]) || []);
 }
@@ -83,7 +111,7 @@ async function readSheet(accessToken: string, spreadsheetId: string, range: stri
 async function appendRow(accessToken: string, spreadsheetId: string, range: string, row: unknown[]) {
   await sheetsApi(
     accessToken,
-    `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(range)}:append?valueInputOption=USER_ENTERED`,
+    `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(range)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
     { method: 'POST', body: JSON.stringify({ values: [row] }) }
   );
 }
@@ -91,7 +119,7 @@ async function appendRow(accessToken: string, spreadsheetId: string, range: stri
 async function updateRange(accessToken: string, spreadsheetId: string, range: string, values: unknown[][]) {
   await sheetsApi(
     accessToken,
-    `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(range)}?valueInputOption=USER_ENTERED`,
+    `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(range)}?valueInputOption=RAW`,
     { method: 'PUT', body: JSON.stringify({ values }) }
   );
 }
@@ -170,8 +198,8 @@ Deno.serve(async (req) => {
           ownership_type: w.ownership_type === 'PERSONAL' ? 'PERSONAL' : 'SHARED',
           owner_user_id: w.owner_user_id || uid,
           currency: 'IDR' as const,
-          initial_balance: Number(w.initial_balance || 0),
-          current_balance: Number(w.current_balance || 0),
+          initial_balance: parseSheetNumber(w.initial_balance),
+          current_balance: parseSheetNumber(w.current_balance),
           status: w.status === 'ARCHIVED' ? 'ARCHIVED' : 'ACTIVE',
           created_at: w.created_at || new Date().toISOString(),
           updated_at: w.updated_at || new Date().toISOString(),
@@ -187,9 +215,9 @@ Deno.serve(async (req) => {
           to_wallet_id: t.to_wallet_id || null,
           goal_id: t.goal_id || null,
           category_key: t.category_key || 'lainnya',
-          amount: Number(t.amount || 0),
+          amount: parseSheetNumber(t.amount),
           occurred_at: t.occurred_at,
-          month_key: t.month_key || String(t.occurred_at || '').slice(0, 7),
+          month_key: normalizeMonthKey(t.month_key, t.occurred_at),
           note: t.note || '',
           receipt_file_id: t.receipt_file_id || null,
           receipt_url: t.receipt_url || null,
@@ -215,10 +243,11 @@ Deno.serve(async (req) => {
       const budgetDedup = new Map<string, { category_key: string; month_key: string; monthly_limit: number }>();
       for (const b of bRows) {
         if (!b.category_key || !b.month_key) continue;
-        budgetDedup.set(`${b.category_key}::${b.month_key}`, {
+        const normMk = normalizeMonthKey(b.month_key);
+        budgetDedup.set(`${b.category_key}::${normMk}`, {
           category_key: b.category_key,
-          month_key: b.month_key,
-          monthly_limit: Number(b.monthly_limit || 0),
+          month_key: normMk,
+          monthly_limit: parseSheetNumber(b.monthly_limit),
         });
       }
       const budgets = Array.from(budgetDedup.values());
@@ -227,8 +256,8 @@ Deno.serve(async (req) => {
         .map((g) => ({
           goal_id: g.goal_id,
           title: g.title,
-          target_amount: Number(g.target_amount || 0),
-          current_amount: Number(g.current_amount || 0),
+          target_amount: parseSheetNumber(g.target_amount),
+          current_amount: parseSheetNumber(g.current_amount),
           default_wallet_id: g.default_wallet_id || null,
           status: g.status || 'ACTIVE',
           created_by: g.created_by || uid,
@@ -375,7 +404,7 @@ Deno.serve(async (req) => {
       const nextStatus = action === 'wallet.archive' ? 'ARCHIVED' : target.status || 'ACTIVE';
       await updateRange(accessToken, ssId, `WALLETS!A${idx + 2}:J${idx + 2}`, [[
         target.wallet_id, nextName, target.ownership_type || 'SHARED', target.owner_user_id || uid,
-        target.currency || 'IDR', Number(target.initial_balance || 0), Number(target.current_balance || 0),
+        target.currency || 'IDR', parseSheetNumber(target.initial_balance), parseSheetNumber(target.current_balance),
         nextStatus, target.created_at || nowIso, nowIso,
       ]]);
       return okEnv({
@@ -383,8 +412,8 @@ Deno.serve(async (req) => {
           wallet_id: target.wallet_id, name: nextName,
           ownership_type: target.ownership_type === 'PERSONAL' ? 'PERSONAL' : 'SHARED',
           owner_user_id: target.owner_user_id || uid, currency: 'IDR',
-          initial_balance: Number(target.initial_balance || 0),
-          current_balance: Number(target.current_balance || 0),
+          initial_balance: parseSheetNumber(target.initial_balance),
+          current_balance: parseSheetNumber(target.current_balance),
           status: nextStatus, created_at: target.created_at || nowIso, updated_at: nowIso,
         },
       });
@@ -440,7 +469,7 @@ Deno.serve(async (req) => {
 
       // Update saldo dompet di tab WALLETS
       const updatedWallets = rawWallets.map((w) => {
-        let bal = Number(w.current_balance || 0);
+        let bal = parseSheetNumber(w.current_balance);
         if (w.wallet_id === walletId) {
           if (txType === 'INCOME' || txType === 'GOAL_WITHDRAWAL') bal += amount;
           else bal -= amount;
@@ -450,7 +479,7 @@ Deno.serve(async (req) => {
         }
         return [
           w.wallet_id, w.name, w.ownership_type, w.owner_user_id, w.currency || 'IDR',
-          Number(w.initial_balance || 0), bal, w.status || 'ACTIVE', w.created_at, nowIso,
+          parseSheetNumber(w.initial_balance), bal, w.status || 'ACTIVE', w.created_at, nowIso,
         ];
       });
       if (updatedWallets.length > 0) {
@@ -463,8 +492,8 @@ Deno.serve(async (req) => {
         const gIdx = rawGoals.findIndex((g) => g.goal_id === goalId);
         if (gIdx >= 0) {
           const g = rawGoals[gIdx];
-          const cur = Number(g.current_amount || 0);
-          const target = Number(g.target_amount || 0);
+          const cur = parseSheetNumber(g.current_amount);
+          const target = parseSheetNumber(g.target_amount);
           const nextCur = txType === 'GOAL_CONTRIBUTION' ? cur + amount : Math.max(0, cur - amount);
           const nextStatus =
             g.status === 'ARCHIVED' ? 'ARCHIVED' : target > 0 && nextCur >= target ? 'COMPLETED' : 'ACTIVE';
@@ -502,7 +531,7 @@ Deno.serve(async (req) => {
       const alreadyArchived = String(t.is_archived || '').toUpperCase() === 'TRUE';
       const nowIso = new Date().toISOString();
       if (!alreadyArchived) {
-        const amount = Number(t.amount || 0);
+        const amount = parseSheetNumber(t.amount);
         const txType = String(t.tx_type || 'EXPENSE').toUpperCase();
 
         // Tandai transaksi sebagai diarsipkan
@@ -511,7 +540,7 @@ Deno.serve(async (req) => {
         // Rollback saldo dompet
         const rawWallets = await readSheet(accessToken, ssId, 'WALLETS!A:J');
         const updatedWallets = rawWallets.map((w) => {
-          let bal = Number(w.current_balance || 0);
+          let bal = parseSheetNumber(w.current_balance);
           if (w.wallet_id === t.wallet_id) {
             if (txType === 'INCOME' || txType === 'GOAL_WITHDRAWAL') bal -= amount;
             else bal += amount;
@@ -521,7 +550,7 @@ Deno.serve(async (req) => {
           }
           return [
             w.wallet_id, w.name, w.ownership_type, w.owner_user_id, w.currency || 'IDR',
-            Number(w.initial_balance || 0), bal, w.status || 'ACTIVE', w.created_at, nowIso,
+            parseSheetNumber(w.initial_balance), bal, w.status || 'ACTIVE', w.created_at, nowIso,
           ];
         });
         if (updatedWallets.length > 0) {
@@ -534,8 +563,8 @@ Deno.serve(async (req) => {
           const gIdx = rawGoals.findIndex((g) => g.goal_id === t.goal_id);
           if (gIdx >= 0) {
             const g = rawGoals[gIdx];
-            const cur = Number(g.current_amount || 0);
-            const target = Number(g.target_amount || 0);
+            const cur = parseSheetNumber(g.current_amount);
+            const target = parseSheetNumber(g.target_amount);
             const nextCur = txType === 'GOAL_CONTRIBUTION' ? Math.max(0, cur - amount) : cur + amount;
             const nextStatus =
               g.status === 'ARCHIVED' ? 'ARCHIVED' : target > 0 && nextCur >= target ? 'COMPLETED' : 'ACTIVE';
@@ -552,7 +581,7 @@ Deno.serve(async (req) => {
           transaction: {
             tx_id: t.tx_id, idempotency_key: t.idempotency_key || t.tx_id, tx_type: t.tx_type,
             wallet_id: t.wallet_id, to_wallet_id: t.to_wallet_id || null, goal_id: t.goal_id || null,
-            category_key: t.category_key || 'lainnya', amount: Number(t.amount || 0),
+            category_key: t.category_key || 'lainnya', amount: parseSheetNumber(t.amount),
             occurred_at: t.occurred_at, month_key: t.month_key, note: t.note || '',
             receipt_file_id: t.receipt_file_id || null, receipt_url: t.receipt_url || null,
             created_by: t.created_by || uid, created_by_name: t.created_by_name || undefined,
@@ -640,21 +669,21 @@ Deno.serve(async (req) => {
       const nextTarget =
         action === 'goal.update_meta' && payload.target_amount !== undefined
           ? Math.max(1, Math.round(Number(payload.target_amount)))
-          : Number(g.target_amount || 0);
+          : parseSheetNumber(g.target_amount);
       const nextHint =
         action === 'goal.update_meta' && payload.target_date_hint !== undefined
           ? String(payload.target_date_hint || '')
           : g.target_date_hint || '';
       const nextStatus = action === 'goal.archive' ? 'ARCHIVED' : g.status || 'ACTIVE';
       await updateRange(accessToken, ssId, `GOALS!A${idx + 2}:J${idx + 2}`, [[
-        g.goal_id, nextTitle, nextTarget, Number(g.current_amount || 0),
+        g.goal_id, nextTitle, nextTarget, parseSheetNumber(g.current_amount),
         g.default_wallet_id || '', nextStatus, g.created_by || uid,
         g.created_at || nowIso, nowIso, nextHint,
       ]]);
       return okEnv({
         goal: {
           goal_id: g.goal_id, title: nextTitle, target_amount: nextTarget,
-          current_amount: Number(g.current_amount || 0),
+          current_amount: parseSheetNumber(g.current_amount),
           default_wallet_id: g.default_wallet_id || null, status: nextStatus,
           created_by: g.created_by || uid, created_at: g.created_at || nowIso,
           updated_at: nowIso, target_date_hint: nextHint || null,
@@ -715,7 +744,7 @@ Deno.serve(async (req) => {
       if (!catKey) return errEnv('ERR_VALIDATION', 'Kategori anggaran wajib dipilih.');
 
       const rawBudgets = await readSheet(accessToken, ssId, 'BUDGETS!A:C');
-      const idx = rawBudgets.findIndex((b) => b.category_key === catKey && b.month_key === mk);
+      const idx = rawBudgets.findIndex((b) => b.category_key === catKey && normalizeMonthKey(b.month_key) === mk);
       if (idx >= 0) {
         await updateRange(accessToken, ssId, `BUDGETS!A${idx + 2}:C${idx + 2}`, [[catKey, mk, limit]]);
       } else {
