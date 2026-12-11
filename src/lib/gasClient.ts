@@ -167,6 +167,7 @@ const MUTATION_ACTIONS = new Set<GasAction>([
   'roulette.spin',
   'family.daily_answer',
   'family.favorite_toggle',
+  'draft.create',
   'draft.approve',
   'draft.ignore',
 ]);
@@ -1498,6 +1499,26 @@ async function runLocalSimulation<TData>(
     const next = list.includes(cardId) ? list.filter((id) => id !== cardId) : [...list, cardId];
     simState.familyFavorites[actor.user_id] = next;
     return ok({ favorite_card_ids: next, migration_required: false } as TData);
+  }
+
+  if (action === 'draft.create') {
+    const newDraft = {
+      draft_id: `drf_${Date.now().toString(36)}`,
+      source_type: String(payload.source_type || 'MANUAL_SCAN'),
+      source_ref: String(payload.source_ref || `scan_${Date.now()}`),
+      detected_wallet_id: String(payload.detected_wallet_id || 'wal_cash'),
+      detected_to_wallet_id: String(payload.detected_to_wallet_id || ''),
+      tx_type: (String(payload.tx_type || 'EXPENSE').toUpperCase() as 'EXPENSE' | 'INCOME' | 'TRANSFER'),
+      amount: Math.max(0, Math.round(Number(payload.amount || 0))),
+      occurred_at: String(payload.occurred_at || new Date().toISOString()),
+      merchant_or_note: String(payload.merchant_or_note || 'Transaksi Scan'),
+      suggested_category_key: String(payload.suggested_category_key || 'spending_lainnya'),
+      raw_snippet: String(payload.raw_snippet || '').slice(0, 180),
+      status: 'PENDING' as const,
+      created_at: new Date().toISOString(),
+    };
+    simState.inboxDrafts.unshift(newDraft);
+    return ok({ draft: newDraft, deduplicated: false } as TData);
   }
 
   if (action === 'draft.list') {

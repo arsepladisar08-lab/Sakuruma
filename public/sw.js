@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sakuruma-shell-v2';
+const CACHE_NAME = 'sakuruma-shell-v3';
 const PRECACHE_URLS = [
   '/',
   '/manifest.webmanifest',
@@ -75,4 +75,57 @@ self.addEventListener('fetch', (event) => {
       })
     );
   }
+});
+
+// Native Web Push listener (zero-cost PWA notifications for family expenses & inbox drafts)
+self.addEventListener('push', (event) => {
+  let payload = {
+    title: 'Sakuruma',
+    body: 'Ada aktivitas keuangan keluarga baru yang siap ditinjau.',
+    url: '/inbox',
+    tag: 'sakuruma-push',
+  };
+  if (event.data) {
+    try {
+      const parsed = event.data.json();
+      payload = {
+        title: parsed.title || payload.title,
+        body: parsed.body || payload.body,
+        url: parsed.url || payload.url,
+        tag: parsed.tag || payload.tag,
+      };
+    } catch {
+      const text = event.data.text();
+      if (text) payload.body = text;
+    }
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: '/pwa-192x192.png',
+      badge: '/pwa-192x192.png',
+      tag: payload.tag,
+      data: { url: payload.url },
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetUrl = (event.notification.data && event.notification.data.url) || '/';
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if (client.url.startsWith(self.location.origin) && 'focus' in client) {
+          client.navigate(targetUrl).catch(() => {});
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+      return undefined;
+    })
+  );
 });

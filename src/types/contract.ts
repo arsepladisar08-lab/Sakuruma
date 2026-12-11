@@ -53,6 +53,7 @@ export type GasAction =
   | 'family.favorites_get'
   | 'family.favorite_toggle'
   | 'draft.list'
+  | 'draft.create'
   | 'draft.approve'
   | 'draft.ignore';
 

@@ -5,7 +5,7 @@
 -- permainan (Kartu Obrolan & Ular Tangga Keluarga), sekaligus mengirimkannya
 -- secara otomatis ke database Admin Sakuruma untuk kurasi & pengembangan produk.
 --
--- Aman dijalankan berulang (idempoten).
+-- Mandiri (tidak bergantung fungsi helper eksternal) & aman dijalankan berulang.
 -- =============================================================================
 
 CREATE TABLE IF NOT EXISTS public.game_topic_submissions (
@@ -46,9 +46,16 @@ CREATE POLICY "family_read_own_and_adopted_topics"
   FOR SELECT
   TO authenticated
   USING (
-    family_id = public.my_family_id()
-    OR (admin_status = 'ADOPTED' AND is_active = TRUE)
-    OR public.is_super_admin()
+    (admin_status = 'ADOPTED' AND is_active = TRUE)
+    OR EXISTS (
+      SELECT 1
+      FROM public.profiles p
+      WHERE p.id = auth.uid()
+        AND (
+          p.family_id = game_topic_submissions.family_id
+          OR p.platform_role = 'SUPER_ADMIN'
+        )
+    )
   );
 
 -- 2. Anggota keluarga mana pun dapat menambahkan topik baru (otomatis masuk ke database Admin sebagai PENDING)
@@ -58,8 +65,13 @@ CREATE POLICY "family_insert_own_topics"
   FOR INSERT
   TO authenticated
   WITH CHECK (
-    family_id = public.my_family_id()
-    AND created_by = auth.uid()
+    created_by = auth.uid()
+    AND EXISTS (
+      SELECT 1
+      FROM public.profiles p
+      WHERE p.id = auth.uid()
+        AND p.family_id = game_topic_submissions.family_id
+    )
   );
 
 -- 3. Anggota keluarga dapat mengubah topik milik keluarganya sendiri; Super Admin dapat mengkurasi semua topik
@@ -69,12 +81,26 @@ CREATE POLICY "family_or_admin_update_topics"
   FOR UPDATE
   TO authenticated
   USING (
-    family_id = public.my_family_id()
-    OR public.is_super_admin()
+    EXISTS (
+      SELECT 1
+      FROM public.profiles p
+      WHERE p.id = auth.uid()
+        AND (
+          p.family_id = game_topic_submissions.family_id
+          OR p.platform_role = 'SUPER_ADMIN'
+        )
+    )
   )
   WITH CHECK (
-    family_id = public.my_family_id()
-    OR public.is_super_admin()
+    EXISTS (
+      SELECT 1
+      FROM public.profiles p
+      WHERE p.id = auth.uid()
+        AND (
+          p.family_id = game_topic_submissions.family_id
+          OR p.platform_role = 'SUPER_ADMIN'
+        )
+    )
   );
 
 -- 4. Anggota keluarga dapat menghapus topik milik keluarganya sendiri; Super Admin juga dapat menghapus jika perlu
@@ -84,6 +110,13 @@ CREATE POLICY "family_or_admin_delete_topics"
   FOR DELETE
   TO authenticated
   USING (
-    family_id = public.my_family_id()
-    OR public.is_super_admin()
+    EXISTS (
+      SELECT 1
+      FROM public.profiles p
+      WHERE p.id = auth.uid()
+        AND (
+          p.family_id = game_topic_submissions.family_id
+          OR p.platform_role = 'SUPER_ADMIN'
+        )
+    )
   );

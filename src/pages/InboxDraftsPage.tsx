@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { formatDateTimeId, newIdempotencyKey } from '../lib/format';
 import { callGas, getCachedGas, isGasSuccess } from '../lib/gasClient';
@@ -9,6 +9,8 @@ import { SwipeableCardStack } from '../components/ui/SwipeableCardStack';
 import { InboxDraftSkeleton } from '../components/ui/SkeletonLoaders';
 import { MicroCelebrationBurst } from '../components/ui/MicroCelebration';
 import { WalletBrandBadge } from '../components/ui/WalletBrandVisuals';
+import { GmailZeroCasaModal } from '../components/integrations/GmailZeroCasaModal';
+import { scanReceiptImageWithGemini } from '../lib/geminiReceiptScanner';
 import type {
   AppConfigData,
   DraftStatus,
@@ -34,7 +36,8 @@ interface DraftListPayload {
 
 const SOURCE_LABELS: Record<string, string> = {
   GMAIL_SYNC: 'Email Gmail',
-  GMAIL_BRIDGE: 'Email Utama',
+  GMAIL_BRIDGE: 'Gmail Bridge (Privat)',
+  GEMINI_SCAN: 'Scan Struk AI',
   ANDROID_NOTIF: 'Notif Android',
 };
 
@@ -61,7 +64,10 @@ function findTransferPairIds(drafts: InboxDraftRecord[]): Set<string> {
 }
 
 export default function InboxDraftsPage() {
-  const { refreshTick, triggerRefresh, showToast } = useApp();
+  const { user, refreshTick, triggerRefresh, showToast } = useApp();
+  const [gmailModalOpen, setGmailModalOpen] = useState(false);
+  const [scanningAi, setScanningAi] = useState(false);
+  const scanInputRef = useRef<HTMLInputElement | null>(null);
 
   const [statusFilter, setStatusFilter] = useState<DraftStatus>('PENDING');
   const [viewMode, setViewMode] = useState<'swipe' | 'list'>('swipe');
@@ -234,6 +240,47 @@ export default function InboxDraftsPage() {
     }
   };
 
+  const handleScanReceiptToDraft = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setScanningAi(true);
+    try {
+      const scan = await scanReceiptImageWithGemini(file, {
+        categories: activeCategories.map((c) => ({ key: c.category_key, label: c.label, kind: c.kind })),
+        wallets: activeWallets.map((w) => ({ id: w.wallet_id, name: w.name })),
+      });
+      if (!scan.ok) {
+        showToast(scan.message, 'error');
+        return;
+      }
+      const r = scan.result;
+      const matchedWallet =
+        activeWallets.find(
+          (w) => r.suggested_wallet_name && w.name.toLowerCase().includes(r.suggested_wallet_name.toLowerCase())
+        ) || activeWallets[0];
+      const res = await callGas<{ deduplicated?: boolean }>('draft.create', {
+        source_type: 'GEMINI_SCAN',
+        detected_wallet_id: matchedWallet?.wallet_id || '',
+        tx_type: r.tx_type,
+        amount: r.amount,
+        occurred_at: r.occurred_at,
+        merchant_or_note: r.merchant_or_note,
+        suggested_category_key: r.suggested_category_key,
+        raw_snippet: `Scan Struk AI (${r.confidence}): ${r.merchant_or_note}`,
+      });
+      if (isGasSuccess(res)) {
+        showToast('Struk berhasil dipindai Gemini AI & masuk ke Inbox Draft!', 'success');
+        setStatusFilter('PENDING');
+        void loadAll(false);
+      } else {
+        showToast(res.message || 'Gagal menyimpan hasil scan ke Inbox Draft.', 'error');
+      }
+    } finally {
+      setScanningAi(false);
+      if (scanInputRef.current) scanInputRef.current.value = '';
+    }
+  };
+
   return (
     <div className="flex flex-col gap-5">
       {/* Header */}
@@ -250,15 +297,41 @@ export default function InboxDraftsPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void loadAll(false)}
-          disabled={loading}
-          className="tactile inline-flex min-h-[44px] items-center gap-2 rounded-full border border-line bg-surface px-4 text-xs font-semibold text-ink shadow-xs hover:bg-elevated disabled:opacity-60"
-        >
-          <MatIcon name="refresh" size={18} />
-          <span>Segarkan</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            ref={scanInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            onChange={(e) => void handleScanReceiptToDraft(e)}
+            className="hidden"
+          />
+          <button
+            type="button"
+            disabled={scanningAi}
+            onClick={() => scanInputRef.current?.click()}
+            className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-accent px-4 text-xs font-semibold text-white shadow-xs disabled:opacity-60"
+          >
+            <MatIcon name="auto_awesome" size={17} />
+            <span>{scanningAi ? 'Memindai...' : 'Scan Struk AI'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setGmailModalOpen(true)}
+            className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-line bg-pastel-peach px-4 text-xs font-semibold text-accent shadow-xs"
+          >
+            <MatIcon name="mail" size={17} />
+            <span>Gmail Auto-Scan</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void loadAll(false)}
+            disabled={loading}
+            className="tactile inline-flex min-h-[44px] items-center gap-2 rounded-full border border-line bg-surface px-4 text-xs font-semibold text-ink shadow-xs hover:bg-elevated disabled:opacity-60"
+          >
+            <MatIcon name="refresh" size={18} />
+            <span>Segarkan</span>
+          </button>
+        </div>
       </div>
 
       {/* Status Filter Tabs (Animated SegmentedTabs) */}
@@ -778,6 +851,19 @@ export default function InboxDraftsPage() {
           })}
         </StaggerContainer>
       )}
+      <GmailZeroCasaModal
+        open={gmailModalOpen}
+        onClose={() => setGmailModalOpen(false)}
+        familyName={user?.family_name}
+        spreadsheetId={user?.spreadsheet_id}
+        wallets={wallets}
+        categories={activeCategories}
+        onDraftCreated={() => {
+          setStatusFilter('PENDING');
+          void loadAll(false);
+        }}
+        showToast={showToast}
+      />
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { useApp } from '../../context/AppContext';
 import { callGas, getCachedGas, isGasSuccess } from '../../lib/gasClient';
 import { formatIdr, getTodayDateKey, newIdempotencyKey } from '../../lib/format';
 import { prepareReceiptFile, type UploadState } from '../../lib/receiptUpload';
+import { scanReceiptImageWithGemini } from '../../lib/geminiReceiptScanner';
 import { getCategoryMeta } from '../../lib/stitchHelpers';
 import { getVisibleQuickCategories, groupAndFilterWallets } from '../../lib/pickerHelpers';
 import { MatIcon } from '../ui/StitchGraphics';
@@ -66,6 +67,8 @@ export function TransactionDrawer() {
   } = useApp();
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const aiScanInputRef = useRef<HTMLInputElement | null>(null);
+  const [scanningAi, setScanningAi] = useState(false);
 
   const [txType, setTxType] = useState<TransactionType>('EXPENSE');
   const [ownershipFilter, setOwnershipFilter] = useState<OwnershipType>('SHARED');
@@ -300,6 +303,51 @@ export function TransactionDrawer() {
       setUploadState('error');
     } finally {
       if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleAiReceiptScan = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setScanningAi(true);
+    setRecoveryError(null);
+    try {
+      const scan = await scanReceiptImageWithGemini(file, {
+        categories: (config?.categories || []).filter((c) => c.is_active).map((c) => ({
+          key: c.category_key,
+          label: c.label,
+          kind: c.kind,
+        })),
+        wallets: wallets.filter((w) => w.status === 'ACTIVE').map((w) => ({
+          id: w.wallet_id,
+          name: w.name,
+        })),
+      });
+      if (!scan.ok) {
+        setRecoveryError(scan.message);
+        return;
+      }
+      const r = scan.result;
+      if (r.amount > 0) setAmountInput(String(r.amount));
+      if (r.tx_type === 'EXPENSE' || r.tx_type === 'INCOME' || r.tx_type === 'TRANSFER') {
+        setTxType(r.tx_type);
+      }
+      if (r.merchant_or_note) setNote(r.merchant_or_note);
+      if (r.suggested_category_key && (config?.categories || []).some((c) => c.category_key === r.suggested_category_key)) {
+        setCategoryKey(r.suggested_category_key);
+      }
+      if (r.occurred_at && /^\d{4}-\d{2}-\d{2}/.test(r.occurred_at)) {
+        setOccurredDate(r.occurred_at.slice(0, 10));
+      }
+      if (r.suggested_wallet_name) {
+        const matched = wallets.find(
+          (w) => w.status === 'ACTIVE' && w.name.toLowerCase().includes(r.suggested_wallet_name.toLowerCase())
+        );
+        if (matched) setWalletId(matched.wallet_id);
+      }
+    } finally {
+      setScanningAi(false);
+      if (aiScanInputRef.current) aiScanInputRef.current.value = '';
     }
   };
 
@@ -979,6 +1027,23 @@ export function TransactionDrawer() {
                     onChange={(e) => setNote(e.target.value)}
                     className="min-h-[44px] flex-1 rounded-xl border border-line bg-canvas px-3 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none focus:ring-0 sm:px-3.5"
                   />
+                  <input
+                    ref={aiScanInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={handleAiReceiptScan}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    disabled={scanningAi}
+                    onClick={() => aiScanInputRef.current?.click()}
+                    aria-label="Scan struk otomatis dengan Gemini AI"
+                    className="tactile inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-pastel-peach px-3 text-[11px] font-semibold text-accent transition-colors hover:opacity-90 disabled:opacity-60 sm:px-3.5"
+                  >
+                    <MatIcon name="auto_awesome" size={17} />
+                    <span>{scanningAi ? 'Scan...' : 'Scan AI'}</span>
+                  </button>
                   <input
                     ref={fileInputRef}
                     type="file"

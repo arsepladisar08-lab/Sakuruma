@@ -774,7 +774,105 @@ export async function callTrialSupabase<TData = unknown>(
     }
 
     case 'draft.list':
-      return ok({ drafts: [] } as unknown as TData);
+    case 'draft.create':
+    case 'draft.approve':
+    case 'draft.ignore': {
+      const dKey = `sakuruma_trial_drafts_${familyId}`;
+      type TrialDraft = {
+        draft_id: string;
+        source_type: string;
+        source_ref: string;
+        detected_wallet_id: string;
+        detected_to_wallet_id?: string;
+        tx_type: 'EXPENSE' | 'INCOME' | 'TRANSFER';
+        amount: number;
+        occurred_at: string;
+        merchant_or_note: string;
+        suggested_category_key: string;
+        raw_snippet: string;
+        status: 'PENDING' | 'APPROVED' | 'IGNORED';
+        created_at: string;
+      };
+      let list: TrialDraft[] = [];
+      try {
+        const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(dKey) : null;
+        if (raw) {
+          const parsed: unknown = JSON.parse(raw);
+          if (Array.isArray(parsed)) list = parsed as TrialDraft[];
+        }
+      } catch {
+        list = [];
+      }
+      const saveList = () => {
+        try {
+          if (typeof localStorage !== 'undefined') localStorage.setItem(dKey, JSON.stringify(list));
+        } catch {
+          // ignore
+        }
+      };
+
+      if (action === 'draft.list') {
+        const statusFilter = String(payload.status || 'PENDING').toUpperCase();
+        const filtered = statusFilter === 'ALL' ? list : list.filter((d) => d.status === statusFilter);
+        return ok({ drafts: filtered, migration_required: false } as unknown as TData);
+      }
+
+      if (action === 'draft.create') {
+        const amount = Math.max(0, Math.round(Number(payload.amount || 0)));
+        if (amount <= 0) return err('ERR_VALIDATION', 'Nominal draft harus lebih dari 0.');
+        const sourceRef = String(payload.source_ref || `scan_${Date.now().toString(36)}`).trim();
+        const dup = list.find((d) => d.source_ref === sourceRef);
+        if (dup) return ok({ draft: dup, deduplicated: true } as unknown as TData);
+        const rawType = String(payload.tx_type || 'EXPENSE').toUpperCase();
+        const txType: 'EXPENSE' | 'INCOME' | 'TRANSFER' =
+          rawType === 'INCOME' || rawType === 'TRANSFER' ? rawType : 'EXPENSE';
+        const created: TrialDraft = {
+          draft_id: `drf_${Date.now().toString(36)}_${list.length + 1}`,
+          source_type: String(payload.source_type || 'GEMINI_SCAN'),
+          source_ref: sourceRef,
+          detected_wallet_id: String(payload.detected_wallet_id || ''),
+          detected_to_wallet_id: String(payload.detected_to_wallet_id || ''),
+          tx_type: txType,
+          amount,
+          occurred_at: String(payload.occurred_at || new Date().toISOString()),
+          merchant_or_note: String(payload.merchant_or_note || 'Transaksi Terdeteksi').slice(0, 120),
+          suggested_category_key: String(payload.suggested_category_key || (txType === 'INCOME' ? 'gaji_bulanan' : 'spending_lainnya')),
+          raw_snippet: String(payload.raw_snippet || '').slice(0, 180),
+          status: 'PENDING',
+          created_at: new Date().toISOString(),
+        };
+        list.unshift(created);
+        saveList();
+        return ok({ draft: created, deduplicated: false } as unknown as TData);
+      }
+
+      const draftId = String(payload.draft_id || '').trim();
+      const idx = list.findIndex((d) => d.draft_id === draftId);
+      if (idx < 0) return err('ERR_NOT_FOUND', 'Draft tidak ditemukan.');
+
+      if (action === 'draft.ignore') {
+        list[idx] = { ...list[idx], status: 'IGNORED' };
+        saveList();
+        return ok({ draft: list[idx] } as unknown as TData);
+      }
+
+      // draft.approve -> catat transaksi kanonik via trialCall('tx.create')
+      const targetDraft = list[idx];
+      const txRes = await callTrialSupabase('tx.create', {
+        tx_type: payload.tx_type || targetDraft.tx_type,
+        wallet_id: payload.wallet_id || targetDraft.detected_wallet_id,
+        to_wallet_id: payload.to_wallet_id || targetDraft.detected_to_wallet_id || null,
+        category_key: payload.category_key || targetDraft.suggested_category_key,
+        amount: Number(payload.amount || targetDraft.amount),
+        occurred_at: payload.occurred_at || targetDraft.occurred_at,
+        note: payload.note ?? targetDraft.merchant_or_note,
+        idempotency_key: `draft_appr_${draftId}`,
+      });
+      if (txRes.status !== 'success') return txRes as unknown as GasResponseEnvelope<TData>;
+      list[idx] = { ...targetDraft, status: 'APPROVED' };
+      saveList();
+      return ok({ draft: list[idx], transaction: txRes.data } as unknown as TData);
+    }
 
     case 'checkin.list':
       return ok({ checkins: [], migration_required: false } as unknown as TData);

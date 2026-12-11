@@ -154,6 +154,49 @@ async function readOrInitFamilyHub(accessToken: string, spreadsheetId: string): 
   }
 }
 
+const INBOX_DRAFTS_HEADER = [
+  'draft_id',
+  'source_type',
+  'source_ref',
+  'detected_wallet_id',
+  'detected_to_wallet_id',
+  'tx_type',
+  'amount',
+  'occurred_at',
+  'merchant_or_note',
+  'suggested_category_key',
+  'raw_snippet',
+  'status',
+  'created_at',
+];
+
+async function readOrInitInboxDrafts(accessToken: string, spreadsheetId: string): Promise<Record<string, string>[]> {
+  try {
+    return await readSheet(accessToken, spreadsheetId, 'INBOX_DRAFTS!A:M');
+  } catch {
+    try {
+      await sheetsApi(
+        accessToken,
+        `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}:batchUpdate`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            requests: [{ addSheet: { properties: { title: 'INBOX_DRAFTS' } } }],
+          }),
+        }
+      );
+      await updateRange(accessToken, spreadsheetId, 'INBOX_DRAFTS!A1:M1', [INBOX_DRAFTS_HEADER]);
+    } catch {
+      // Abaikan jika sudah dibuat oleh request paralel lain
+    }
+    try {
+      return await readSheet(accessToken, spreadsheetId, 'INBOX_DRAFTS!A:M');
+    } catch {
+      return [];
+    }
+  }
+}
+
 function getJakartaDateKey(): string {
   const now = new Date();
   const wib = new Date(now.getTime() + 7 * 60 * 60 * 1000);
@@ -798,7 +841,177 @@ Deno.serve(async (req) => {
       });
     }
 
-    if (action === 'draft.list') return okEnv({ drafts: [] });
+    if (action === 'draft.list') {
+      const statusFilter = String(payload.status || 'PENDING').toUpperCase();
+      const rawDrafts = await readOrInitInboxDrafts(accessToken, ssId);
+      const drafts = rawDrafts
+        .map((r) => ({
+          draft_id: r.draft_id || '',
+          source_type: r.source_type || 'GMAIL_BRIDGE',
+          source_ref: r.source_ref || '',
+          detected_wallet_id: r.detected_wallet_id || '',
+          detected_to_wallet_id: r.detected_to_wallet_id || '',
+          tx_type: (r.tx_type === 'INCOME' || r.tx_type === 'TRANSFER' ? r.tx_type : 'EXPENSE') as 'EXPENSE' | 'INCOME' | 'TRANSFER',
+          amount: Math.max(0, Math.round(Number(r.amount || 0))),
+          occurred_at: r.occurred_at || r.created_at || new Date().toISOString(),
+          merchant_or_note: r.merchant_or_note || '',
+          suggested_category_key: r.suggested_category_key || 'spending_lainnya',
+          raw_snippet: r.raw_snippet || '',
+          status: (r.status === 'APPROVED' || r.status === 'IGNORED' ? r.status : 'PENDING') as 'PENDING' | 'APPROVED' | 'IGNORED',
+          created_at: r.created_at || new Date().toISOString(),
+        }))
+        .filter((d) => d.draft_id && (statusFilter === 'ALL' || d.status === statusFilter))
+        .sort((a, b) => (b.occurred_at || b.created_at).localeCompare(a.occurred_at || a.created_at));
+      return okEnv({ drafts, migration_required: false });
+    }
+
+    if (action === 'draft.create') {
+      const amount = Math.max(0, Math.round(Number(payload.amount || 0)));
+      if (amount <= 0) return errEnv('ERR_VALIDATION', 'Nominal draft harus lebih dari 0.');
+      const rawDrafts = await readOrInitInboxDrafts(accessToken, ssId);
+      const sourceRef = String(payload.source_ref || `scan_${crypto.randomUUID().slice(0, 10)}`).trim();
+      const existing = rawDrafts.find((r) => (r.source_ref || '').trim() === sourceRef);
+      if (existing) {
+        return okEnv({
+          deduplicated: true,
+          draft: {
+            draft_id: existing.draft_id,
+            source_type: existing.source_type || 'GEMINI_SCAN',
+            source_ref: existing.source_ref,
+            detected_wallet_id: existing.detected_wallet_id || '',
+            detected_to_wallet_id: existing.detected_to_wallet_id || '',
+            tx_type: existing.tx_type || 'EXPENSE',
+            amount: Number(existing.amount || 0),
+            occurred_at: existing.occurred_at || '',
+            merchant_or_note: existing.merchant_or_note || '',
+            suggested_category_key: existing.suggested_category_key || 'spending_lainnya',
+            raw_snippet: existing.raw_snippet || '',
+            status: existing.status || 'PENDING',
+            created_at: existing.created_at || '',
+          },
+        });
+      }
+
+      const rawType = String(payload.tx_type || 'EXPENSE').toUpperCase();
+      const txType = rawType === 'INCOME' || rawType === 'TRANSFER' ? rawType : 'EXPENSE';
+      const nowIso = new Date().toISOString();
+      const draftId = `drf_${crypto.randomUUID().slice(0, 12)}`;
+      const rowValues = [
+        draftId,
+        String(payload.source_type || 'GEMINI_SCAN'),
+        sourceRef,
+        String(payload.detected_wallet_id || ''),
+        String(payload.detected_to_wallet_id || ''),
+        txType,
+        amount,
+        String(payload.occurred_at || nowIso),
+        String(payload.merchant_or_note || 'Transaksi Terdeteksi').slice(0, 120),
+        String(payload.suggested_category_key || (txType === 'INCOME' ? 'gaji_bulanan' : 'spending_lainnya')),
+        String(payload.raw_snippet || '').slice(0, 180),
+        'PENDING',
+        nowIso,
+      ];
+      await appendRow(accessToken, ssId, 'INBOX_DRAFTS!A:M', rowValues);
+      return okEnv({
+        deduplicated: false,
+        draft: {
+          draft_id: draftId,
+          source_type: rowValues[1],
+          source_ref: rowValues[2],
+          detected_wallet_id: rowValues[3],
+          detected_to_wallet_id: rowValues[4],
+          tx_type: txType,
+          amount,
+          occurred_at: rowValues[7],
+          merchant_or_note: rowValues[8],
+          suggested_category_key: rowValues[9],
+          raw_snippet: rowValues[10],
+          status: 'PENDING',
+          created_at: nowIso,
+        },
+      });
+    }
+
+    if (action === 'draft.ignore') {
+      const draftId = String(payload.draft_id || '').trim();
+      const rawDrafts = await readOrInitInboxDrafts(accessToken, ssId);
+      const idx = rawDrafts.findIndex((r) => r.draft_id === draftId);
+      if (idx < 0) return errEnv('ERR_NOT_FOUND', 'Draft tidak ditemukan.');
+      await updateRange(accessToken, ssId, `INBOX_DRAFTS!L${idx + 2}:L${idx + 2}`, [['IGNORED']]);
+      return okEnv({ draft_id: draftId, status: 'IGNORED' });
+    }
+
+    if (action === 'draft.approve') {
+      const draftId = String(payload.draft_id || '').trim();
+      const rawDrafts = await readOrInitInboxDrafts(accessToken, ssId);
+      const idx = rawDrafts.findIndex((r) => r.draft_id === draftId);
+      if (idx < 0) return errEnv('ERR_NOT_FOUND', 'Draft tidak ditemukan.');
+      const d = rawDrafts[idx];
+      if ((d.status || '').toUpperCase() === 'APPROVED') {
+        return okEnv({ draft_id: draftId, status: 'APPROVED', already_approved: true });
+      }
+
+      const txType = String(payload.tx_type || d.tx_type || 'EXPENSE').toUpperCase();
+      const walletId = String(payload.wallet_id || d.detected_wallet_id || '').trim();
+      const toWalletId = String(payload.to_wallet_id || d.detected_to_wallet_id || '').trim();
+      const amount = Math.max(0, Math.round(Number(payload.amount || d.amount || 0)));
+      const catKey = String(payload.category_key || d.suggested_category_key || 'spending_lainnya').trim();
+      const note = String(payload.note ?? d.merchant_or_note ?? '').trim();
+      const occurredAt = String(payload.occurred_at || d.occurred_at || new Date().toISOString());
+      const mk = occurredAt.slice(0, 7);
+      const idemKey = `draft_appr_${draftId}`;
+
+      if (!walletId || amount <= 0) {
+        return errEnv('ERR_VALIDATION', 'Dompet dan nominal wajib valid sebelum menyetujui draft.');
+      }
+
+      const rawWallets = await readSheet(accessToken, ssId, 'WALLETS!A:J');
+      const wIdx = rawWallets.findIndex((w) => w.wallet_id === walletId);
+      if (wIdx < 0) return errEnv('ERR_NOT_FOUND', 'Dompet sumber tidak ditemukan.');
+
+      const nowIso = new Date().toISOString();
+      const txId = `tx_${crypto.randomUUID().slice(0, 12)}`;
+      const txRow = [
+        txId,
+        idemKey,
+        txType,
+        walletId,
+        txType === 'TRANSFER' ? toWalletId : '',
+        '',
+        txType === 'TRANSFER' ? 'transfer_internal' : catKey,
+        amount,
+        occurredAt,
+        mk,
+        note,
+        '',
+        '',
+        uid,
+        prof.display_name || 'Anggota',
+        nowIso,
+        'FALSE',
+        '',
+        '',
+      ];
+      await appendRow(accessToken, ssId, 'TRANSACTIONS!A:S', txRow);
+
+      // Perbarui saldo dompet sumber (dan tujuan jika TRANSFER)
+      const curBal = Number(rawWallets[wIdx].current_balance || 0);
+      const nextBal = txType === 'INCOME' ? curBal + amount : curBal - amount;
+      await updateRange(accessToken, ssId, `WALLETS!G${wIdx + 2}:G${wIdx + 2}`, [[nextBal]]);
+      await updateRange(accessToken, ssId, `WALLETS!J${wIdx + 2}:J${wIdx + 2}`, [[nowIso]]);
+
+      if (txType === 'TRANSFER' && toWalletId) {
+        const twIdx = rawWallets.findIndex((w) => w.wallet_id === toWalletId);
+        if (twIdx >= 0) {
+          const toCur = Number(rawWallets[twIdx].current_balance || 0);
+          await updateRange(accessToken, ssId, `WALLETS!G${twIdx + 2}:G${twIdx + 2}`, [[toCur + amount]]);
+          await updateRange(accessToken, ssId, `WALLETS!J${twIdx + 2}:J${twIdx + 2}`, [[nowIso]]);
+        }
+      }
+
+      await updateRange(accessToken, ssId, `INBOX_DRAFTS!L${idx + 2}:L${idx + 2}`, [['APPROVED']]);
+      return okEnv({ draft_id: draftId, status: 'APPROVED', tx_id: txId });
+    }
 
     // --- Family Hub: Pertanyaan Harian & Favorit Kartu ---
     if (action === 'family.daily_state' || action === 'family.daily_answer') {

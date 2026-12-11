@@ -12,6 +12,9 @@ import {
 import { MatIcon } from '../components/ui/StitchGraphics';
 import { AccountPasswordCard } from '../components/security/AccountPasswordCard';
 import { AdminGameTopicsPanel } from '../components/security/AdminGameTopicsPanel';
+import { SmartIntegrationsCard } from '../components/integrations/SmartIntegrationsCard';
+import { getCachedGas } from '../lib/gasClient';
+import type { AppConfigData } from '../types/contract';
 import {
   deleteTrialTransaction,
   fetchTrialTransactions,
@@ -590,6 +593,16 @@ export default function StorageAndAccessPage() {
       )}
 
       {/* Trial Sandbox Workspace (Coba-Coba Tanpa Setup Google Sheets Dulu) */}
+      {/* Pusat Otomasi Cerdas (Gmail Bebas-CASA, PWA Push, Kalender Rutin) */}
+      <SmartIntegrationsCard
+        familyId={user?.family_id}
+        familyName={user?.family_name}
+        spreadsheetId={driveStatus.spreadsheet_id || user?.spreadsheet_id}
+        wallets={getCachedGas<{ wallets: WalletRecord[] }>('wallet.list', {})?.wallets ?? []}
+        categories={getCachedGas<AppConfigData>('config.get', {})?.categories ?? []}
+        showToast={showToast}
+      />
+
       <section className="card-surface flex flex-col gap-4 rounded-2xl border border-line bg-surface p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
