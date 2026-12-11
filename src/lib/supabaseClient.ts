@@ -19,11 +19,22 @@ export const SUPABASE_ANON_KEY = (
 
 export const IS_SUPABASE_ENABLED = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 
+function isDriveOAuthCallbackInUrl(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('drive_oauth') === 'callback' && Boolean(params.get('code'));
+  } catch {
+    return false;
+  }
+}
+
 export const supabase: SupabaseClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: {
     persistSession: true,
     autoRefreshToken: true,
-    detectSessionInUrl: true,
+    // Jangan biarkan Supabase Auth mencoba menukar ?code= milik callback 1-Klik Google Drive
+    detectSessionInUrl: !isDriveOAuthCallbackInUrl(),
     storageKey: 'sakuruma_supabase_auth_v1',
   },
 });

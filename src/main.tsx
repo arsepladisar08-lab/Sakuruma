@@ -10,6 +10,11 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (!hadController || reloading) return;
+      const isOAuthInProgress =
+        window.location.search.includes('code=') ||
+        window.location.search.includes('drive_oauth=callback') ||
+        window.location.hash.includes('access_token=');
+      if (isOAuthInProgress) return;
       reloading = true;
       window.location.reload();
     });

@@ -1,4 +1,5 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import type { Session } from '@supabase/supabase-js';
 import {
   callGas,
   clearSession,
@@ -385,67 +386,166 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
   }, [showToast]);
 
-  const refreshSupabaseProfile = useCallback(async (isFreshSignIn = false) => {
-   try {
-    const sbSession = await getSupabaseSession();
-    if (!sbSession?.user) {
-      const token = getSessionToken();
-      if (!token || token.split('.').length === 3) {
+  const lastHydratedTokenRef = useRef<string | null>(null);
+
+  const hydrateSupabaseSession = useCallback(
+    async (
+      sbSession: Session | null,
+      options?: { isFreshSignIn?: boolean; deferUnauthLoading?: boolean }
+    ): Promise<boolean> => {
+      try {
+        if (!sbSession?.user) {
+          if (!options?.deferUnauthLoading) {
+            const token = getSessionToken();
+            if (!token || token.split('.').length === 3) {
+              setAuthLoading(false);
+            }
+          }
+          return false;
+        }
+
+        lastHydratedTokenRef.current = sbSession.access_token;
+        setSessionToken(sbSession.access_token);
+        if (options?.isFreshSignIn) {
+          markSessionUnlocked(sbSession.user.id);
+          setPinLocked(false);
+        }
+
+        const sbUser = sbSession.user;
+        const profile = await fetchMySupabaseProfile(sbUser.id);
+
+        // Opsi B: PIN Cepat disimpan lokal-saja (PBKDF2-SHA256) di perangkat; tidak membaca hash dari server.
+        if (isQuickPinSupported() && hasQuickPin(sbUser.id)) {
+          setHasRegisteredPin(true);
+          if (!isSessionUnlocked(sbUser.id)) {
+            setPinLocked(true);
+          }
+        } else {
+          setHasRegisteredPin(false);
+        }
+
+        const mappedProfile = mapSupabaseProfile(sbUser, profile);
+        setCachedGas('auth.me', {}, { user: mappedProfile });
+        setUser(mappedProfile);
         setAuthLoading(false);
+        return true;
+      } catch {
+        // Jaringan/Supabase error: jangan biarkan layar "Memuat sesi..." menggantung selamanya
+        setAuthLoading(false);
+        return false;
       }
-      return;
-    }
-    setSessionToken(sbSession.access_token);
-    if (isFreshSignIn) {
-      markSessionUnlocked(sbSession.user.id);
-    }
+    },
+    []
+  );
 
-    const sbUser = sbSession.user;
-    const profile = await fetchMySupabaseProfile(sbUser.id);
-
-    // Opsi B: PIN Cepat disimpan lokal-saja (PBKDF2-SHA256) di perangkat; tidak membaca hash dari server.
-    if (isQuickPinSupported() && hasQuickPin(sbUser.id)) {
-      setHasRegisteredPin(true);
-      if (!isSessionUnlocked(sbUser.id)) {
-        setPinLocked(true);
-      }
-    } else {
-      setHasRegisteredPin(false);
-    }
-
-    const mappedProfile = mapSupabaseProfile(sbUser, profile);
-    setCachedGas('auth.me', {}, { user: mappedProfile });
-    setUser(mappedProfile);
-    setAuthLoading(false);
-   } catch {
-    // Jaringan/Supabase error: jangan biarkan layar "Memuat sesi..." menggantung selamanya
-    setAuthLoading(false);
-   }
-  }, []);
+  const refreshSupabaseProfile = useCallback(
+    async (isFreshSignIn = false) => {
+      const sbSession = await getSupabaseSession();
+      await hydrateSupabaseSession(sbSession, { isFreshSignIn });
+    },
+    [hydrateSupabaseSession]
+  );
 
   // Sinkronisasi sesi Supabase Auth (termasuk callback Google OAuth), peran keluarga, & hash PIN
   useEffect(() => {
     let mounted = true;
-    const params =
+    const searchParams =
       typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+    const hashParams =
+      typeof window !== 'undefined' && window.location.hash.startsWith('#')
+        ? new URLSearchParams(window.location.hash.slice(1))
+        : null;
+
+    // Deteksi error OAuth yang dikembalikan Google / Supabase di URL agar tidak diam-diam mental ke Login
+    const oauthErr =
+      searchParams?.get('error_description') ||
+      searchParams?.get('error') ||
+      hashParams?.get('error_description') ||
+      hashParams?.get('error');
+
     const isDriveOAuthCallback = Boolean(
-      params && params.get('drive_oauth') === 'callback' && params.get('code')
+      searchParams && searchParams.get('drive_oauth') === 'callback' && searchParams.get('code')
     );
     const isOAuthCallback =
       !isDriveOAuthCallback &&
       typeof window !== 'undefined' &&
-      (window.location.search.includes('code=') ||
-        window.location.hash.includes('access_token='));
+      (Boolean(searchParams?.get('code')) ||
+        Boolean(hashParams?.get('access_token')));
 
-    void refreshSupabaseProfile(isOAuthCallback).then(async () => {
+    const cleanOAuthUrl = () => {
+      if (typeof window !== 'undefined' && window.history.replaceState) {
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+    };
+
+    if (oauthErr && !isDriveOAuthCallback) {
+      cleanOAuthUrl();
+      setAuthLoading(false);
+      showToast(`Login Google dibatalkan atau gagal: ${oauthErr}`, 'error');
+    }
+
+    let oauthFallbackTimer: number | null = null;
+    if (isOAuthCallback) {
+      // Tahan loading selama pertukaran PKCE/token berlangsung (maks 6 detik) agar tidak mental ke LoginPage
+      oauthFallbackTimer = window.setTimeout(() => {
+        if (!mounted) return;
+        cleanOAuthUrl();
+        setAuthLoading(false);
+      }, 6000);
+    }
+
+    const { data: authSub } = supabase.auth.onAuthStateChange((event, session) => {
       if (!mounted) return;
-      if (isDriveOAuthCallback && params) {
-        const code = params.get('code') || '';
-        const stateRaw = params.get('state') || '';
-        const migrateFromTrial = parseDriveOAuthStateFlag(stateRaw);
-        if (window.history.replaceState) {
-          window.history.replaceState({}, document.title, window.location.pathname);
+      if (session?.user) {
+        if (oauthFallbackTimer !== null) {
+          window.clearTimeout(oauthFallbackTimer);
+          oauthFallbackTimer = null;
         }
+        if (isOAuthCallback) {
+          cleanOAuthUrl();
+        }
+        // Jangan panggil API Supabase lain langsung di dalam callback (risiko deadlock) -> tunda.
+        // Tandai fresh sign-in saat callback OAuth berhasil agar kunci PIN tidak langsung mengunci sesi baru.
+        const fresh = isOAuthCallback && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION');
+        if (event === 'INITIAL_SESSION' && lastHydratedTokenRef.current === session.access_token) {
+          return;
+        }
+        window.setTimeout(() => {
+          if (mounted) {
+            void hydrateSupabaseSession(session, { isFreshSignIn: fresh });
+          }
+        }, 0);
+      } else if (event === 'SIGNED_OUT') {
+        lastHydratedTokenRef.current = null;
+        // Bersihkan token & cache keuangan agar tidak bocor ke akun lain di perangkat yang sama
+        clearSession();
+        setUser(null);
+        setAuthLoading(false);
+      }
+    });
+
+    void getSupabaseSession().then(async (sbSession) => {
+      if (!mounted) return;
+      const hydrated = await hydrateSupabaseSession(sbSession, {
+        isFreshSignIn: isOAuthCallback,
+        // Saat callback OAuth aktif dan sesi belum tiba di tick pertama, tunggu onAuthStateChange
+        deferUnauthLoading: isOAuthCallback,
+      });
+      if (!mounted) return;
+
+      if (hydrated && isOAuthCallback) {
+        if (oauthFallbackTimer !== null) {
+          window.clearTimeout(oauthFallbackTimer);
+          oauthFallbackTimer = null;
+        }
+        cleanOAuthUrl();
+      }
+
+      if (isDriveOAuthCallback && searchParams) {
+        const code = searchParams.get('code') || '';
+        const stateRaw = searchParams.get('state') || '';
+        const migrateFromTrial = parseDriveOAuthStateFlag(stateRaw);
+        cleanOAuthUrl();
         setActiveTab('storage');
         showToast('Menyiapkan folder & Google Sheets di Google Drive Anda...', 'info');
         const res = await completeGoogleDriveOAuth(code, migrateFromTrial, stateRaw);
@@ -461,37 +561,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         } else {
           showToast(res.error || 'Gagal menyelesaikan koneksi Google Drive.', 'error');
         }
-        return;
-      }
-      if (isOAuthCallback && window.history.replaceState) {
-        window.history.replaceState({}, document.title, window.location.pathname);
-      }
-    });
-
-    const { data: authSub } = supabase.auth.onAuthStateChange((event, session) => {
-      if (!mounted) return;
-      // INITIAL_SESSION sudah ditangani pemanggilan eksplisit di atas (hindari fetch ganda)
-      if (event === 'INITIAL_SESSION') return;
-      if (session?.user) {
-        // Jangan panggil API Supabase lain langsung di dalam callback (risiko deadlock) -> tunda.
-        // isFreshSignIn=false: SIGNED_IN juga bisa terpancar ulang saat tab kembali aktif, dan
-        // itu TIDAK boleh membuka kunci PIN. Login baru sudah ditandai oleh LoginPage/OAuth callback.
-        window.setTimeout(() => {
-          if (mounted) void refreshSupabaseProfile(false);
-        }, 0);
-      } else if (event === 'SIGNED_OUT') {
-        // Bersihkan token & cache keuangan agar tidak bocor ke akun lain di perangkat yang sama
-        clearSession();
-        setUser(null);
-        setAuthLoading(false);
       }
     });
 
     return () => {
       mounted = false;
+      if (oauthFallbackTimer !== null) {
+        window.clearTimeout(oauthFallbackTimer);
+      }
       authSub.subscription.unsubscribe();
     };
-  }, [refreshSupabaseProfile]);
+  }, [hydrateSupabaseSession, refreshSupabaseProfile, showToast]);
 
   // Kunci otomatis jika PWA ditinggal di latar belakang > 5 menit (ketika PIN cepat aktif)
   useEffect(() => {
