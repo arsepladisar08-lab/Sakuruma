@@ -1,11 +1,11 @@
 {
-  "version": "2.6.0",
-  "releasedAt": "2026-12-12",
-  "title": "Sakuruma v2.6 — Kalender Terpadu, Perawatan Aset & Landing Page Baru",
+  "version": "2.7.0",
+  "releasedAt": "2026-12-12T05:30:00Z",
+  "title": "Sakuruma v2.7 — Perencanaan Dana (RAB), Perbaikan Transaksi & RLS Dompet",
   "highlights": [
-    "Halaman Kalender Terpadu yang merekap otomatis arus kas, jadwal Date Night, STNK/servis aset, dan pengingat 1-klik Google Calendar.",
-    "Halaman Perawatan Aset (Kendaraan, Rumah, Elektronik) lengkap dengan pelacak odometer, progress bar komponen, dan catat biaya servis otomatis.",
-    "Halaman Berdua bergaya scrapbook Polaroid dengan washi tape, Love Timeline, dan penjadwal Date Night.",
-    "Otomasi Cerdas Bebas-CASA: Auto-Scan Gmail via Apps Script privat, Scan Struk Gemini AI, dan Notifikasi Web Push PWA."
+    "Halaman Anggaran kini dilengkapi fitur Tambah Pos & Rencana Dana (RAB) multi-kelompok dengan Qty × Harga Satuan, subtotal otomatis, dan ekspor CSV.",
+    "Halaman Transaksi kini tampil rapi tanpa tumpang tindih header, dengan pemilih Tanggal cepat (Hari Ini, Kemarin, Kalender) di modal Catat Transaksi.",
+    "Hotfix migrasi SQL RLS non-rekursif untuk menuntaskan error infinite recursion pada trial_wallets.",
+    "Halaman Perawatan Aset (multi-aset, template cepat, riwayat biaya) & Ruang Berdua (apresiasi harian, countdown Date Night, kartu obrolan) ditingkatkan ke versi siap public."
   ]
 }

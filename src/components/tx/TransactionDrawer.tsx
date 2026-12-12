@@ -56,6 +56,13 @@ function formatDateChipLabel(isoDate: string, includeYear: boolean): string {
   return isoDate === todayIso ? `Hari ini · ${datePart}` : datePart;
 }
 
+function getRelativeDateKey(offsetDays: number): string {
+  const base = new Date();
+  base.setDate(base.getDate() + offsetDays);
+  const pad2 = (n: number) => String(n).padStart(2, '0');
+  return `${base.getFullYear()}-${pad2(base.getMonth() + 1)}-${pad2(base.getDate())}`;
+}
+
 export function TransactionDrawer() {
   const {
     drawerOpen,
@@ -68,6 +75,7 @@ export function TransactionDrawer() {
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const aiScanInputRef = useRef<HTMLInputElement | null>(null);
+  const dateInputRef = useRef<HTMLInputElement | null>(null);
   const [scanningAi, setScanningAi] = useState(false);
 
   const [txType, setTxType] = useState<TransactionType>('EXPENSE');
@@ -94,6 +102,7 @@ export function TransactionDrawer() {
   const lastAttemptFingerprint = useRef<string | null>(null);
   const [categoriesExpanded, setCategoriesExpanded] = useState(false);
   const [openWalletPicker, setOpenWalletPicker] = useState<'from' | 'to' | null>(null);
+  const [openDatePicker, setOpenDatePicker] = useState(false);
   const [walletSearch, setWalletSearch] = useState('');
 
   const isGoalMode = txType === 'GOAL_CONTRIBUTION' || txType === 'GOAL_WITHDRAWAL';
@@ -113,6 +122,7 @@ export function TransactionDrawer() {
     setOccurredDate(getTodayDateKey());
     setCategoriesExpanded(false);
     setOpenWalletPicker(null);
+    setOpenDatePicker(false);
     setWalletSearch('');
 
     const applyWallets = (list: WalletRecord[]) => {
@@ -186,6 +196,7 @@ export function TransactionDrawer() {
   useEffect(() => {
     setCategoriesExpanded(false);
     setOpenWalletPicker(null);
+    setOpenDatePicker(false);
     setWalletSearch('');
     if (txType !== 'EXPENSE' && txType !== 'INCOME') return;
     if (filteredCategories.length === 0) return;
@@ -259,18 +270,41 @@ export function TransactionDrawer() {
     const chosen = wallets.find((w) => w.wallet_id === nextId);
     if (chosen) setOwnershipFilter(chosen.ownership_type);
     setOpenWalletPicker(null);
+    setOpenDatePicker(false);
     setWalletSearch('');
   };
 
   const handleToWalletChange = (nextId: string) => {
     setToWalletId(nextId);
     setOpenWalletPicker(null);
+    setOpenDatePicker(false);
     setWalletSearch('');
   };
 
   const toggleWalletPicker = (target: 'from' | 'to') => {
     setWalletSearch('');
+    setOpenDatePicker(false);
     setOpenWalletPicker((prev) => (prev === target ? null : target));
+  };
+
+  const toggleDatePicker = () => {
+    setOpenWalletPicker(null);
+    setOpenDatePicker((prev) => !prev);
+  };
+
+  const openNativeDateDialog = () => {
+    const el = dateInputRef.current;
+    if (!el) return;
+    try {
+      if (typeof (el as HTMLInputElement & { showPicker?: () => void }).showPicker === 'function') {
+        (el as HTMLInputElement & { showPicker: () => void }).showPicker();
+      } else {
+        el.focus();
+        el.click();
+      }
+    } catch {
+      el.focus();
+    }
   };
 
   const addQuickAmount = (delta: number) => {
@@ -765,24 +799,118 @@ export function TransactionDrawer() {
                     </span>
                   </button>
 
-                  <label className="relative flex cursor-pointer flex-col gap-0.5 rounded-xl border border-line bg-canvas px-3 py-2 transition-colors hover:border-accent/40 sm:px-3.5 sm:py-2.5">
-                    <span className="text-[11px] font-medium text-muted">Tanggal</span>
-                    <span className="truncate py-0.5 text-xs font-semibold text-ink sm:hidden">
-                      {formatDateChipLabel(occurredDate, false)}
+                  <button
+                    type="button"
+                    data-testid="tx-date-trigger"
+                    aria-label="Pilih tanggal transaksi"
+                    aria-expanded={openDatePicker}
+                    onClick={toggleDatePicker}
+                    className={`tactile flex flex-col gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors sm:px-3.5 sm:py-2.5 ${
+                      openDatePicker
+                        ? 'border-accent bg-accent-soft/30'
+                        : 'border-line bg-canvas hover:border-accent/40'
+                    }`}
+                  >
+                    <span className="flex items-center justify-between gap-1 text-[11px] font-medium text-muted">
+                      <span>Tanggal</span>
+                      <span className="rounded-full bg-elevated px-1.5 py-[1px] text-[9px] font-semibold text-accent">
+                        Ubah
+                      </span>
                     </span>
-                    <span className="hidden truncate py-0.5 text-xs font-semibold text-ink sm:inline">
-                      {formatDateChipLabel(occurredDate, true)}
+                    <span className="flex items-center justify-between gap-1.5 pt-0.5">
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <MatIcon name="calendar_today" size={14} className="shrink-0 text-accent" />
+                        <span className="truncate text-xs font-semibold text-ink sm:hidden">
+                          {formatDateChipLabel(occurredDate, false)}
+                        </span>
+                        <span className="hidden truncate text-xs font-semibold text-ink sm:inline">
+                          {formatDateChipLabel(occurredDate, true)}
+                        </span>
+                      </span>
+                      <MatIcon
+                        name="expand_more"
+                        size={16}
+                        className={`shrink-0 text-muted transition-transform duration-200 ${
+                          openDatePicker ? 'rotate-180 text-accent' : ''
+                        }`}
+                      />
                     </span>
-                    <input
-                      aria-label="Tanggal transaksi"
-                      type="date"
-                      value={occurredDate}
-                      onChange={(e) => setOccurredDate(e.target.value)}
-                      className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                      required
-                    />
-                  </label>
+                  </button>
                 </div>
+
+                {/* Animated Inline Quick Date Picker (Hari Ini / Kemarin / Kalender) */}
+                <AnimatePresence initial={false}>
+                  {openDatePicker && (
+                    <motion.div
+                      key="tx-date-picker-panel"
+                      data-testid="tx-date-picker-panel"
+                      initial={{ opacity: 0, height: 0, y: -6 }}
+                      animate={{ opacity: 1, height: 'auto', y: 0 }}
+                      exit={{ opacity: 0, height: 0, y: -6 }}
+                      transition={SPRING_SNAPPY}
+                      className="overflow-hidden"
+                    >
+                      <div className="flex flex-col gap-2.5 rounded-2xl border border-line bg-canvas p-3 shadow-sm">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-semibold text-muted">
+                            Pilih cepat tanggal transaksi
+                          </span>
+                          <span className="text-[11px] font-bold text-accent">
+                            {formatDateChipLabel(occurredDate, true)}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {[
+                            { label: 'Hari Ini', iso: getRelativeDateKey(0) },
+                            { label: 'Kemarin', iso: getRelativeDateKey(-1) },
+                            { label: '2 Hari Lalu', iso: getRelativeDateKey(-2) },
+                          ].map((preset) => {
+                            const active = occurredDate === preset.iso;
+                            return (
+                              <button
+                                key={preset.label}
+                                type="button"
+                                onClick={() => {
+                                  setOccurredDate(preset.iso);
+                                  setOpenDatePicker(false);
+                                }}
+                                className={`tactile flex min-h-[38px] items-center justify-center gap-1 rounded-xl border px-2 text-xs font-semibold transition-colors ${
+                                  active
+                                    ? 'border-accent bg-accent-soft text-accent'
+                                    : 'border-line bg-surface text-ink hover:bg-elevated'
+                                }`}
+                              >
+                                {active && <MatIcon name="check" size={14} />}
+                                <span>{preset.label}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <div className="flex items-center gap-2 pt-0.5">
+                          <input
+                            ref={dateInputRef}
+                            aria-label="Tanggal transaksi"
+                            type="date"
+                            value={occurredDate}
+                            onChange={(e) => {
+                              if (e.target.value) setOccurredDate(e.target.value);
+                            }}
+                            className="min-h-[40px] flex-1 rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-ink focus:border-accent focus:outline-none"
+                            required
+                          />
+                          <button
+                            type="button"
+                            onClick={openNativeDateDialog}
+                            className="tactile inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-accent px-3.5 text-xs font-semibold text-accent-on"
+                          >
+                            <MatIcon name="event" size={16} />
+                            <span>Kalender</span>
+                          </button>
+                        </div>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
 
                 {/* Animated Inline Grouped & Searchable Wallet Picker (From Wallet) */}
                 <AnimatePresence initial={false}>

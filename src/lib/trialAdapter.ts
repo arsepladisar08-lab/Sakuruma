@@ -486,7 +486,14 @@ export async function callTrialSupabase<TData = unknown>(
         .single();
 
       if (error || !data) {
-        return err('ERR_DB', error?.message || 'Gagal membuat dompet uji coba.');
+        const rawMsg = error?.message || 'Gagal membuat dompet uji coba.';
+        if (/infinite recursion/i.test(rawMsg)) {
+          return err(
+            'ERR_RLS_RECURSION',
+            'Policy RLS Supabase pada trial_wallets masih rekursif. Jalankan skrip migrasi sakuruma_supabase_migration_v2_7_fix_trial_rls.sql di Supabase SQL Editor satu kali.'
+          );
+        }
+        return err('ERR_DB', rawMsg);
       }
       return ok({ wallet: mapWallet(data as RawTrialWallet) } as unknown as TData);
     }

@@ -12,7 +12,13 @@ import {
 } from '../lib/stitchHelpers';
 import { buildCategoryDonutSegments } from '../lib/chartData';
 import { buildBudgetCalendarMonth, getDefaultSelectedDay } from '../lib/budgetCalendar';
-import type { DashboardSummaryData, TransactionRecord } from '../types/contract';
+import type { AppConfigData, DashboardSummaryData, TransactionRecord } from '../types/contract';
+import { BudgetPlanRabPanel } from '../components/budgets/BudgetPlanRabPanel';
+import {
+  loadBudgetPlan,
+  saveBudgetPlan,
+  type BudgetPlanState,
+} from '../lib/budgetPlanStore';
 import { MoneyText } from '../components/ui/MoneyText';
 import { MatIcon } from '../components/ui/StitchGraphics';
 import { CategoryDonutChart } from '../components/charts/FinanceCharts';
@@ -59,6 +65,15 @@ export default function BudgetsPage() {
   const [saving, setSaving] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [selectedDay, setSelectedDay] = useState<number>(1);
+  const [config, setConfig] = useState<AppConfigData | null>(() =>
+    getCachedGas<AppConfigData>('config.get')
+  );
+  const [addBudgetOpen, setAddBudgetOpen] = useState(false);
+  const [newBudgetCat, setNewBudgetCat] = useState('');
+  const [newBudgetLimit, setNewBudgetLimit] = useState('');
+  const [budgetPlan, setBudgetPlan] = useState<BudgetPlanState>(() =>
+    loadBudgetPlan(user?.family_id)
+  );
 
   const load = async () => {
     const cached = getCachedGas<DashboardSummaryData>('dashboard.summary', { month_key: monthKey });
@@ -68,16 +83,18 @@ export default function BudgetsPage() {
     } else {
       setLoading(true);
     }
-    const [sumRes, txRes] = await Promise.all([
+    const [sumRes, txRes, cfgRes] = await Promise.all([
       callGas<DashboardSummaryData>('dashboard.summary', { month_key: monthKey }),
       callGas<{ transactions: TransactionRecord[] }>('tx.list', {
         month_key: monthKey,
         include_archived: false,
       }),
+      callGas<AppConfigData>('config.get'),
     ]);
     setLoading(false);
     if (isGasSuccess(sumRes) && sumRes.data) setSummary(sumRes.data);
     if (isGasSuccess(txRes) && txRes.data?.transactions) setTxs(txRes.data.transactions);
+    if (isGasSuccess(cfgRes) && cfgRes.data) setConfig(cfgRes.data);
   };
 
   useEffect(() => {
@@ -99,6 +116,69 @@ export default function BudgetsPage() {
       triggerRefresh();
     } else {
       showToast(res.message || 'Gagal memperbarui anggaran.', 'error');
+    }
+  };
+
+  useEffect(() => {
+    saveBudgetPlan(budgetPlan, user?.family_id);
+  }, [budgetPlan, user?.family_id]);
+
+  const expenseCategories = useMemo(
+    () => (config?.categories || []).filter((c) => c.kind === 'EXPENSE' && c.is_active !== false),
+    [config]
+  );
+
+  const handleOpenAddBudget = () => {
+    const existingKeys = new Set((summary?.budgets || []).map((b) => b.category_key));
+    const firstMissing = expenseCategories.find((c) => !existingKeys.has(c.category_key));
+    setNewBudgetCat(firstMissing?.category_key || expenseCategories[0]?.category_key || '');
+    setNewBudgetLimit('');
+    setAddBudgetOpen(true);
+  };
+
+  const handleCreateBudget = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const val = Math.max(0, Math.round(Number(newBudgetLimit.replace(/\D/g, '') || 0)));
+    if (!newBudgetCat) {
+      showToast('Pilih kategori pos anggaran terlebih dahulu.', 'error');
+      return;
+    }
+    if (val <= 0) {
+      showToast('Nominal batas anggaran harus lebih dari Rp 0.', 'error');
+      return;
+    }
+    setSaving(true);
+    const res = await callGas('config.upsert_budget', {
+      category_key: newBudgetCat,
+      month_key: monthKey,
+      monthly_limit: val,
+    });
+    setSaving(false);
+    if (isGasSuccess(res)) {
+      showToast('Pos anggaran bulanan berhasil ditambahkan.', 'success');
+      setAddBudgetOpen(false);
+      setNewBudgetLimit('');
+      triggerRefresh();
+    } else {
+      showToast(res.message || 'Gagal menambahkan pos anggaran.', 'error');
+    }
+  };
+
+  const handleApplyRabGroupToBudget = async (
+    categoryKey: string,
+    monthlyLimit: number,
+    groupTitle: string
+  ) => {
+    const res = await callGas('config.upsert_budget', {
+      category_key: categoryKey,
+      month_key: monthKey,
+      monthly_limit: Math.max(0, Math.round(monthlyLimit)),
+    });
+    if (isGasSuccess(res)) {
+      showToast(`Batas bulanan untuk "${groupTitle}" diterapkan ke Bujet.`, 'success');
+      triggerRefresh();
+    } else {
+      showToast(res.message || 'Gagal menyinkronkan batas anggaran.', 'error');
     }
   };
 
@@ -224,6 +304,15 @@ export default function BudgetsPage() {
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <button
             type="button"
+            onClick={handleOpenAddBudget}
+            className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-accent px-4 text-xs font-semibold text-accent-on shadow-sm hover:opacity-95"
+          >
+            <MatIcon name="add_circle" size={17} />
+            <span>Tambah Pos</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setCalendarOpen(true)}
             className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-xs font-semibold text-ink shadow-sm transition-colors hover:border-accent/40 hover:text-accent"
           >
@@ -236,9 +325,10 @@ export default function BudgetsPage() {
             onChange={setBudgetsSubTab}
             layoutId="budgets-subtab-pill"
             ariaLabel="Mode tampilan anggaran"
-            className="flex-1 sm:flex-none"
+            className="w-full sm:w-auto"
             options={[
               { id: 'bujet', label: 'Bujet' },
+              { id: 'rencana', label: 'Rencana Dana' },
               { id: 'masuk', label: 'Pemasukan' },
               { id: 'tabung', label: 'Tabungan' },
             ]}
@@ -361,9 +451,91 @@ export default function BudgetsPage() {
             </section>
 
             {/* 2-Column Contextual Status Pastel Budget Cards */}
+            {addBudgetOpen && (
+              <form
+                onSubmit={handleCreateBudget}
+                className="card-surface flex flex-col gap-3 rounded-2xl border border-accent/35 bg-surface p-5 shadow-sm"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-bold text-ink">Tambah / Atur Pos Anggaran Bulanan</h2>
+                    <p className="text-xs text-muted">
+                      Pilih kategori pengeluaran dan tentukan batas anggaran untuk {monthLabel}.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setAddBudgetOpen(false)}
+                    className="flex h-8 w-8 items-center justify-center rounded-full bg-elevated text-muted hover:text-ink"
+                  >
+                    <MatIcon name="close" size={16} />
+                  </button>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-12">
+                  <select
+                    value={newBudgetCat}
+                    onChange={(e) => setNewBudgetCat(e.target.value)}
+                    aria-label="Pilih kategori anggaran"
+                    className="min-h-[42px] rounded-xl border border-line bg-canvas px-3 text-xs font-semibold text-ink sm:col-span-5"
+                    required
+                  >
+                    {expenseCategories.map((c) => (
+                      <option key={c.category_key} value={c.category_key}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={
+                      Number(newBudgetLimit.replace(/\D/g, '') || 0) > 0
+                        ? Number(newBudgetLimit.replace(/\D/g, '')).toLocaleString('id-ID')
+                        : newBudgetLimit
+                    }
+                    onChange={(e) => setNewBudgetLimit(e.target.value)}
+                    placeholder="Batas bulanan (mis. 2.500.000)"
+                    aria-label="Nominal batas bulanan"
+                    className="min-h-[42px] rounded-xl border border-line bg-canvas px-3 text-xs font-bold text-ink tabular-nums sm:col-span-4"
+                    required
+                  />
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="tactile min-h-[42px] rounded-xl bg-accent px-4 text-xs font-semibold text-accent-on sm:col-span-3"
+                  >
+                    {saving ? 'Menyimpan...' : 'Simpan Pos'}
+                  </button>
+                </div>
+              </form>
+            )}
+
             {summary.budgets.length === 0 ? (
-              <div className="card-surface rounded-2xl py-10 text-center text-sm text-muted">
-                Admin belum mengatur pos anggaran untuk bulan ini.
+              <div className="card-surface flex flex-col items-center gap-3 rounded-2xl py-10 text-center">
+                <p className="text-sm font-semibold text-ink">
+                  Belum ada pos anggaran bulanan untuk {monthLabel}.
+                </p>
+                <p className="max-w-sm text-xs text-muted">
+                  Tambahkan batas pos bulanan atau susun rincian kebutuhan di tab Rencana Dana (RAB).
+                </p>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleOpenAddBudget}
+                    className="tactile inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-accent px-4 text-xs font-semibold text-accent-on"
+                  >
+                    <MatIcon name="add_circle" size={16} />
+                    <span>Tambah Pos Pertama</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBudgetsSubTab('rencana')}
+                    className="tactile inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-xs font-semibold text-ink"
+                  >
+                    <MatIcon name="table_chart" size={16} />
+                    <span>Buka Rencana Dana</span>
+                  </button>
+                </div>
               </div>
             ) : (
               <StaggerContainer className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-2">
@@ -462,19 +634,29 @@ export default function BudgetsPage() {
                             Terpakai <MoneyText amount={b.spent_amount} /> /{' '}
                             <MoneyText amount={b.monthly_limit} />
                           </span>
-                          {user?.role === 'ADMIN' && !isEditing && (
+                          <div className="flex items-center gap-3">
                             <button
                               type="button"
-                              onClick={() => {
-                                setEditingKey(b.category_key);
-                                setLimitInput(String(b.monthly_limit));
-                              }}
-                              className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline"
+                              onClick={() => setBudgetsSubTab('rencana')}
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-muted hover:text-ink"
                             >
-                              <MatIcon name="edit" size={16} />
-                              <span>Ubah batas</span>
+                              <MatIcon name="list_alt" size={15} />
+                              <span>Rincian</span>
                             </button>
-                          )}
+                            {user?.role === 'ADMIN' && !isEditing && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingKey(b.category_key);
+                                  setLimitInput(String(b.monthly_limit));
+                                }}
+                                className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline"
+                              >
+                                <MatIcon name="edit" size={16} />
+                                <span>Ubah batas</span>
+                              </button>
+                            )}
+                          </div>
                         </div>
 
                         {isEditing && (
@@ -511,6 +693,25 @@ export default function BudgetsPage() {
                 })}
               </StaggerContainer>
             )}
+          </motion.div>
+        )}
+
+        {/* PANEL 1B: RENCANA DANA (RAB MULTI-KEBUTUHAN) */}
+        {budgetsSubTab === 'rencana' && (
+          <motion.div
+            key="budgets-panel-rencana"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2, ease: EASE_PREMIUM }}
+          >
+            <BudgetPlanRabPanel
+              plan={budgetPlan}
+              onChangePlan={setBudgetPlan}
+              expenseCategories={expenseCategories}
+              onApplyGroupToBudget={handleApplyRabGroupToBudget}
+              showToast={showToast}
+            />
           </motion.div>
         )}
 

@@ -1,6 +1,6 @@
 // Sakuruma Version & Update Detection System (Dual-Layer: version.json + Service Worker)
 
-export const CURRENT_APP_VERSION = '2.6.0';
+export const CURRENT_APP_VERSION = '2.7.0';
 export const CURRENT_RELEASE_TITLE = 'Sakuruma v2.6 — Kalender Terpadu, Perawatan Aset & Landing Page Baru';
 export const CURRENT_RELEASE_HIGHLIGHTS: string[] = [
   'Halaman Kalender Terpadu yang merekap otomatis transaksi, Date Night, dan jadwal servis/STNK dengan pengingat 1-klik Google Calendar.',

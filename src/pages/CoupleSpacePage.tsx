@@ -181,6 +181,36 @@ export default function CoupleSpacePage() {
         showToast={showToast}
       />
 
+      {/* Ringkasan Tren Mood & Ritual Berdua */}
+      {checkins.length > 0 && (
+        <section className="mx-auto grid w-full max-w-3xl grid-cols-3 gap-2.5">
+          <div className="rounded-2xl border border-pastel-lavender-line bg-pastel-lavender/40 px-3.5 py-3 text-center">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-pastel-lavender-ink">
+              Rata-rata Mood
+            </div>
+            <div className="mt-0.5 text-lg font-extrabold text-ink tabular-nums">
+              {(checkins.reduce((sum, c) => sum + (c.mood_score || 0), 0) / checkins.length).toFixed(1)}/5
+            </div>
+          </div>
+          <div className="rounded-2xl border border-pastel-sage-line bg-pastel-sage/45 px-3.5 py-3 text-center">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-pastel-sage-ink">
+              Total Check-In
+            </div>
+            <div className="mt-0.5 text-lg font-extrabold text-ink tabular-nums">
+              {checkins.length} minggu
+            </div>
+          </div>
+          <div className="rounded-2xl border border-pastel-peach-line bg-pastel-peach/45 px-3.5 py-3 text-center">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-accent">
+              Undian Kencan
+            </div>
+            <div className="mt-0.5 text-lg font-extrabold text-ink tabular-nums">
+              {rounds.length} kali
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* Sub-Tab Switcher: Check-In Mingguan & Date-Night Roulette */}
       <section id="couple-tools-anchor" className="flex flex-wrap items-center justify-between gap-3 pt-2">
         <div>

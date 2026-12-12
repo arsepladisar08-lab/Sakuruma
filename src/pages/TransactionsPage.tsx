@@ -421,13 +421,21 @@ export default function TransactionsPage() {
 
         return (
         <>
-          <section className="card-surface overflow-hidden rounded-2xl">
+          <section className="flex flex-col gap-3.5" aria-label="Daftar transaksi tersimpan">
             {groups.map((grp) => (
-              <div key={grp.dateKey} className="border-b border-line last:border-b-0">
-                {/* Sticky Date Group Header + Daily Subtotal */}
-                <div className="sticky top-[62px] z-10 flex flex-wrap items-center justify-between gap-2 border-b border-line/80 bg-elevated/90 px-4 py-2 backdrop-blur-md">
-                  <span className="text-xs font-bold tracking-tight text-ink">{grp.label}</span>
-                  <div className="flex items-center gap-3 text-[11px] font-semibold tabular-nums">
+              <div
+                key={grp.dateKey}
+                className="card-surface overflow-hidden rounded-2xl border border-line bg-surface shadow-xs"
+              >
+                {/* Clean Static Date Group Header + Count + Daily Subtotal */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/80 bg-elevated/75 px-4 py-2.5">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold tracking-tight text-ink">{grp.label}</span>
+                    <span className="rounded-full bg-surface px-2 py-0.5 text-[10px] font-semibold text-muted tabular-nums">
+                      {grp.items.length} item
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3 text-[11px] font-bold tabular-nums">
                     {grp.dayIncome > 0 && (
                       <span className="text-income">
                         +<MoneyText amount={grp.dayIncome} />
@@ -441,11 +449,12 @@ export default function TransactionsPage() {
                   </div>
                 </div>
 
-                <div className="divide-y divide-line/80">
+                <div className="divide-y divide-line/70">
                   {grp.items.map((tx) => {
                     const w = walletMap.get(tx.wallet_id);
                     const catLabel = categoryMap.get(tx.category_key) || tx.category_key;
                     const isOut = tx.tx_type === 'EXPENSE' || tx.tx_type === 'GOAL_CONTRIBUTION';
+                    const isTransfer = tx.tx_type === 'TRANSFER';
                     const meta = getCategoryMeta(tx.category_key, tx.tx_type);
                     const authorLabel = tx.created_by_name || tx.created_by || 'Anggota';
                     const authorInitial = authorLabel.trim().charAt(0).toUpperCase() || 'A';
@@ -453,31 +462,34 @@ export default function TransactionsPage() {
                     return (
                       <div
                         key={tx.tx_id}
-                        className={`flex flex-col justify-between gap-3 p-4 transition-colors hover:bg-canvas/55 sm:flex-row sm:items-center sm:gap-4 ${
+                        className={`flex items-center justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-canvas/60 ${
                           tx.is_archived ? 'opacity-55' : ''
                         }`}
                       >
-                        <div className="flex min-w-0 items-center gap-3.5">
+                        {/* Left: Icon + Title + Balanced Compact Metadata */}
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
                           <div
-                            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${getToneClasses(
+                            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${getToneClasses(
                               meta.tone
                             )}`}
                           >
-                            <MatIcon name={meta.icon} size={22} />
+                            <MatIcon name={meta.icon} size={20} />
                           </div>
-                          <div className="flex min-w-0 flex-col gap-1">
-                            <div className="flex items-center gap-2">
-                              <span className="truncate text-sm font-semibold text-ink sm:text-base">
+
+                          <div className="flex min-w-0 flex-1 flex-col gap-1">
+                            <div className="flex items-center gap-1.5">
+                              <span className="truncate text-sm font-semibold leading-snug text-ink">
                                 {tx.note || catLabel}
                               </span>
                               {tx.is_archived && (
-                                <span className="rounded-full bg-elevated px-2 py-0.5 text-[10px] font-bold text-muted">
+                                <span className="shrink-0 rounded-full bg-elevated px-2 py-0.5 text-[10px] font-bold text-muted">
                                   ARSIP
                                 </span>
                               )}
                             </div>
-                            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
-                              <span className="font-medium">{catLabel}</span>
+
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted">
+                              <span className="font-medium text-muted">{catLabel}</span>
                               {w && (
                                 <WalletBrandBadge
                                   name={w.name}
@@ -488,52 +500,53 @@ export default function TransactionsPage() {
                               )}
                               <span
                                 title={`Dicatat oleh ${authorLabel}`}
-                                className="inline-flex items-center gap-1 rounded-full bg-elevated px-2 py-0.5 text-[10px] font-semibold text-muted"
+                                className="inline-flex items-center gap-1 rounded-full bg-elevated/90 px-1.5 py-0.5 text-[10px] font-semibold text-muted"
                               >
                                 <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-accent/15 text-[9px] font-bold text-accent">
                                   {authorInitial}
                                 </span>
-                                <span className="max-w-[90px] truncate">{authorLabel}</span>
+                                <span className="max-w-[78px] truncate">{authorLabel}</span>
                               </span>
                             </div>
                           </div>
                         </div>
 
-                        <div className="flex shrink-0 items-center justify-between gap-2.5 sm:justify-end">
-                          <div className="flex items-center gap-2">
-                            {tx.receipt_url && (
-                              <ReceiptLinkButton
-                                receiptUrl={tx.receipt_url}
-                                compact
-                                title={tx.note || catLabel}
-                                subtitle={`${formatShortDate(tx.occurred_at)} · ${formatIdr(tx.amount)}`}
-                              />
-                            )}
-                          </div>
+                        {/* Right: Nominal + Compact Action Icons (always cleanly aligned) */}
+                        <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-2.5">
+                          <MoneyText
+                            amount={isOut ? -tx.amount : tx.amount}
+                            signed={!isTransfer}
+                            className={`text-sm font-bold tabular-nums sm:text-[15px] ${
+                              isTransfer ? 'text-accent' : isOut ? 'text-expense' : 'text-income'
+                            }`}
+                          />
 
-                          <div className="flex items-center gap-2">
-                            <MoneyText
-                              amount={isOut ? -tx.amount : tx.amount}
-                              signed
-                              className={`text-sm font-semibold tabular-nums sm:text-base ${
-                                isOut ? 'text-expense' : 'text-income'
-                              }`}
-                            />
-                            {user?.role === 'ADMIN' && !tx.is_archived && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setPinError(null);
-                                  setArchiveTarget(tx);
-                                }}
-                                aria-label={`Arsipkan transaksi ${tx.note || catLabel}`}
-                                title="Arsipkan transaksi (PIN Admin)"
-                                className="tactile flex h-9 w-9 items-center justify-center rounded-xl text-muted hover:bg-expense-soft hover:text-expense"
-                              >
-                                <MatIcon name="archive" size={18} />
-                              </button>
-                            )}
-                          </div>
+                          {(tx.receipt_url || (user?.role === 'ADMIN' && !tx.is_archived)) && (
+                            <div className="flex items-center gap-1">
+                              {tx.receipt_url && (
+                                <ReceiptLinkButton
+                                  receiptUrl={tx.receipt_url}
+                                  compact
+                                  title={tx.note || catLabel}
+                                  subtitle={`${formatShortDate(tx.occurred_at)} · ${formatIdr(tx.amount)}`}
+                                />
+                              )}
+                              {user?.role === 'ADMIN' && !tx.is_archived && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setPinError(null);
+                                    setArchiveTarget(tx);
+                                  }}
+                                  aria-label={`Arsipkan transaksi ${tx.note || catLabel}`}
+                                  title="Arsipkan transaksi (PIN Admin)"
+                                  className="tactile flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-expense-soft hover:text-expense"
+                                >
+                                  <MatIcon name="archive" size={16} />
+                                </button>
+                              )}
+                            </div>
+                          )}
                         </div>
                       </div>
                     );

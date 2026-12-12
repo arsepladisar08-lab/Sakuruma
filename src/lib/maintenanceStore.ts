@@ -16,6 +16,17 @@ export interface MaintenanceItem {
   categoryKey: string; // Sakuruma transaction category key
 }
 
+export interface MaintenanceLogEntry {
+  id: string;
+  itemId: string;
+  itemName: string;
+  dateIso: string;
+  cost: number;
+  odometerKm?: number | null;
+  walletName?: string;
+  note?: string;
+}
+
 export interface MaintenanceAsset {
   id: string;
   category: AssetCategory;
@@ -29,6 +40,7 @@ export interface MaintenanceAsset {
   taxOrWarrantyLabel: string;
   taxOrWarrantyDate: string; // YYYY-MM-DD
   items: MaintenanceItem[];
+  serviceLogs?: MaintenanceLogEntry[];
 }
 
 export interface ComputedItemStatus {
@@ -348,4 +360,64 @@ export function extractMaintenanceCalendarEvents(
     }
   }
   return events;
+}
+
+
+export const QUICK_MAINTENANCE_TEMPLATES: Record<
+  AssetCategory,
+  Array<{ name: string; icon: string; intervalMonths: number; intervalKm?: number; estimatedCost: number }>
+> = {
+  KENDARAAN: [
+    { name: 'Ganti oli mesin', icon: 'water_drop', intervalMonths: 6, intervalKm: 5000, estimatedCost: 550000 },
+    { name: 'Cek kampas rem', icon: 'build', intervalMonths: 6, intervalKm: 10000, estimatedCost: 350000 },
+    { name: 'Ganti aki kendaraan', icon: 'battery_charging_full', intervalMonths: 24, intervalKm: 40000, estimatedCost: 950000 },
+    { name: 'Servis AC mobil', icon: 'ac_unit', intervalMonths: 12, intervalKm: 20000, estimatedCost: 450000 },
+  ],
+  RUMAH: [
+    { name: 'Cuci AC rutin', icon: 'ac_unit', intervalMonths: 3, estimatedCost: 150000 },
+    { name: 'Kuras tandon air', icon: 'water', intervalMonths: 6, estimatedCost: 150000 },
+    { name: 'Semprot anti-rayap / hama', icon: 'pest_control', intervalMonths: 12, estimatedCost: 400000 },
+    { name: 'Cek instalasi listrik & MCB', icon: 'bolt', intervalMonths: 12, estimatedCost: 200000 },
+  ],
+  ELEKTRONIK: [
+    { name: 'Tub clean mesin cuci', icon: 'local_laundry_service', intervalMonths: 2, estimatedCost: 50000 },
+    { name: 'Ganti cartridge filter air', icon: 'filter_alt', intervalMonths: 4, estimatedCost: 220000 },
+    { name: 'Bersihkan kondensor kulkas', icon: 'kitchen', intervalMonths: 6, estimatedCost: 100000 },
+    { name: 'Descaling dispenser / kopi', icon: 'water_drop', intervalMonths: 3, estimatedCost: 45000 },
+  ],
+};
+
+export interface MaintenanceCostStats {
+  totalLoggedCost: number;
+  upcomingEstimatedCost: number;
+  overdueCount: number;
+  soonCount: number;
+}
+
+export function computeMaintenanceCostStats(
+  assets: MaintenanceAsset[],
+  now: Date = new Date()
+): MaintenanceCostStats {
+  let totalLoggedCost = 0;
+  let upcomingEstimatedCost = 0;
+  let overdueCount = 0;
+  let soonCount = 0;
+
+  for (const asset of assets) {
+    for (const log of asset.serviceLogs || []) {
+      totalLoggedCost += Math.max(0, Math.round(log.cost || 0));
+    }
+    for (const item of asset.items) {
+      const st = computeMaintenanceItemStatus(item, asset.odometerKm, now);
+      if (st.status === 'TERLEWAT') {
+        overdueCount += 1;
+        upcomingEstimatedCost += Math.max(0, Math.round(item.estimatedCost || 0));
+      } else if (st.status === 'SEGERA') {
+        soonCount += 1;
+        upcomingEstimatedCost += Math.max(0, Math.round(item.estimatedCost || 0));
+      }
+    }
+  }
+
+  return { totalLoggedCost, upcomingEstimatedCost, overdueCount, soonCount };
 }

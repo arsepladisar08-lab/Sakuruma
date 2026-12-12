@@ -2,9 +2,11 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useApp } from '../context/AppContext';
 import { callGas, getCachedGas, isGasSuccess } from '../lib/gasClient';
-import { formatIdr, newIdempotencyKey } from '../lib/format';
+import { formatIdr, getTodayDateKey, newIdempotencyKey } from '../lib/format';
 import { buildGoogleCalendarUrl } from '../lib/calendarReminder';
 import {
+  QUICK_MAINTENANCE_TEMPLATES,
+  computeMaintenanceCostStats,
   computeMaintenanceItemStatus,
   loadMaintenanceAssets,
   saveMaintenanceAssets,
@@ -12,7 +14,9 @@ import {
   type MaintenanceAsset,
   type MaintenanceHealthStatus,
   type MaintenanceItem,
+  type MaintenanceLogEntry,
 } from '../lib/maintenanceStore';
+import { MoneyText } from '../components/ui/MoneyText';
 import { MatIcon } from '../components/ui/StitchGraphics';
 import { EASE_PREMIUM, SegmentedTabs } from '../components/ui/MotionPrimitives';
 import type { WalletRecord } from '../types/contract';
@@ -31,13 +35,26 @@ export default function MaintenancePage() {
   const { user, showToast, triggerRefresh } = useApp();
   const [assets, setAssets] = useState<MaintenanceAsset[]>(() => loadMaintenanceAssets(user?.family_id));
   const [activeCategory, setActiveCategory] = useState<AssetCategory>('KENDARAAN');
+  const [selectedAssetId, setSelectedAssetId] = useState<string>('');
   const [healthFilter, setHealthFilter] = useState<HealthFilter>('ALL');
 
-  // Modals / Inline Forms
+  // Asset CRUD modals
+  const [assetModalMode, setAssetModalMode] = useState<'add' | 'edit' | null>(null);
+  const [assetNameDraft, setAssetNameDraft] = useState('');
+  const [assetSubDraft, setAssetSubDraft] = useState('');
+  const [assetOdoDraft, setAssetOdoDraft] = useState('');
+  const [assetNextLabelDraft, setAssetNextLabelDraft] = useState('Servis berikut');
+  const [assetNextDateDraft, setAssetNextDateDraft] = useState('');
+  const [assetTaxLabelDraft, setAssetTaxLabelDraft] = useState('STNK / Pajak');
+  const [assetTaxDateDraft, setAssetTaxDateDraft] = useState('');
+
+  // Odometer modal
   const [kmModalOpen, setKmModalOpen] = useState(false);
   const [kmInput, setKmInput] = useState('');
 
-  const [addItemOpen, setAddItemOpen] = useState(false);
+  // Add / Edit Item inline form
+  const [itemFormOpen, setItemFormOpen] = useState(false);
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [newItemName, setNewItemName] = useState('');
   const [newItemMonths, setNewItemMonths] = useState('6');
   const [newItemKm, setNewItemKm] = useState('10000');
@@ -46,12 +63,15 @@ export default function MaintenancePage() {
   // Log service & record expense modal
   const [loggingItem, setLoggingItem] = useState<MaintenanceItem | null>(null);
   const [serviceCostInput, setServiceCostInput] = useState('');
+  const [serviceDateInput, setServiceDateInput] = useState(() => getTodayDateKey());
+  const [serviceWalletId, setServiceWalletId] = useState('');
+  const [serviceNoteInput, setServiceNoteInput] = useState('');
   const [recordToTx, setRecordToTx] = useState(true);
   const [savingService, setSavingService] = useState(false);
 
   const [wallets, setWallets] = useState<WalletRecord[]>(() => {
     const cached = getCachedGas<{ wallets: WalletRecord[] }>('wallet.list', {});
-    return cached?.wallets ?? [];
+    return (cached?.wallets ?? []).filter((w) => w.status === 'ACTIVE');
   });
 
   useEffect(() => {
@@ -61,17 +81,30 @@ export default function MaintenancePage() {
   useEffect(() => {
     void callGas<{ wallets: WalletRecord[] }>('wallet.list', {}).then((res) => {
       if (isGasSuccess(res) && res.data?.wallets) {
-        setWallets(res.data.wallets.filter((w) => w.status === 'ACTIVE'));
+        const active = res.data.wallets.filter((w) => w.status === 'ACTIVE');
+        setWallets(active);
+        if (active[0]) setServiceWalletId((prev) => prev || active[0].wallet_id);
       }
     });
   }, []);
 
-  const currentAsset = useMemo(
-    () => assets.find((a) => a.category === activeCategory) || assets[0],
+  const categoryAssets = useMemo(
+    () => assets.filter((a) => a.category === activeCategory),
     [assets, activeCategory]
   );
 
+  const currentAsset = useMemo(
+    () =>
+      categoryAssets.find((a) => a.id === selectedAssetId) ||
+      categoryAssets[0] ||
+      assets[0],
+    [categoryAssets, selectedAssetId, assets]
+  );
+
+  const globalStats = useMemo(() => computeMaintenanceCostStats(assets), [assets]);
+
   const computedItems = useMemo(() => {
+    if (!currentAsset) return [];
     return currentAsset.items.map((item) => ({
       item,
       computed: computeMaintenanceItemStatus(item, currentAsset.odometerKm),
@@ -99,6 +132,103 @@ export default function MaintenancePage() {
     });
   }, [computedItems, healthFilter]);
 
+  const openAddAssetModal = () => {
+    setAssetModalMode('add');
+    setAssetNameDraft('');
+    setAssetSubDraft(
+      activeCategory === 'KENDARAAN'
+        ? 'Motor / Mobil Harian'
+        : activeCategory === 'RUMAH'
+        ? 'Hunian / Properti'
+        : 'Perangkat Rumah Tangga'
+    );
+    setAssetOdoDraft(activeCategory === 'KENDARAAN' ? '0' : '');
+    setAssetNextLabelDraft(
+      activeCategory === 'KENDARAAN' ? 'Servis berikut' : activeCategory === 'RUMAH' ? 'Perawatan berikut' : 'Cek berkala'
+    );
+    setAssetNextDateDraft(getTodayDateKey());
+    setAssetTaxLabelDraft(
+      activeCategory === 'KENDARAAN' ? 'STNK / Pajak' : activeCategory === 'RUMAH' ? 'PBB Tahunan' : 'Garansi'
+    );
+    setAssetTaxDateDraft(getTodayDateKey());
+  };
+
+  const openEditAssetModal = () => {
+    if (!currentAsset) return;
+    setAssetModalMode('edit');
+    setAssetNameDraft(currentAsset.name);
+    setAssetSubDraft(currentAsset.subtitle);
+    setAssetOdoDraft(typeof currentAsset.odometerKm === 'number' ? String(currentAsset.odometerKm) : '');
+    setAssetNextLabelDraft(currentAsset.nextHighlightLabel);
+    setAssetNextDateDraft(currentAsset.nextHighlightDate);
+    setAssetTaxLabelDraft(currentAsset.taxOrWarrantyLabel);
+    setAssetTaxDateDraft(currentAsset.taxOrWarrantyDate);
+  };
+
+  const handleSaveAssetModal = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!assetNameDraft.trim()) {
+      showToast('Nama aset wajib diisi.', 'error');
+      return;
+    }
+    const odoVal =
+      activeCategory === 'KENDARAAN' && assetOdoDraft.trim() !== ''
+        ? Math.max(0, Math.round(Number(assetOdoDraft.replace(/\D/g, '') || 0)))
+        : null;
+
+    if (assetModalMode === 'add') {
+      const created: MaintenanceAsset = {
+        id: `asset_${Date.now().toString(36)}`,
+        category: activeCategory,
+        name: assetNameDraft.trim().slice(0, 50),
+        subtitle: assetSubDraft.trim().slice(0, 60) || 'Aset Keluarga',
+        odometerKm: odoVal,
+        odometerUpdatedAt: odoVal !== null ? getTodayDateKey() : null,
+        nextHighlightLabel: assetNextLabelDraft.trim() || 'Jadwal berikut',
+        nextHighlightDate: assetNextDateDraft || getTodayDateKey(),
+        taxOrWarrantyLabel: assetTaxLabelDraft.trim() || 'Pajak / Garansi',
+        taxOrWarrantyDate: assetTaxDateDraft || getTodayDateKey(),
+        items: [],
+        serviceLogs: [],
+      };
+      setAssets((prev) => [...prev, created]);
+      setSelectedAssetId(created.id);
+      setAssetModalMode(null);
+      showToast(`Aset "${created.name}" ditambahkan.`, 'success');
+    } else if (assetModalMode === 'edit' && currentAsset) {
+      setAssets((prev) =>
+        prev.map((a) =>
+          a.id === currentAsset.id
+            ? {
+                ...a,
+                name: assetNameDraft.trim().slice(0, 50),
+                subtitle: assetSubDraft.trim().slice(0, 60) || a.subtitle,
+                odometerKm: a.category === 'KENDARAAN' ? odoVal : null,
+                nextHighlightLabel: assetNextLabelDraft.trim() || a.nextHighlightLabel,
+                nextHighlightDate: assetNextDateDraft || a.nextHighlightDate,
+                taxOrWarrantyLabel: assetTaxLabelDraft.trim() || a.taxOrWarrantyLabel,
+                taxOrWarrantyDate: assetTaxDateDraft || a.taxOrWarrantyDate,
+              }
+            : a
+        )
+      );
+      setAssetModalMode(null);
+      showToast('Informasi aset diperbarui.', 'success');
+    }
+  };
+
+  const handleDeleteCurrentAsset = () => {
+    if (!currentAsset) return;
+    if (categoryAssets.length <= 1) {
+      showToast('Minimal harus ada 1 aset pada kategori ini.', 'info');
+      return;
+    }
+    setAssets((prev) => prev.filter((a) => a.id !== currentAsset.id));
+    setSelectedAssetId('');
+    setAssetModalMode(null);
+    showToast(`Aset "${currentAsset.name}" dihapus.`, 'info');
+  };
+
   const handleOpenKmModal = () => {
     setKmInput(String(currentAsset.odometerKm ?? 0));
     setKmModalOpen(true);
@@ -107,7 +237,7 @@ export default function MaintenancePage() {
   const handleSaveKm = (e: React.FormEvent) => {
     e.preventDefault();
     const nextKm = Math.max(0, Math.round(Number(kmInput.replace(/\D/g, '') || 0)));
-    const todayIso = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
+    const todayIso = getTodayDateKey();
     setAssets((prev) =>
       prev.map((a) =>
         a.id === currentAsset.id
@@ -119,34 +249,123 @@ export default function MaintenancePage() {
     showToast(`Odometer diperbarui ke ${nextKm.toLocaleString('id-ID')} km.`, 'success');
   };
 
-  const handleAddItem = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newItemName.trim()) {
-      showToast('Masukkan nama komponen / jadwal perawatan.', 'error');
+  const openAddItemForm = () => {
+    setEditingItemId(null);
+    setNewItemName('');
+    setNewItemMonths('6');
+    setNewItemKm('10000');
+    setNewItemCost('300000');
+    setItemFormOpen(true);
+  };
+
+  const openEditItemForm = (item: MaintenanceItem) => {
+    setEditingItemId(item.id);
+    setNewItemName(item.name);
+    setNewItemMonths(String(item.intervalMonths || 6));
+    setNewItemKm(String(item.intervalKm || 0));
+    setNewItemCost(String(item.estimatedCost || 0));
+    setItemFormOpen(true);
+  };
+
+  const handleApplyQuickTemplate = (tpl: (typeof QUICK_MAINTENANCE_TEMPLATES)[AssetCategory][number]) => {
+    const exists = currentAsset.items.some((it) => it.name.toLowerCase() === tpl.name.toLowerCase());
+    if (exists) {
+      showToast(`"${tpl.name}" sudah ada di daftar ${currentAsset.name}.`, 'info');
       return;
     }
     const created: MaintenanceItem = {
       id: `m_${Date.now().toString(36)}`,
-      name: newItemName.trim().slice(0, 60),
-      icon: activeCategory === 'KENDARAAN' ? 'build' : activeCategory === 'RUMAH' ? 'home_repair_service' : 'memory',
-      intervalKm: activeCategory === 'KENDARAAN' ? Math.max(0, Number(newItemKm) || 0) || null : null,
-      intervalMonths: Math.max(1, Number(newItemMonths) || 6),
+      name: tpl.name,
+      icon: tpl.icon,
+      intervalKm: activeCategory === 'KENDARAAN' ? tpl.intervalKm ?? null : null,
+      intervalMonths: tpl.intervalMonths,
       lastServiceKm: null,
       lastServiceDate: null,
-      estimatedCost: Math.max(0, Number(newItemCost.replace(/\D/g, '')) || 0),
+      estimatedCost: tpl.estimatedCost,
       categoryKey: activeCategory === 'KENDARAAN' ? 'transportasi' : 'tagihan_rumah',
     };
     setAssets((prev) =>
       prev.map((a) => (a.id === currentAsset.id ? { ...a, items: [...a.items, created] } : a))
     );
+    showToast(`Template "${tpl.name}" ditambahkan.`, 'success');
+  };
+
+  const handleSaveItem = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newItemName.trim()) {
+      showToast('Masukkan nama komponen / jadwal perawatan.', 'error');
+      return;
+    }
+    const estCost = Math.max(0, Math.round(Number(newItemCost.replace(/\D/g, '') || 0)));
+    const intMonths = Math.max(1, Math.round(Number(newItemMonths) || 6));
+    const intKm =
+      activeCategory === 'KENDARAAN' ? Math.max(0, Math.round(Number(newItemKm) || 0)) || null : null;
+
+    if (editingItemId) {
+      setAssets((prev) =>
+        prev.map((a) =>
+          a.id === currentAsset.id
+            ? {
+                ...a,
+                items: a.items.map((it) =>
+                  it.id === editingItemId
+                    ? {
+                        ...it,
+                        name: newItemName.trim().slice(0, 60),
+                        intervalMonths: intMonths,
+                        intervalKm: intKm,
+                        estimatedCost: estCost,
+                      }
+                    : it
+                ),
+              }
+            : a
+        )
+      );
+      showToast('Komponen perawatan diperbarui.', 'success');
+    } else {
+      const created: MaintenanceItem = {
+        id: `m_${Date.now().toString(36)}`,
+        name: newItemName.trim().slice(0, 60),
+        icon:
+          activeCategory === 'KENDARAAN'
+            ? 'build'
+            : activeCategory === 'RUMAH'
+            ? 'home_repair_service'
+            : 'memory',
+        intervalKm: intKm,
+        intervalMonths: intMonths,
+        lastServiceKm: null,
+        lastServiceDate: null,
+        estimatedCost: estCost,
+        categoryKey: activeCategory === 'KENDARAAN' ? 'transportasi' : 'tagihan_rumah',
+      };
+      setAssets((prev) =>
+        prev.map((a) => (a.id === currentAsset.id ? { ...a, items: [...a.items, created] } : a))
+      );
+      showToast(`Komponen "${created.name}" ditambahkan.`, 'success');
+    }
+
     setNewItemName('');
-    setAddItemOpen(false);
-    showToast(`Komponen "${created.name}" ditambahkan.`, 'success');
+    setEditingItemId(null);
+    setItemFormOpen(false);
+  };
+
+  const handleDeleteItem = (itemId: string) => {
+    setAssets((prev) =>
+      prev.map((a) =>
+        a.id === currentAsset.id ? { ...a, items: a.items.filter((it) => it.id !== itemId) } : a
+      )
+    );
+    showToast('Item perawatan dihapus.', 'info');
   };
 
   const handleOpenLogService = (item: MaintenanceItem) => {
     setLoggingItem(item);
     setServiceCostInput(String(item.estimatedCost || 0));
+    setServiceDateInput(getTodayDateKey());
+    setServiceNoteInput('');
+    setServiceWalletId((prev) => prev || wallets[0]?.wallet_id || '');
     setRecordToTx(true);
   };
 
@@ -154,32 +373,44 @@ export default function MaintenancePage() {
     e.preventDefault();
     if (!loggingItem) return;
     setSavingService(true);
-    const todayIso = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
+    const actualDate = serviceDateInput || getTodayDateKey();
     const costNum = Math.max(0, Math.round(Number(serviceCostInput.replace(/\D/g, '') || 0)));
+    const chosenWallet = wallets.find((w) => w.wallet_id === serviceWalletId) || wallets[0];
 
     try {
-      if (recordToTx && costNum > 0) {
-        const activeWallet = wallets[0];
-        if (activeWallet) {
-          const txRes = await callGas(
-            'tx.create',
-            {
-              tx_type: 'EXPENSE',
-              wallet_id: activeWallet.wallet_id,
-              category_key: loggingItem.categoryKey,
-              amount: costNum,
-              occurred_at: `${todayIso}T10:00:00+07:00`,
-              note: `Perawatan ${currentAsset.name}: ${loggingItem.name}`,
-            },
-            { idempotencyKey: newIdempotencyKey() }
-          );
-          if (!isGasSuccess(txRes)) {
-            showToast(txRes.message || 'Jadwal diperbarui, namun transaksi gagal tercatat.', 'info');
-          } else {
-            triggerRefresh();
-          }
+      if (recordToTx && costNum > 0 && chosenWallet) {
+        const txRes = await callGas(
+          'tx.create',
+          {
+            tx_type: 'EXPENSE',
+            wallet_id: chosenWallet.wallet_id,
+            category_key: loggingItem.categoryKey,
+            amount: costNum,
+            occurred_at: `${actualDate}T10:00:00+07:00`,
+            month_key: actualDate.slice(0, 7),
+            note: serviceNoteInput.trim()
+              ? `Perawatan ${currentAsset.name}: ${loggingItem.name} (${serviceNoteInput.trim()})`
+              : `Perawatan ${currentAsset.name}: ${loggingItem.name}`,
+          },
+          { idempotencyKey: newIdempotencyKey() }
+        );
+        if (!isGasSuccess(txRes)) {
+          showToast(txRes.message || 'Jadwal diperbarui, namun transaksi gagal tercatat.', 'info');
+        } else {
+          triggerRefresh();
         }
       }
+
+      const logEntry: MaintenanceLogEntry = {
+        id: `log_${Date.now().toString(36)}`,
+        itemId: loggingItem.id,
+        itemName: loggingItem.name,
+        dateIso: actualDate,
+        cost: costNum,
+        odometerKm: currentAsset.odometerKm ?? null,
+        walletName: recordToTx && chosenWallet ? chosenWallet.name : undefined,
+        note: serviceNoteInput.trim() || undefined,
+      };
 
       setAssets((prev) =>
         prev.map((a) =>
@@ -190,12 +421,13 @@ export default function MaintenancePage() {
                   it.id === loggingItem.id
                     ? {
                         ...it,
-                        lastServiceDate: todayIso,
+                        lastServiceDate: actualDate,
                         lastServiceKm: a.odometerKm ?? it.lastServiceKm,
                         estimatedCost: costNum > 0 ? costNum : it.estimatedCost,
                       }
                     : it
                 ),
+                serviceLogs: [logEntry, ...(a.serviceLogs || [])].slice(0, 30),
               }
             : a
         )
@@ -203,7 +435,7 @@ export default function MaintenancePage() {
 
       showToast(
         recordToTx && costNum > 0
-          ? `Servis "${loggingItem.name}" selesai & biaya ${formatIdr(costNum)} otomatis masuk ke Transaksi!`
+          ? `Servis "${loggingItem.name}" selesai & biaya ${formatIdr(costNum)} masuk ke Transaksi!`
           : `Jadwal servis "${loggingItem.name}" berhasil diperbarui.`,
         'success'
       );
@@ -217,7 +449,9 @@ export default function MaintenancePage() {
     const targetDay = dateIso ? Math.min(28, Math.max(1, Number(dateIso.slice(8, 10)) || 15)) : 15;
     const url = buildGoogleCalendarUrl({
       title: `Sakuruma Perawatan — ${title}`,
-      description: `Pengingat perawatan aset ${currentAsset.name}.${estCost ? ` Estimasi biaya: ${formatIdr(estCost)}.` : ''} Buka Sakuruma untuk mencatat biaya servis 1-klik.`,
+      description: `Pengingat perawatan aset ${currentAsset.name}.${
+        estCost ? ` Estimasi biaya: ${formatIdr(estCost)}.` : ''
+      } Buka Sakuruma untuk mencatat biaya servis 1-klik.`,
       dayOfMonth: targetDay,
       hourWib: 9,
       minuteWib: 0,
@@ -236,31 +470,70 @@ export default function MaintenancePage() {
   };
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      {/* Top Header + Segmented Asset Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="mx-auto max-w-3xl space-y-5 pb-6">
+      {/* Top Header */}
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-accent">
+            Aset &amp; Hunian Keluarga
+          </span>
           <h1 className="text-2xl font-extrabold tracking-tight text-ink">Perawatan Aset</h1>
           <p className="mt-0.5 text-xs text-muted">
-            Pantau servis kendaraan, rumah &amp; elektronik sekaligus catat biayanya langsung ke kas keluarga.
+            Pantau servis kendaraan, rumah &amp; elektronik, lengkap dengan riwayat biaya yang tersambung ke kas keluarga.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setAddItemOpen((v) => !v)}
-          className="tactile inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-xs font-semibold text-ink shadow-xs hover:bg-elevated"
-        >
-          <MatIcon name="add_circle" size={16} />
-          <span>Tambah Item</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={openAddAssetModal}
+            className="tactile inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 text-xs font-semibold text-ink shadow-xs hover:bg-elevated"
+          >
+            <MatIcon name="add_business" size={16} />
+            <span>Aset Baru</span>
+          </button>
+          <button
+            type="button"
+            onClick={openAddItemForm}
+            className="tactile inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-accent px-4 text-xs font-semibold text-accent-on shadow-xs"
+          >
+            <MatIcon name="add_circle" size={16} />
+            <span>Tambah Jadwal</span>
+          </button>
+        </div>
       </div>
 
-      {/* Category Segmented Pill (Kendaraan | Rumah | Elektronik) */}
+      {/* Global Maintenance Health & Cost KPI Strip */}
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="flex flex-col gap-0.5 rounded-2xl border border-pastel-sage-line bg-pastel-sage/65 p-3.5">
+          <span className="text-[11px] font-semibold text-pastel-sage-ink">Total Biaya Tercatat</span>
+          <span className="text-base font-extrabold text-ink tabular-nums">
+            <MoneyText amount={globalStats.totalLoggedCost} />
+          </span>
+        </div>
+        <div className="flex flex-col gap-0.5 rounded-2xl border border-pastel-butter-line bg-pastel-butter/65 p-3.5">
+          <span className="text-[11px] font-semibold text-pastel-butter-ink">Estimasi Servis Mendatang</span>
+          <span className="text-base font-extrabold text-ink tabular-nums">
+            <MoneyText amount={globalStats.upcomingEstimatedCost} />
+          </span>
+        </div>
+        <div className="flex flex-col gap-0.5 rounded-2xl border border-pastel-sky-line bg-pastel-sky/65 p-3.5">
+          <span className="text-[11px] font-semibold text-pastel-sky-ink">Status Seluruh Aset</span>
+          <span className="text-base font-extrabold text-ink tabular-nums">
+            {globalStats.overdueCount + globalStats.soonCount > 0
+              ? `${globalStats.overdueCount + globalStats.soonCount} Perlu Perhatian`
+              : `${assets.length} Aset Terjaga`}
+          </span>
+        </div>
+      </section>
+
+      {/* Category Segmented Pill */}
       <SegmentedTabs<AssetCategory>
         value={activeCategory}
         onChange={(next) => {
           setActiveCategory(next);
+          setSelectedAssetId('');
           setHealthFilter('ALL');
+          setItemFormOpen(false);
         }}
         layoutId="maintenance-category-pill"
         ariaLabel="Pilih kategori aset perawatan"
@@ -272,14 +545,47 @@ export default function MaintenancePage() {
         ]}
       />
 
+      {/* Multi-Asset Pill Switcher (when 2+ assets exist in category) */}
+      {categoryAssets.length > 1 && (
+        <div className="flex flex-wrap items-center gap-2">
+          {categoryAssets.map((a) => {
+            const active = a.id === currentAsset.id;
+            return (
+              <button
+                key={a.id}
+                type="button"
+                onClick={() => setSelectedAssetId(a.id)}
+                className={`tactile rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                  active
+                    ? 'border-accent bg-accent-soft text-accent'
+                    : 'border-line bg-surface text-muted hover:text-ink'
+                }`}
+              >
+                {a.name}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* Warm Cream Hero Asset Card */}
       <motion.section
         key={currentAsset.id}
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.25, ease: EASE_PREMIUM }}
-        className="rounded-3xl border border-line bg-[#F6EFE6] p-6 text-center shadow-xs dark:bg-[#24201D]"
+        className="relative rounded-3xl border border-line bg-[#F6EFE6] p-6 text-center shadow-xs dark:bg-[#24201D]"
       >
+        <button
+          type="button"
+          onClick={openEditAssetModal}
+          aria-label={`Ubah detail ${currentAsset.name}`}
+          className="tactile absolute right-4 top-4 inline-flex items-center gap-1 rounded-full border border-line bg-surface/90 px-3 py-1.5 text-[11px] font-semibold text-muted hover:text-ink"
+        >
+          <MatIcon name="edit" size={13} />
+          <span>Edit Aset</span>
+        </button>
+
         <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[#C2844F] text-white shadow-sm">
           <MatIcon
             name={
@@ -296,18 +602,18 @@ export default function MaintenancePage() {
         <h2 className="mt-3 text-xl font-extrabold tracking-tight text-ink">{currentAsset.name}</h2>
         <p className="mt-0.5 text-xs font-medium text-muted">
           {typeof currentAsset.odometerKm === 'number'
-            ? `Odometer ${currentAsset.odometerKm.toLocaleString('id-ID')} km`
+            ? `${currentAsset.subtitle} · Odometer ${currentAsset.odometerKm.toLocaleString('id-ID')} km`
             : currentAsset.subtitle}
         </p>
 
-        {/* Two Side-by-Side White Highlight Cards */}
+        {/* Two Side-by-Side Highlight Cards */}
         <div className="mt-5 grid grid-cols-2 gap-3">
           <button
             type="button"
             onClick={() =>
               handleAddReminderToGoogleCal(currentAsset.nextHighlightLabel, currentAsset.nextHighlightDate)
             }
-            className="tactile rounded-2xl bg-surface p-3.5 text-center shadow-xs transition-colors hover:border-accent"
+            className="tactile rounded-2xl border border-line/60 bg-surface p-3.5 text-center shadow-xs transition-colors hover:border-accent"
           >
             <div className="text-[11px] font-medium text-muted">{currentAsset.nextHighlightLabel}</div>
             <div className="mt-1 text-sm font-extrabold text-ink">
@@ -324,7 +630,7 @@ export default function MaintenancePage() {
             onClick={() =>
               handleAddReminderToGoogleCal(currentAsset.taxOrWarrantyLabel, currentAsset.taxOrWarrantyDate)
             }
-            className="tactile rounded-2xl bg-surface p-3.5 text-center shadow-xs transition-colors hover:border-accent"
+            className="tactile rounded-2xl border border-line/60 bg-surface p-3.5 text-center shadow-xs transition-colors hover:border-accent"
           >
             <div className="text-[11px] font-medium text-muted">{currentAsset.taxOrWarrantyLabel}</div>
             <div className="mt-1 text-sm font-extrabold text-ink">
@@ -338,27 +644,64 @@ export default function MaintenancePage() {
         </div>
       </motion.section>
 
-      {/* Inline Add New Maintenance Item Form */}
-      {addItemOpen && (
+      {/* Inline Add / Edit Maintenance Item Form */}
+      {itemFormOpen && (
         <form
-          onSubmit={handleAddItem}
-          className="card-surface space-y-3 rounded-3xl border border-line bg-surface p-5 shadow-xs"
+          onSubmit={handleSaveItem}
+          className="card-surface space-y-3 rounded-3xl border border-accent/35 bg-surface p-5 shadow-xs"
         >
-          <div className="text-sm font-bold text-ink">Tambah Komponen / Jadwal Perawatan</div>
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-sm font-bold text-ink">
+              {editingItemId ? 'Ubah Komponen Perawatan' : `Tambah Jadwal Perawatan (${currentAsset.name})`}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setItemFormOpen(false);
+                setEditingItemId(null);
+              }}
+              className="flex h-7 w-7 items-center justify-center rounded-full bg-elevated text-muted"
+            >
+              <MatIcon name="close" size={15} />
+            </button>
+          </div>
+
+          {!editingItemId && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-semibold text-muted">Template cepat:</span>
+              {QUICK_MAINTENANCE_TEMPLATES[activeCategory].map((tpl) => (
+                <button
+                  key={tpl.name}
+                  type="button"
+                  onClick={() => handleApplyQuickTemplate(tpl)}
+                  className="rounded-full border border-line bg-canvas px-2.5 py-1 text-[11px] font-semibold text-ink hover:border-accent/40 hover:text-accent"
+                >
+                  + {tpl.name}
+                </button>
+              ))}
+            </div>
+          )}
+
           <div className="grid gap-3 sm:grid-cols-2">
             <input
               type="text"
               value={newItemName}
               onChange={(e) => setNewItemName(e.target.value)}
               placeholder="Nama komponen (mis. Aki Mobil / Cuci Sofa)"
-              className="min-h-[40px] rounded-xl border border-line bg-canvas px-3 text-xs text-ink"
+              className="min-h-[40px] rounded-xl border border-line bg-canvas px-3 text-xs font-semibold text-ink"
+              required
             />
             <input
-              type="number"
-              value={newItemCost}
+              type="text"
+              inputMode="numeric"
+              value={
+                Number(newItemCost.replace(/\D/g, '') || 0) > 0
+                  ? Number(newItemCost.replace(/\D/g, '')).toLocaleString('id-ID')
+                  : newItemCost
+              }
               onChange={(e) => setNewItemCost(e.target.value)}
               placeholder="Estimasi biaya (Rp)"
-              className="min-h-[40px] rounded-xl border border-line bg-canvas px-3 text-xs text-ink"
+              className="min-h-[40px] rounded-xl border border-line bg-canvas px-3 text-xs font-bold text-ink tabular-nums"
             />
             <input
               type="number"
@@ -382,16 +725,19 @@ export default function MaintenancePage() {
           <div className="flex justify-end gap-2">
             <button
               type="button"
-              onClick={() => setAddItemOpen(false)}
+              onClick={() => {
+                setItemFormOpen(false);
+                setEditingItemId(null);
+              }}
               className="min-h-[38px] rounded-full bg-elevated px-4 text-xs font-semibold text-muted"
             >
               Batal
             </button>
             <button
               type="submit"
-              className="min-h-[38px] rounded-full bg-accent px-4 text-xs font-semibold text-white"
+              className="min-h-[38px] rounded-full bg-accent px-4 text-xs font-semibold text-accent-on"
             >
-              Simpan Komponen
+              {editingItemId ? 'Simpan Perubahan' : 'Simpan Jadwal'}
             </button>
           </div>
         </form>
@@ -406,7 +752,7 @@ export default function MaintenancePage() {
             </h3>
             <p className="mt-0.5 text-xs text-muted">
               {typeof currentAsset.odometerKm === 'number'
-                ? `Dihitung dari odometer ${currentAsset.odometerKm.toLocaleString('id-ID')} km · diperbarui ${formatShortIdDate(currentAsset.odometerUpdatedAt || '2026-12-12')}`
+                ? `Dihitung dari odometer ${currentAsset.odometerKm.toLocaleString('id-ID')} km · diperbarui ${formatShortIdDate(currentAsset.odometerUpdatedAt || getTodayDateKey())}`
                 : 'Terhubung otomatis ke Kalender Terpadu & catatan pengeluaran Sakuruma'}
             </p>
           </div>
@@ -428,9 +774,9 @@ export default function MaintenancePage() {
             { id: 'ALL' as const, label: `Semua ${counts.all}`, activeClass: 'border-ink bg-surface text-ink' },
             { id: 'AMAN' as const, label: `Aman ${counts.aman}`, activeClass: 'border-income/40 bg-pastel-sage text-pastel-sage-ink' },
             ...(counts.perhatian > 0
-              ? [{ id: 'PERHATIAN' as const, label: `Segera ${counts.perhatian}`, activeClass: 'border-accent/40 bg-pastel-butter text-pastel-butter-ink' }]
+              ? [{ id: 'PERHATIAN' as const, label: `Perlu Perhatian ${counts.perhatian}`, activeClass: 'border-accent/40 bg-pastel-butter text-pastel-butter-ink' }]
               : []),
-            { id: 'BELUM_ADA_DATA' as const, label: `Belum ada data ${counts.belum}`, activeClass: 'border-line bg-elevated text-ink' },
+            { id: 'BELUM_ADA_DATA' as const, label: `Belum dicatat ${counts.belum}`, activeClass: 'border-line bg-elevated text-ink' },
           ].map((chip) => {
             const active = healthFilter === chip.id;
             return (
@@ -449,62 +795,257 @@ export default function MaintenancePage() {
         </div>
 
         {/* Component Rows */}
-        <div className="divide-y divide-line">
-          {filteredItems.map(({ item, computed }) => {
-            const tone = statusColors(computed.status);
-            return (
-              <div key={item.id} className="flex flex-col gap-2.5 py-3.5 first:pt-1 last:pb-1">
-                <div className="flex items-start gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-pastel-sage/75 text-pastel-sage-ink">
-                    <MatIcon name={item.icon} size={19} />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-sm font-bold text-ink">{item.name}</span>
-                      <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${tone.pill}`}>
-                        {computed.badgeText}
-                      </span>
+        {filteredItems.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-line bg-canvas/50 py-8 text-center">
+            <p className="text-xs font-semibold text-ink">Belum ada jadwal pada filter ini</p>
+            <button
+              type="button"
+              onClick={openAddItemForm}
+              className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-accent hover:underline"
+            >
+              <MatIcon name="add" size={14} />
+              <span>Tambah jadwal perawatan</span>
+            </button>
+          </div>
+        ) : (
+          <div className="divide-y divide-line">
+            {filteredItems.map(({ item, computed }) => {
+              const tone = statusColors(computed.status);
+              return (
+                <div key={item.id} className="flex flex-col gap-2.5 py-3.5 first:pt-1 last:pb-1">
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-pastel-sage/75 text-pastel-sage-ink">
+                      <MatIcon name={item.icon} size={19} />
                     </div>
-                    <p className="mt-0.5 text-xs text-muted">
-                      {computed.scheduleSummary}
-                      {item.estimatedCost ? ` · est. ${formatIdr(item.estimatedCost)}` : ''}
-                    </p>
-                    {/* Health Wear Progress Bar */}
-                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-elevated">
-                      <div
-                        className={`h-full rounded-full transition-all duration-500 ${tone.bar}`}
-                        style={{ width: `${computed.progressPercent}%` }}
-                      />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-sm font-bold text-ink">{item.name}</span>
+                        <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${tone.pill}`}>
+                          {computed.badgeText}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-muted">
+                        {computed.scheduleSummary}
+                        {item.estimatedCost ? ` · est. ${formatIdr(item.estimatedCost)}` : ''}
+                      </p>
+                      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-elevated">
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${tone.bar}`}
+                          style={{ width: `${computed.progressPercent}%` }}
+                        />
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                {/* Quick Financial & Calendar Action Strip */}
-                <div className="flex flex-wrap justify-end gap-2 pl-13">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      handleAddReminderToGoogleCal(item.name, computed.dueDateIso, item.estimatedCost)
-                    }
-                    className="inline-flex items-center gap-1 rounded-full bg-elevated/80 px-2.5 py-1 text-[11px] font-semibold text-muted hover:text-ink"
-                  >
-                    <MatIcon name="event_available" size={13} />
-                    <span>Google Cal</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleOpenLogService(item)}
-                    className="tactile inline-flex items-center gap-1 rounded-full bg-pastel-peach px-3 py-1 text-[11px] font-bold text-accent"
-                  >
-                    <MatIcon name="check_circle" size={13} />
-                    <span>Selesai &amp; Catat Biaya</span>
-                  </button>
+                  {/* Quick Financial, Edit & Calendar Action Strip */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pl-13">
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => openEditItemForm(item)}
+                        className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-semibold text-muted hover:bg-elevated hover:text-ink"
+                      >
+                        <MatIcon name="edit" size={13} />
+                        <span>Ubah</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteItem(item.id)}
+                        className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-semibold text-muted hover:bg-expense-soft hover:text-expense"
+                      >
+                        <MatIcon name="delete_outline" size={13} />
+                        <span>Hapus</span>
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleAddReminderToGoogleCal(item.name, computed.dueDateIso, item.estimatedCost)
+                        }
+                        className="inline-flex items-center gap-1 rounded-full bg-elevated/80 px-2.5 py-1 text-[11px] font-semibold text-muted hover:text-ink"
+                      >
+                        <MatIcon name="event_available" size={13} />
+                        <span>Google Cal</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenLogService(item)}
+                        className="tactile inline-flex items-center gap-1 rounded-full bg-pastel-peach px-3 py-1 text-[11px] font-bold text-accent"
+                      >
+                        <MatIcon name="check_circle" size={13} />
+                        <span>Selesai &amp; Catat Biaya</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
       </section>
+
+      {/* Riwayat Servis & Biaya Card */}
+      <section className="card-surface space-y-3 rounded-3xl border border-line bg-surface p-5 shadow-xs">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-extrabold text-ink">Riwayat Servis {currentAsset.name}</h3>
+            <p className="text-[11px] text-muted">
+              Catatan servis yang sudah selesai beserta realisasi biayanya.
+            </p>
+          </div>
+          <span className="rounded-full bg-elevated px-2.5 py-0.5 text-[11px] font-bold text-muted tabular-nums">
+            {(currentAsset.serviceLogs || []).length} catatan
+          </span>
+        </div>
+
+        {!currentAsset.serviceLogs || currentAsset.serviceLogs.length === 0 ? (
+          <p className="rounded-2xl bg-canvas/60 py-5 text-center text-xs text-muted">
+            Belum ada riwayat servis tercatat. Tekan &ldquo;Selesai &amp; Catat Biaya&rdquo; setelah melakukan servis.
+          </p>
+        ) : (
+          <div className="divide-y divide-line">
+            {currentAsset.serviceLogs.slice(0, 8).map((log) => (
+              <div key={log.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-bold text-ink">{log.itemName}</p>
+                  <p className="truncate text-[11px] text-muted">
+                    {formatShortIdDate(log.dateIso)}
+                    {typeof log.odometerKm === 'number' ? ` · ${log.odometerKm.toLocaleString('id-ID')} km` : ''}
+                    {log.walletName ? ` · ${log.walletName}` : ''}
+                    {log.note ? ` · ${log.note}` : ''}
+                  </p>
+                </div>
+                <span className="shrink-0 text-xs font-extrabold text-expense tabular-nums">
+                  <MoneyText amount={log.cost} />
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Add / Edit Asset Modal */}
+      {assetModalMode && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setAssetModalMode(null);
+          }}
+        >
+          <form
+            onSubmit={handleSaveAssetModal}
+            className="w-full max-w-md space-y-3.5 rounded-3xl border border-line bg-surface p-5 shadow-2xl"
+          >
+            <h3 className="text-base font-extrabold text-ink">
+              {assetModalMode === 'add' ? 'Tambah Aset Keluarga Baru' : `Ubah Info ${currentAsset.name}`}
+            </h3>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-[11px] font-semibold text-muted">Nama Aset</label>
+                <input
+                  type="text"
+                  value={assetNameDraft}
+                  onChange={(e) => setAssetNameDraft(e.target.value)}
+                  placeholder="Mis. Motor Harian / Mobil Keluarga"
+                  className="min-h-[40px] w-full rounded-xl border border-line bg-canvas px-3 text-xs font-semibold text-ink"
+                  required
+                />
+              </div>
+              <div className={activeCategory === 'KENDARAAN' ? '' : 'sm:col-span-2'}>
+                <label className="mb-1 block text-[11px] font-semibold text-muted">Keterangan</label>
+                <input
+                  type="text"
+                  value={assetSubDraft}
+                  onChange={(e) => setAssetSubDraft(e.target.value)}
+                  placeholder="Mis. Kendaraan Utama"
+                  className="min-h-[40px] w-full rounded-xl border border-line bg-canvas px-3 text-xs text-ink"
+                />
+              </div>
+              {activeCategory === 'KENDARAAN' && (
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-muted">Odometer (km)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={assetOdoDraft}
+                    onChange={(e) => setAssetOdoDraft(e.target.value)}
+                    className="min-h-[40px] w-full rounded-xl border border-line bg-canvas px-3 text-xs font-bold text-ink tabular-nums"
+                  />
+                </div>
+              )}
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-muted">Label Jadwal 1</label>
+                <input
+                  type="text"
+                  value={assetNextLabelDraft}
+                  onChange={(e) => setAssetNextLabelDraft(e.target.value)}
+                  className="min-h-[40px] w-full rounded-xl border border-line bg-canvas px-3 text-xs text-ink"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-muted">Tanggal Jadwal 1</label>
+                <input
+                  type="date"
+                  value={assetNextDateDraft}
+                  onChange={(e) => setAssetNextDateDraft(e.target.value)}
+                  className="min-h-[40px] w-full rounded-xl border border-line bg-canvas px-3 text-xs text-ink"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-muted">Label Pajak / Garansi</label>
+                <input
+                  type="text"
+                  value={assetTaxLabelDraft}
+                  onChange={(e) => setAssetTaxLabelDraft(e.target.value)}
+                  className="min-h-[40px] w-full rounded-xl border border-line bg-canvas px-3 text-xs text-ink"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-muted">Tanggal Pajak / Garansi</label>
+                <input
+                  type="date"
+                  value={assetTaxDateDraft}
+                  onChange={(e) => setAssetTaxDateDraft(e.target.value)}
+                  className="min-h-[40px] w-full rounded-xl border border-line bg-canvas px-3 text-xs text-ink"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 pt-1">
+              {assetModalMode === 'edit' && categoryAssets.length > 1 ? (
+                <button
+                  type="button"
+                  onClick={handleDeleteCurrentAsset}
+                  className="text-xs font-semibold text-expense hover:underline"
+                >
+                  Hapus Aset
+                </button>
+              ) : (
+                <span />
+              )}
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAssetModalMode(null)}
+                  className="min-h-[40px] rounded-full bg-elevated px-4 text-xs font-semibold text-muted"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="min-h-[40px] rounded-full bg-accent px-5 text-xs font-bold text-accent-on"
+                >
+                  Simpan Aset
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Update Odometer Modal */}
       {kmModalOpen && (
@@ -538,7 +1079,7 @@ export default function MaintenancePage() {
               </button>
               <button
                 type="submit"
-                className="min-h-[40px] rounded-full bg-accent px-5 text-xs font-bold text-white"
+                className="min-h-[40px] rounded-full bg-accent px-5 text-xs font-bold text-accent-on"
               >
                 Simpan km
               </button>
@@ -554,47 +1095,88 @@ export default function MaintenancePage() {
           aria-modal="true"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
           onClick={(e) => {
-            if (e.target === e.currentTarget) setLoggingItem(null);
+            if (e.target === e.currentTarget && !savingService) setLoggingItem(null);
           }}
         >
           <form
             onSubmit={handleConfirmService}
-            className="w-full max-w-sm space-y-4 rounded-3xl border border-line bg-surface p-5 shadow-2xl"
+            className="w-full max-w-md space-y-4 rounded-3xl border border-line bg-surface p-5 shadow-2xl"
           >
             <div>
-              <span className="rounded-full bg-pastel-sage px-2.5 py-0.5 text-[11px] font-bold text-pastel-sage-ink">
-                Servis Selesai
-              </span>
-              <h3 className="mt-2 text-base font-extrabold text-ink">{loggingItem.name}</h3>
-              <p className="text-xs text-muted">
-                Tanggal servis akan diperbarui ke hari ini.
+              <h3 className="text-base font-extrabold text-ink">Selesaikan &amp; Catat Biaya</h3>
+              <p className="mt-0.5 text-xs text-muted">
+                {loggingItem.name} · {currentAsset.name}
               </p>
             </div>
 
-            <label className="block space-y-1 text-xs font-semibold text-ink">
-              <span>Biaya Aktual (Rp)</span>
-              <input
-                type="number"
-                min={0}
-                value={serviceCostInput}
-                onChange={(e) => setServiceCostInput(e.target.value)}
-                className="min-h-[44px] w-full rounded-xl border border-line bg-canvas px-3.5 text-sm font-bold text-ink tabular-nums"
-              />
-            </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-muted">Biaya aktual (Rp)</label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={
+                    Number(serviceCostInput.replace(/\D/g, '') || 0) > 0
+                      ? Number(serviceCostInput.replace(/\D/g, '')).toLocaleString('id-ID')
+                      : serviceCostInput
+                  }
+                  onChange={(e) => setServiceCostInput(e.target.value)}
+                  className="min-h-[42px] w-full rounded-xl border border-line bg-canvas px-3 text-sm font-bold text-ink tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-muted">Tanggal servis</label>
+                <input
+                  type="date"
+                  value={serviceDateInput}
+                  onChange={(e) => setServiceDateInput(e.target.value)}
+                  className="min-h-[42px] w-full rounded-xl border border-line bg-canvas px-3 text-xs font-semibold text-ink"
+                />
+              </div>
+            </div>
 
-            <label className="flex items-center gap-2 text-xs text-ink">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-muted">Catatan bengkel / teknisi (opsional)</label>
+              <input
+                type="text"
+                value={serviceNoteInput}
+                onChange={(e) => setServiceNoteInput(e.target.value)}
+                placeholder="Mis. Bengkel resmi, ganti oli + filter"
+                className="min-h-[40px] w-full rounded-xl border border-line bg-canvas px-3 text-xs text-ink"
+              />
+            </div>
+
+            <label className="flex cursor-pointer items-center gap-2.5 rounded-2xl border border-line bg-canvas p-3 text-xs text-ink">
               <input
                 type="checkbox"
                 checked={recordToTx}
                 onChange={(e) => setRecordToTx(e.target.checked)}
-                className="accent-accent"
+                className="h-4 w-4 accent-accent"
               />
-              <span>Otomatis catat sebagai pengeluaran di Sakuruma</span>
+              <span>Otomatis catat sebagai pengeluaran di Transaksi Sakuruma</span>
             </label>
+
+            {recordToTx && wallets.length > 0 && (
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-muted">Sumber Dompet</label>
+                <select
+                  value={serviceWalletId}
+                  onChange={(e) => setServiceWalletId(e.target.value)}
+                  className="min-h-[40px] w-full rounded-xl border border-line bg-canvas px-3 text-xs font-semibold text-ink"
+                >
+                  {wallets.map((w) => (
+                    <option key={w.wallet_id} value={w.wallet_id}>
+                      {w.name} ({formatIdr(w.current_balance)})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             <div className="flex justify-end gap-2">
               <button
                 type="button"
+                disabled={savingService}
                 onClick={() => setLoggingItem(null)}
                 className="min-h-[40px] rounded-full bg-elevated px-4 text-xs font-semibold text-muted"
               >
@@ -603,7 +1185,7 @@ export default function MaintenancePage() {
               <button
                 type="submit"
                 disabled={savingService}
-                className="min-h-[40px] rounded-full bg-accent px-5 text-xs font-bold text-white disabled:opacity-60"
+                className="min-h-[40px] rounded-full bg-accent px-5 text-xs font-bold text-accent-on"
               >
                 {savingService ? 'Menyimpan...' : 'Simpan & Catat'}
               </button>

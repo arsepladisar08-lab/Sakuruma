@@ -32,7 +32,7 @@ import type { AppBootstrapData, ScopeFilter, UserProfile } from '../types/contra
 
 export type ThemeMode = 'light' | 'dark';
 export type NavTab = 'dashboard' | 'transactions' | 'drafts' | 'wallets' | 'budgets' | 'goals' | 'calendar' | 'maintenance' | 'couple' | 'family' | 'storage' | 'settings';
-export type BudgetSubTab = 'bujet' | 'masuk' | 'tabung';
+export type BudgetSubTab = 'bujet' | 'rencana' | 'masuk' | 'tabung';
 
 interface ToastMessage {
   id: string;

@@ -17,12 +17,54 @@ export interface ScheduledDateNight {
   timeWib: string; // HH:MM
 }
 
+export interface GratitudeNote {
+  id: string;
+  text: string;
+  createdAt: string;
+}
+
 interface BerduaScrapbookState {
   coupleNames: string;
   polaroidCaption: string;
   polaroidPhoto: string | null;
   dateNight: ScheduledDateNight | null;
   milestones: LoveMilestone[];
+  gratitudeNotes: GratitudeNote[];
+}
+
+const COUPLE_PROMPTS: Array<{ theme: string; question: string }> = [
+  { theme: 'Keuangan Tenang', question: 'Pengeluaran kecil apa bulan ini yang ternyata paling bikin hati kita senang?' },
+  { theme: 'Syukur & Apresiasi', question: 'Hal sederhana apa yang pasangan lakukan minggu ini dan ingin kamu ucapkan terima kasih?' },
+  { theme: 'Impian Keluarga', question: 'Kalau ada rezeki tambahan 10 juta tahun ini, kamu ingin kita pakai atau tabung untuk apa?' },
+  { theme: 'Keuangan Tenang', question: 'Pos anggaran mana yang terasa paling lega, dan mana yang perlu kita sesuaikan bareng?' },
+  { theme: 'Syukur & Apresiasi', question: 'Momen paling hangat apa di rumah yang paling kamu syukuri akhir-akhir ini?' },
+  { theme: 'Impian Keluarga', question: 'Kebiasaan baik apa yang ingin kita bangun bersama dalam 3 bulan ke depan?' },
+  { theme: 'Keuangan Tenang', question: 'Bagaimana cara terbaik mengingatkan pasangan soal anggaran tanpa terasa menggurui?' },
+  { theme: 'Syukur & Apresiasi', question: 'Doa apa yang paling sering kamu panjatkan untuk keluarga kecil kita?' },
+];
+
+function formatIndonesianDatePretty(iso: string): string {
+  if (!iso || iso.length < 10) return iso;
+  const parts = iso.slice(0, 10).split('-').map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return iso;
+  const d = new Date(parts[0], parts[1] - 1, parts[2]);
+  const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  return `${days[d.getDay()]}, ${parts[2]} ${months[parts[1] - 1]} ${parts[0]}`;
+}
+
+function getDateCountdownLabel(iso: string): string | null {
+  if (!iso || iso.length < 10) return null;
+  const parts = iso.slice(0, 10).split('-').map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return null;
+  const target = new Date(parts[0], parts[1] - 1, parts[2]).getTime();
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const diff = Math.round((target - today) / 86400000);
+  if (diff === 0) return 'Hari ini!';
+  if (diff === 1) return 'Besok!';
+  if (diff > 1) return `${diff} hari lagi`;
+  return null;
 }
 
 const DEFAULT_MILESTONES: LoveMilestone[] = [
@@ -94,6 +136,7 @@ export function BerduaScrapbookHero({
           milestones: Array.isArray(parsed.milestones) && parsed.milestones.length > 0
             ? parsed.milestones
             : DEFAULT_MILESTONES,
+          gratitudeNotes: Array.isArray(parsed.gratitudeNotes) ? parsed.gratitudeNotes : [],
         };
       }
     } catch {
@@ -105,6 +148,7 @@ export function BerduaScrapbookHero({
       polaroidPhoto: null,
       dateNight: null,
       milestones: DEFAULT_MILESTONES,
+      gratitudeNotes: [],
     };
   });
 
@@ -126,6 +170,8 @@ export function BerduaScrapbookHero({
   const [msTitle, setMsTitle] = useState('');
   const [msDate, setMsDate] = useState('');
   const [activeMsPhotoId, setActiveMsPhotoId] = useState<string | null>(null);
+  const [gratitudeDraft, setGratitudeDraft] = useState('');
+  const [promptIdx, setPromptIdx] = useState(0);
 
   const polaroidInputRef = useRef<HTMLInputElement | null>(null);
   const milestonePhotoInputRef = useRef<HTMLInputElement | null>(null);
@@ -215,6 +261,49 @@ export function BerduaScrapbookHero({
     setMsDate('');
     setAddingMilestone(false);
     showToast('Momen baru ditambahkan ke Love Timeline.', 'success');
+  };
+
+  const handleRemovePolaroidPhoto = () => {
+    setState((prev) => ({ ...prev, polaroidPhoto: null }));
+    showToast('Foto Polaroid dihapus.', 'info');
+  };
+
+  const handleDeleteMilestone = (id: string) => {
+    setState((prev) => ({ ...prev, milestones: prev.milestones.filter((m) => m.id !== id) }));
+    showToast('Momen dihapus dari Love Timeline.', 'info');
+  };
+
+  const handleAddGratitude = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = gratitudeDraft.trim();
+    if (!clean) return;
+    const entry: GratitudeNote = {
+      id: `gr_${Date.now().toString(36)}`,
+      text: clean.slice(0, 140),
+      createdAt: new Date().toISOString().slice(0, 10),
+    };
+    setState((prev) => ({
+      ...prev,
+      gratitudeNotes: [entry, ...(prev.gratitudeNotes || [])].slice(0, 12),
+    }));
+    setGratitudeDraft('');
+    showToast('Catatan apresiasi untuk pasangan tersimpan.', 'success');
+  };
+
+  const handleDeleteGratitude = (id: string) => {
+    setState((prev) => ({
+      ...prev,
+      gratitudeNotes: (prev.gratitudeNotes || []).filter((g) => g.id !== id),
+    }));
+  };
+
+  const handleCopyPromptToWa = () => {
+    const activePrompt = COUPLE_PROMPTS[promptIdx % COUPLE_PROMPTS.length];
+    const msg = `Obrolan Berdua (${activePrompt.theme}) — Sakuruma:\n"${activePrompt.question}"`;
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(msg);
+      showToast('Pertanyaan obrolan disalin, siap kirim ke WhatsApp pasangan!', 'success');
+    }
   };
 
   const openDateInGoogleCal = () => {
@@ -352,6 +441,16 @@ export function BerduaScrapbookHero({
             {state.polaroidCaption}
           </p>
         </motion.button>
+        {state.polaroidPhoto && (
+          <button
+            type="button"
+            onClick={handleRemovePolaroidPhoto}
+            className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-muted hover:text-expense"
+          >
+            <MatIcon name="delete_outline" size={13} />
+            <span>Hapus foto</span>
+          </button>
+        )}
       </div>
 
       {/* 3. Washi-Taped Blush Sticky Note ("Yuk lebih sering ngobrol berdua") */}
@@ -366,12 +465,19 @@ export function BerduaScrapbookHero({
           {!schedulingDate ? (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="space-y-1">
-                <h2 className="text-sm font-extrabold text-[#7D4149] dark:text-[#F0B4BC]">
-                  {state.dateNight ? `Date Night Terjadwal: ${state.dateNight.title}` : 'Yuk lebih sering ngobrol berdua'}
-                </h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-sm font-extrabold text-[#7D4149] dark:text-[#F0B4BC]">
+                    {state.dateNight ? `Date Night: ${state.dateNight.title}` : 'Yuk lebih sering ngobrol berdua'}
+                  </h2>
+                  {state.dateNight && getDateCountdownLabel(state.dateNight.dateIso) && (
+                    <span className="rounded-full bg-[#8E4F57] px-2 py-0.5 text-[10px] font-bold text-white">
+                      {getDateCountdownLabel(state.dateNight.dateIso)}
+                    </span>
+                  )}
+                </div>
                 <p className="text-xs leading-relaxed text-[#7D4149]/80 dark:text-[#D9B6BC]">
                   {state.dateNight
-                    ? `Dijadwalkan pada ${state.dateNight.dateIso} pukul ${state.dateNight.timeWib} WIB. Siapkan obrolan hangat tanpa distraksi.`
+                    ? `${formatIndonesianDatePretty(state.dateNight.dateIso)} · pukul ${state.dateNight.timeWib} WIB. Siapkan obrolan hangat tanpa distraksi.`
                     : 'Belum ada date night dijadwalkan. Yuk jadwalkan akhir pekan ini.'}
                 </p>
               </div>
@@ -546,9 +652,128 @@ export function BerduaScrapbookHero({
               <span className="mt-2 line-clamp-2 text-xs font-bold leading-snug text-ink">
                 {ms.title}
               </span>
-              <span className="mt-0.5 text-[11px] font-medium text-muted">{ms.dateLabel}</span>
+              <div className="mt-0.5 flex items-center justify-center gap-1">
+                <span className="text-[11px] font-medium text-muted">{ms.dateLabel}</span>
+                {state.milestones.length > 1 && (
+                  <span
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Hapus momen ${ms.title}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDeleteMilestone(ms.id);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.stopPropagation();
+                        handleDeleteMilestone(ms.id);
+                      }
+                    }}
+                    className="inline-flex h-4 w-4 items-center justify-center rounded-full text-muted opacity-0 transition-opacity hover:bg-expense-soft hover:text-expense group-hover:opacity-100"
+                  >
+                    <MatIcon name="close" size={11} />
+                  </span>
+                )}
+              </div>
             </button>
           ))}
+        </div>
+      </div>
+
+      {/* 4B. Catatan Apresiasi & Kartu Obrolan Instan (Siap Public) */}
+      <div className="grid w-full grid-cols-1 gap-4 md:grid-cols-2">
+        {/* Gratitude Notes */}
+        <div className="flex flex-col justify-between gap-3 rounded-3xl border border-line bg-surface p-4 shadow-xs sm:p-5">
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-pastel-butter text-pastel-butter-ink">
+                  <MatIcon name="volunteer_activism" size={17} />
+                </span>
+                <div>
+                  <h2 className="text-sm font-extrabold text-ink">Apresiasi &amp; Syukur</h2>
+                  <p className="text-[11px] text-muted">Titip terima kasih kecil untuk pasangan</p>
+                </div>
+              </div>
+            </div>
+
+            <form onSubmit={handleAddGratitude} className="mt-3 flex items-center gap-2">
+              <input
+                type="text"
+                value={gratitudeDraft}
+                onChange={(e) => setGratitudeDraft(e.target.value)}
+                placeholder="Mis. Terima kasih sudah masak hari ini..."
+                className="min-h-[38px] flex-1 rounded-xl border border-line bg-canvas px-3 text-xs text-ink placeholder:text-muted/70"
+              />
+              <button
+                type="submit"
+                className="tactile inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-xl bg-[#8E4F57] px-3.5 text-xs font-semibold text-white"
+              >
+                Titip
+              </button>
+            </form>
+
+            <div className="mt-3 flex flex-col gap-2">
+              {(state.gratitudeNotes || []).length === 0 ? (
+                <p className="rounded-xl bg-canvas/70 px-3 py-3 text-center text-[11px] text-muted">
+                  Belum ada catatan apresiasi. Mulai dengan satu ucapan terima kasih hari ini.
+                </p>
+              ) : (
+                (state.gratitudeNotes || []).slice(0, 3).map((gn) => (
+                  <div
+                    key={gn.id}
+                    className="flex items-start justify-between gap-2 rounded-xl border border-pastel-butter-line/70 bg-pastel-butter/40 px-3 py-2 text-xs text-ink"
+                  >
+                    <p className="leading-snug">{gn.text}</p>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteGratitude(gn.id)}
+                      aria-label="Hapus catatan apresiasi"
+                      className="shrink-0 text-muted hover:text-expense"
+                    >
+                      <MatIcon name="close" size={14} />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Interactive Conversation Starter Card */}
+        <div className="flex flex-col justify-between gap-3 rounded-3xl border border-[#E7CFD3] bg-[#FBF0F2]/80 p-4 shadow-xs dark:border-[#4F363B] dark:bg-[#2E2124] sm:p-5">
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="rounded-full bg-white/90 px-2.5 py-0.5 text-[10px] font-bold text-[#8E4F57] dark:bg-[#3A292D] dark:text-[#F0B4BC]">
+                {COUPLE_PROMPTS[promptIdx % COUPLE_PROMPTS.length].theme}
+              </span>
+              <span className="text-[10px] font-semibold text-[#8E4F57]/75 dark:text-[#D9B6BC] tabular-nums">
+                {(promptIdx % COUPLE_PROMPTS.length) + 1} / {COUPLE_PROMPTS.length}
+              </span>
+            </div>
+            <p className="mt-3 text-sm font-bold leading-relaxed text-[#4F252B] dark:text-[#F5EFE8]">
+              &ldquo;{COUPLE_PROMPTS[promptIdx % COUPLE_PROMPTS.length].question}&rdquo;
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setPromptIdx((i) => (i + 1) % COUPLE_PROMPTS.length)}
+              className="tactile inline-flex min-h-[36px] items-center gap-1 rounded-full bg-[#8E4F57] px-3.5 text-[11px] font-semibold text-white"
+            >
+              <MatIcon name="shuffle" size={14} />
+              <span>Pertanyaan Lain</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleCopyPromptToWa}
+              className="tactile inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[#DFBFC6] bg-white px-3 text-[11px] font-semibold text-[#7D4149] dark:bg-[#3A292D] dark:text-[#F5EFE8]"
+            >
+              <MatIcon name="content_copy" size={13} />
+              <span>Salin ke WA</span>
+            </button>
+          </div>
         </div>
       </div>
 
