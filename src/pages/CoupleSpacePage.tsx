@@ -7,6 +7,7 @@ import type { CheckinRecord, RouletteRoundRecord } from '../types/contract';
 import { MoneyText } from '../components/ui/MoneyText';
 import { MatIcon } from '../components/ui/StitchGraphics';
 import { ScrollStackCards } from '../components/ui/ScrollStackCards';
+import { BerduaScrapbookHero } from '../components/couple/BerduaScrapbookHero';
 import {
   EASE_PREMIUM,
   SPRING_SNAPPY,
@@ -33,7 +34,7 @@ const DEFAULT_CANDIDATES = [
 ];
 
 export default function CoupleSpacePage() {
-  const { user, monthKey, refreshTick, triggerRefresh, showToast } = useApp();
+  const { user, monthKey, refreshTick, triggerRefresh, showToast, setActiveTab } = useApp();
   const [subTab, setSubTab] = useState<SpaceSubTab>('checkins');
 
   // Fase 2 — Weekly Money Check-In state
@@ -163,34 +164,32 @@ export default function CoupleSpacePage() {
 
   return (
     <div className="space-y-6">
-      {/* Editorial Header + Couple Strip + Sub-Tab Switcher (Stitch 1:1) */}
-      <section className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-col gap-2">
-          <div className="inline-flex w-fit items-center gap-2 rounded-full border border-pastel-blush-line bg-pastel-blush/65 px-2.5 py-1">
-            <div className="flex -space-x-1.5" aria-hidden="true">
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-accent text-[10px] font-bold text-accent-on ring-2 ring-surface">
-                S
-              </span>
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-pastel-lavender-ink text-[10px] font-bold text-white ring-2 ring-surface">
-                I
-              </span>
-            </div>
-            <span className="text-xs font-semibold text-ink">
-              {user?.family_name || 'Suami & Istri'}
-            </span>
-            <span className="rounded-full bg-surface/90 px-2 py-0.5 text-[11px] font-semibold text-pastel-blush-ink tabular-nums">
-              {Math.max(1, checkins.length)} minggu selaras
-            </span>
-          </div>
+      {/* Berdua Scrapbook Hero (Polaroid, Washi-Tape Sticky Note, Love Timeline & Conversation Cards) */}
+      <BerduaScrapbookHero
+        familyId={user?.family_id}
+        defaultCoupleLabel={user?.family_name || 'Suami & Istri'}
+        alignedWeeks={Math.max(1, checkins.length)}
+        onJumpToCheckin={() => {
+          setSubTab('checkins');
+          document.getElementById('couple-tools-anchor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }}
+        onJumpToRoulette={() => {
+          setSubTab('roulette');
+          document.getElementById('couple-tools-anchor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }}
+        onOpenFamilyCards={() => setActiveTab('family')}
+        showToast={showToast}
+      />
 
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-[28px] sm:leading-[34px]">
-              Ruang Berdua
-            </h1>
-            <p className="mt-1 text-sm text-muted">
-              Refleksi keuangan mingguan &amp; undian kencan hemat yang selalu sinkron untuk berdua.
-            </p>
-          </div>
+      {/* Sub-Tab Switcher: Check-In Mingguan & Date-Night Roulette */}
+      <section id="couple-tools-anchor" className="flex flex-wrap items-center justify-between gap-3 pt-2">
+        <div>
+          <h2 className="text-lg font-bold tracking-tight text-ink">
+            Ritual Keuangan &amp; Kencan Berdua
+          </h2>
+          <p className="text-xs text-muted">
+            Refleksi keuangan mingguan &amp; undian kencan hemat yang selalu sinkron untuk berdua.
+          </p>
         </div>
 
         <SegmentedTabs
