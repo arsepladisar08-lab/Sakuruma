@@ -115,6 +115,8 @@ export function AppShell({ children }: AppShellProps) {
     { id: 'wallets', label: 'Dompet', icon: 'account_balance_wallet' },
     { id: 'budgets', label: 'Anggaran', icon: 'pie_chart', hideForChild: true },
     { id: 'goals', label: 'Target', icon: 'savings' },
+    { id: 'calendar', label: 'Kalender', icon: 'calendar_month' },
+    { id: 'maintenance', label: 'Perawatan', icon: 'build', hideForChild: true },
     { id: 'couple', label: 'Berdua', icon: 'favorite', hideForChild: true },
     { id: 'family', label: 'Keluarga', icon: 'diversity_3' },
     { id: 'storage', label: 'Penyimpanan', icon: 'cloud_sync' },
@@ -132,6 +134,8 @@ export function AppShell({ children }: AppShellProps) {
     activeTab === 'drafts' ||
     (!isChildRole && activeTab === 'wallets') ||
     activeTab === 'goals' ||
+    activeTab === 'calendar' ||
+    activeTab === 'maintenance' ||
     activeTab === 'couple' ||
     activeTab === 'family' ||
     activeTab === 'storage' ||

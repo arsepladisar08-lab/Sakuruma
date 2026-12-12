@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sakuruma-shell-v3';
+const CACHE_NAME = 'sakuruma-shell-v4';
 const PRECACHE_URLS = [
   '/',
   '/manifest.webmanifest',
@@ -128,4 +128,10 @@ self.addEventListener('notificationclick', (event) => {
       return undefined;
     })
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });

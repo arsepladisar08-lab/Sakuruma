@@ -1,0 +1,11 @@
+{
+  "version": "2.6.0",
+  "releasedAt": "2026-12-12",
+  "title": "Sakuruma v2.6 — Kalender Terpadu, Perawatan Aset & Landing Page Baru",
+  "highlights": [
+    "Halaman Kalender Terpadu yang merekap otomatis arus kas, jadwal Date Night, STNK/servis aset, dan pengingat 1-klik Google Calendar.",
+    "Halaman Perawatan Aset (Kendaraan, Rumah, Elektronik) lengkap dengan pelacak odometer, progress bar komponen, dan catat biaya servis otomatis.",
+    "Halaman Berdua bergaya scrapbook Polaroid dengan washi tape, Love Timeline, dan penjadwal Date Night.",
+    "Otomasi Cerdas Bebas-CASA: Auto-Scan Gmail via Apps Script privat, Scan Struk Gemini AI, dan Notifikasi Web Push PWA."
+  ]
+}

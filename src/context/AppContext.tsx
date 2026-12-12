@@ -31,7 +31,7 @@ import {
 import type { AppBootstrapData, ScopeFilter, UserProfile } from '../types/contract';
 
 export type ThemeMode = 'light' | 'dark';
-export type NavTab = 'dashboard' | 'transactions' | 'drafts' | 'wallets' | 'budgets' | 'goals' | 'couple' | 'family' | 'storage' | 'settings';
+export type NavTab = 'dashboard' | 'transactions' | 'drafts' | 'wallets' | 'budgets' | 'goals' | 'calendar' | 'maintenance' | 'couple' | 'family' | 'storage' | 'settings';
 export type BudgetSubTab = 'bujet' | 'masuk' | 'tabung';
 
 interface ToastMessage {

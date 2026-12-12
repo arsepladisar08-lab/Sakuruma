@@ -1,24 +1,52 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { AppProvider, useApp } from './context/AppContext';
 import { AppShell } from './components/layout/AppShell';
 import { TransactionDrawer } from './components/tx/TransactionDrawer';
 import { PinLockScreen } from './components/security/PinLockScreen';
+import { VersionUpdateBanner } from './components/pwa/VersionUpdateBanner';
 import { LoginPage } from './pages/LoginPage';
 import { OnboardingFamilyPage } from './pages/OnboardingFamilyPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { EASE_PREMIUM } from './components/ui/MotionPrimitives';
 
-// cloudflare_prod: Lazy-load secondary tabs for optimal bundle splitting
+// cloudflare_prod: Lazy-load secondary tabs & public landing page for optimal bundle splitting
+const LandingPage = lazy(() => import('./pages/LandingPage'));
 const TransactionsPage = lazy(() => import('./pages/TransactionsPage'));
 const InboxDraftsPage = lazy(() => import('./pages/InboxDraftsPage'));
 const WalletsPage = lazy(() => import('./pages/WalletsPage'));
 const BudgetsPage = lazy(() => import('./pages/BudgetsPage'));
 const GoalsPage = lazy(() => import('./pages/GoalsPage'));
+const CalendarHubPage = lazy(() => import('./pages/CalendarHubPage'));
+const MaintenancePage = lazy(() => import('./pages/MaintenancePage'));
 const CoupleSpacePage = lazy(() => import('./pages/CoupleSpacePage'));
 const FamilyHubPage = lazy(() => import('./pages/FamilyHubPage'));
 const StorageAndAccessPage = lazy(() => import('./pages/StorageAndAccessPage'));
 const AdminSettingsPage = lazy(() => import('./pages/AdminSettingsPage'));
+
+function shouldBypassLandingInitially(): boolean {
+  if (typeof window === 'undefined') return true;
+  const search = window.location.search || '';
+  const hash = window.location.hash || '';
+  if (
+    search.includes('login=1') ||
+    search.includes('app=1') ||
+    search.includes('code=') ||
+    search.includes('drive_oauth=') ||
+    hash.includes('access_token=') ||
+    hash.includes('error=')
+  ) {
+    return true;
+  }
+  try {
+    if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) {
+      return true;
+    }
+  } catch {
+    // ignore
+  }
+  return false;
+}
 
 function TabFallback() {
   return (
@@ -31,6 +59,7 @@ function TabFallback() {
 
 function SakurumaRouter() {
   const { user, authLoading, activeTab, pinLocked, pinSetupOpen, unlockWithPin, completePinSetup, skipPinSetup, logout } = useApp();
+  const [showLogin, setShowLogin] = useState<boolean>(() => shouldBypassLandingInitially());
 
   if (authLoading) {
     return (
@@ -41,7 +70,26 @@ function SakurumaRouter() {
   }
 
   if (!user) {
-    return <LoginPage />;
+    if (!showLogin) {
+      return (
+        <Suspense
+          fallback={
+            <div className="flex min-h-screen items-center justify-center bg-canvas text-sm font-semibold text-muted">
+              Memuat Sakuruma...
+            </div>
+          }
+        >
+          <LandingPage onEnterApp={() => setShowLogin(true)} />
+          <VersionUpdateBanner />
+        </Suspense>
+      );
+    }
+    return (
+      <>
+        <LoginPage />
+        <VersionUpdateBanner />
+      </>
+    );
   }
 
   if (pinLocked) {
@@ -61,7 +109,7 @@ function SakurumaRouter() {
 
   const isChildRole = user.family_role === 'ANAK';
   const safeTab =
-    (isChildRole && (activeTab === 'drafts' || activeTab === 'budgets' || activeTab === 'couple' || activeTab === 'settings')) ||
+    (isChildRole && (activeTab === 'drafts' || activeTab === 'budgets' || activeTab === 'maintenance' || activeTab === 'couple' || activeTab === 'settings')) ||
     (activeTab === 'settings' && user.role !== 'ADMIN')
       ? 'dashboard'
       : activeTab;
@@ -83,6 +131,8 @@ function SakurumaRouter() {
             {safeTab === 'wallets' && <WalletsPage />}
             {safeTab === 'budgets' && <BudgetsPage />}
             {safeTab === 'goals' && <GoalsPage />}
+            {safeTab === 'calendar' && <CalendarHubPage />}
+            {safeTab === 'maintenance' && <MaintenancePage />}
             {safeTab === 'couple' && <CoupleSpacePage />}
             {safeTab === 'family' && <FamilyHubPage />}
             {safeTab === 'storage' && <StorageAndAccessPage />}
@@ -91,6 +141,7 @@ function SakurumaRouter() {
         </AnimatePresence>
       </Suspense>
       <TransactionDrawer />
+      <VersionUpdateBanner />
       {pinSetupOpen && (
         <PinLockScreen
           mode="setup"

@@ -1,0 +1,405 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useApp } from '../context/AppContext';
+import { callGas, getCachedGas, isGasSuccess } from '../lib/gasClient';
+import { formatIdr, formatMonthLabel, shiftMonthKey } from '../lib/format';
+import { buildGoogleCalendarUrl, downloadIcsReminder } from '../lib/calendarReminder';
+import { extractMaintenanceCalendarEvents, loadMaintenanceAssets } from '../lib/maintenanceStore';
+import { MatIcon } from '../components/ui/StitchGraphics';
+import type { CheckinRecord, TransactionRecord } from '../types/contract';
+
+type CalendarEventKind = 'TX_EXPENSE' | 'TX_INCOME' | 'MAINTENANCE' | 'DATE_NIGHT' | 'CHECKIN';
+
+interface UnifiedCalendarItem {
+  id: string;
+  dateIso: string; // YYYY-MM-DD
+  kind: CalendarEventKind;
+  title: string;
+  subtitle: string;
+  amount?: number;
+}
+
+const WEEKDAYS = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+
+function loadBerduaDateNight(familyId?: string | null): { title: string; dateIso: string; timeWib: string } | null {
+  try {
+    const raw = localStorage.getItem(`sakuruma_berdua_scrapbook_${familyId || 'default'}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { dateNight?: { title: string; dateIso: string; timeWib: string } | null };
+    return parsed.dateNight || null;
+  } catch {
+    return null;
+  }
+}
+
+export default function CalendarHubPage() {
+  const { user, monthKey, setMonthKey, refreshTick, showToast, setActiveTab } = useApp();
+
+  const [transactions, setTransactions] = useState<TransactionRecord[]>(() => {
+    const cached = getCachedGas<{ transactions: TransactionRecord[] }>('tx.list', { month_key: monthKey });
+    return cached?.transactions ?? [];
+  });
+  const [checkins, setCheckins] = useState<CheckinRecord[]>(() => {
+    const cached = getCachedGas<{ checkins: CheckinRecord[] }>('checkin.list', { limit: 30 });
+    return cached?.checkins ?? [];
+  });
+  const [selectedDay, setSelectedDay] = useState<string>(() => {
+    const todayWib = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
+    return todayWib.startsWith(monthKey) ? todayWib : `${monthKey}-01`;
+  });
+
+  useEffect(() => {
+    const todayWib = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
+    setSelectedDay(todayWib.startsWith(monthKey) ? todayWib : `${monthKey}-01`);
+
+    void Promise.all([
+      callGas<{ transactions: TransactionRecord[] }>('tx.list', { month_key: monthKey }),
+      callGas<{ checkins: CheckinRecord[] }>('checkin.list', { limit: 30 }),
+    ]).then(([txRes, cRes]) => {
+      if (isGasSuccess(txRes) && txRes.data?.transactions) {
+        setTransactions(txRes.data.transactions.filter((t) => !t.is_archived));
+      }
+      if (isGasSuccess(cRes) && cRes.data?.checkins) {
+        setCheckins(cRes.data.checkins);
+      }
+    });
+  }, [monthKey, refreshTick]);
+
+  // Gabungkan seluruh aktivitas keluarga ke satu peta kalender terpadu
+  const allItems = useMemo<UnifiedCalendarItem[]>(() => {
+    const list: UnifiedCalendarItem[] = [];
+
+    for (const tx of transactions) {
+      const d = (tx.occurred_at || '').slice(0, 10);
+      if (!d.startsWith(monthKey)) continue;
+      list.push({
+        id: `tx_${tx.tx_id}`,
+        dateIso: d,
+        kind: tx.tx_type === 'INCOME' ? 'TX_INCOME' : 'TX_EXPENSE',
+        title: tx.note || tx.category_key.replace(/_/g, ' '),
+        subtitle: `${tx.tx_type === 'INCOME' ? 'Pemasukan' : tx.tx_type === 'TRANSFER' ? 'Transfer' : 'Pengeluaran'} · ${tx.created_by_name || 'Keluarga'}`,
+        amount: tx.amount,
+      });
+    }
+
+    const maintEvents = extractMaintenanceCalendarEvents(loadMaintenanceAssets(user?.family_id));
+    for (const m of maintEvents) {
+      if (!m.dateIso.startsWith(monthKey)) continue;
+      list.push({
+        id: `m_${m.id}`,
+        dateIso: m.dateIso,
+        kind: 'MAINTENANCE',
+        title: m.title,
+        subtitle: m.subtitle,
+        amount: m.estimatedCost,
+      });
+    }
+
+    const dateNight = loadBerduaDateNight(user?.family_id);
+    if (dateNight && dateNight.dateIso.startsWith(monthKey)) {
+      list.push({
+        id: `dn_${dateNight.dateIso}`,
+        dateIso: dateNight.dateIso,
+        kind: 'DATE_NIGHT',
+        title: `Date Night: ${dateNight.title}`,
+        subtitle: `Pukul ${dateNight.timeWib} WIB · Ruang Berdua`,
+      });
+    }
+
+    for (const c of checkins) {
+      const d = (c.created_at || '').slice(0, 10);
+      if (!d.startsWith(monthKey)) continue;
+      list.push({
+        id: `ck_${c.checkin_id}`,
+        dateIso: d,
+        kind: 'CHECKIN',
+        title: `Check-In Mingguan (Mood ${c.mood_score}/5)`,
+        subtitle: c.highlight_note || c.action_item || 'Refleksi keuangan pasangan',
+      });
+    }
+
+    return list;
+  }, [transactions, checkins, monthKey, user?.family_id]);
+
+  const itemsByDate = useMemo(() => {
+    const map = new Map<string, UnifiedCalendarItem[]>();
+    for (const it of allItems) {
+      const arr = map.get(it.dateIso) || [];
+      arr.push(it);
+      map.set(it.dateIso, arr);
+    }
+    return map;
+  }, [allItems]);
+
+  // Build Monday-first calendar grid
+  const calendarCells = useMemo(() => {
+    const [y, m] = monthKey.split('-').map(Number);
+    const first = new Date(Date.UTC(y, m - 1, 1));
+    const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const startOffset = (first.getUTCDay() + 6) % 7; // Mon=0 .. Sun=6
+    const cells: Array<{ dateIso: string | null; dayNum: number | null }> = [];
+    for (let i = 0; i < startOffset; i++) cells.push({ dateIso: null, dayNum: null });
+    for (let d = 1; d <= daysInMonth; d++) {
+      const dd = String(d).padStart(2, '0');
+      cells.push({ dateIso: `${monthKey}-${dd}`, dayNum: d });
+    }
+    return cells;
+  }, [monthKey]);
+
+  const selectedItems = itemsByDate.get(selectedDay) || [];
+
+  const monthlyStats = useMemo(() => {
+    let income = 0;
+    let expense = 0;
+    let maintenanceCount = 0;
+    let coupleCount = 0;
+    for (const it of allItems) {
+      if (it.kind === 'TX_INCOME') income += it.amount || 0;
+      else if (it.kind === 'TX_EXPENSE') expense += it.amount || 0;
+      else if (it.kind === 'MAINTENANCE') maintenanceCount += 1;
+      else coupleCount += 1;
+    }
+    return { income, expense, maintenanceCount, coupleCount };
+  }, [allItems]);
+
+  const handleSyncToGoogleCal = (item: UnifiedCalendarItem) => {
+    const dayNum = Math.min(28, Math.max(1, Number(item.dateIso.slice(8, 10)) || 15));
+    const url = buildGoogleCalendarUrl({
+      title: `Sakuruma — ${item.title}`,
+      description: `${item.subtitle}${item.amount ? ` (${formatIdr(item.amount)})` : ''}`,
+      dayOfMonth: dayNum,
+      hourWib: item.kind === 'DATE_NIGHT' ? 19 : 9,
+      minuteWib: 0,
+      durationMinutes: 45,
+      repeatMonthly: false,
+    });
+    window.open(url, '_blank', 'noopener,noreferrer');
+    showToast('Membuka pengingat di Google Calendar.', 'success');
+  };
+
+  const handleExportMonthlyMoneyDate = () => {
+    downloadIcsReminder(
+      {
+        title: 'Sakuruma — Rekap & Family Money Date Bulanan',
+        description: 'Waktunya meninjau Kalender Keluarga, arus kas bulanan, dan jadwal perawatan aset di Sakuruma.',
+        dayOfMonth: 28,
+        hourWib: 20,
+        repeatMonthly: true,
+      },
+      'sakuruma-kalender-keluarga.ics'
+    );
+    showToast('File kalender .ics bulanan berhasil diunduh.', 'success');
+  };
+
+  const kindStyle = (kind: CalendarEventKind) => {
+    switch (kind) {
+      case 'TX_INCOME':
+        return { dot: 'bg-income', badge: 'bg-pastel-sage text-pastel-sage-ink', icon: 'south_west' };
+      case 'TX_EXPENSE':
+        return { dot: 'bg-accent', badge: 'bg-pastel-peach text-accent', icon: 'north_east' };
+      case 'MAINTENANCE':
+        return { dot: 'bg-[#D97706]', badge: 'bg-pastel-butter text-pastel-butter-ink', icon: 'build' };
+      case 'DATE_NIGHT':
+        return { dot: 'bg-[#8E4F57]', badge: 'bg-pastel-blush text-pastel-blush-ink', icon: 'favorite' };
+      default:
+        return { dot: 'bg-[#5A4099]', badge: 'bg-pastel-lavender text-pastel-lavender-ink', icon: 'mood' };
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header & Month Controls */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-tight text-ink">Kalender Keluarga</h1>
+          <p className="mt-0.5 text-xs text-muted">
+            Rekap terpadu arus kas harian, jadwal perawatan aset &amp; STNK, Date Night, hingga pengingat Google Calendar.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center gap-1 rounded-full border border-line bg-surface p-1 shadow-xs">
+            <button
+              type="button"
+              onClick={() => setMonthKey(shiftMonthKey(monthKey, -1))}
+              aria-label="Bulan sebelumnya"
+              className="flex h-8 w-8 items-center justify-center rounded-full text-ink hover:bg-elevated"
+            >
+              <MatIcon name="chevron_left" size={18} />
+            </button>
+            <span className="min-w-[116px] text-center text-xs font-bold text-ink">
+              {formatMonthLabel(monthKey)}
+            </span>
+            <button
+              type="button"
+              onClick={() => setMonthKey(shiftMonthKey(monthKey, 1))}
+              aria-label="Bulan berikutnya"
+              className="flex h-8 w-8 items-center justify-center rounded-full text-ink hover:bg-elevated"
+            >
+              <MatIcon name="chevron_right" size={18} />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleExportMonthlyMoneyDate}
+            className="tactile inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-accent px-4 text-xs font-semibold text-white shadow-xs"
+          >
+            <MatIcon name="event_repeat" size={16} />
+            <span>Reminder Bulanan (.ics)</span>
+          </button>
+        </div>
+      </div>
+
+      {/* 4 Mini Summary Pills */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="rounded-2xl border border-line bg-surface p-3.5">
+          <div className="text-[11px] font-medium text-muted">Pemasukan Bulan Ini</div>
+          <div className="mt-1 text-sm font-extrabold text-income tabular-nums">{formatIdr(monthlyStats.income)}</div>
+        </div>
+        <div className="rounded-2xl border border-line bg-surface p-3.5">
+          <div className="text-[11px] font-medium text-muted">Pengeluaran Bulan Ini</div>
+          <div className="mt-1 text-sm font-extrabold text-ink tabular-nums">{formatIdr(monthlyStats.expense)}</div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setActiveTab('maintenance')}
+          className="rounded-2xl border border-line bg-surface p-3.5 text-left transition-colors hover:border-accent"
+        >
+          <div className="text-[11px] font-medium text-muted">Jadwal Servis &amp; Aset</div>
+          <div className="mt-1 text-sm font-extrabold text-[#B45309]">{monthlyStats.maintenanceCount} agenda</div>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('couple')}
+          className="rounded-2xl border border-line bg-surface p-3.5 text-left transition-colors hover:border-accent"
+        >
+          <div className="text-[11px] font-medium text-muted">Momen Berdua</div>
+          <div className="mt-1 text-sm font-extrabold text-[#8E4F57]">{monthlyStats.coupleCount} aktivitas</div>
+        </button>
+      </div>
+
+      {/* Main Split: Calendar Grid (7 cols) + Selected Day Recap (5 cols) */}
+      <div className="grid gap-5 lg:grid-cols-12">
+        <section className="card-surface rounded-3xl border border-line bg-surface p-4 shadow-xs sm:p-5 lg:col-span-7">
+          <div className="mb-3 grid grid-cols-7 text-center text-[11px] font-bold text-muted">
+            {WEEKDAYS.map((d) => (
+              <div key={d} className="py-1">
+                {d}
+              </div>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-7 gap-1.5">
+            {calendarCells.map((cell, idx) => {
+              if (!cell.dateIso || !cell.dayNum) {
+                return <div key={`empty_${idx}`} className="aspect-square" />;
+              }
+              const dayItems = itemsByDate.get(cell.dateIso) || [];
+              const isSelected = cell.dateIso === selectedDay;
+              const uniqueKinds = Array.from(new Set(dayItems.map((i) => i.kind))).slice(0, 4);
+
+              return (
+                <button
+                  key={cell.dateIso}
+                  type="button"
+                  onClick={() => setSelectedDay(cell.dateIso!)}
+                  className={`flex aspect-square flex-col items-center justify-between rounded-2xl border p-1.5 transition-all ${
+                    isSelected
+                      ? 'border-accent bg-pastel-peach/80 shadow-xs'
+                      : 'border-transparent bg-canvas/70 hover:border-line hover:bg-elevated/60'
+                  }`}
+                >
+                  <span
+                    className={`text-xs font-bold tabular-nums ${
+                      isSelected ? 'text-accent' : 'text-ink'
+                    }`}
+                  >
+                    {cell.dayNum}
+                  </span>
+                  <div className="flex items-center gap-1">
+                    {uniqueKinds.map((k) => (
+                      <span key={k} className={`h-1.5 w-1.5 rounded-full ${kindStyle(k).dot}`} />
+                    ))}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Legend */}
+          <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-3 text-[11px] text-muted">
+            <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-income" />Pemasukan</span>
+            <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-accent" />Pengeluaran</span>
+            <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#D97706]" />Servis / STNK</span>
+            <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#8E4F57]" />Date Night</span>
+          </div>
+        </section>
+
+        {/* Right: Selected Day Detail & 1-Click Google Calendar Reminder */}
+        <section className="card-surface flex flex-col justify-between gap-4 rounded-3xl border border-line bg-surface p-5 shadow-xs lg:col-span-5">
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">Rekap Harian</div>
+                <h2 className="text-base font-extrabold text-ink">{selectedDay}</h2>
+              </div>
+              <span className="rounded-full bg-elevated px-2.5 py-1 text-[11px] font-bold text-ink">
+                {selectedItems.length} item
+              </span>
+            </div>
+
+            {selectedItems.length === 0 ? (
+              <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-line bg-canvas/60 px-4 py-10 text-center">
+                <MatIcon name="event_note" size={26} className="text-muted" />
+                <p className="text-xs font-semibold text-ink">Belum ada aktivitas di tanggal ini</p>
+                <p className="text-[11px] text-muted">
+                  Transaksi, jadwal servis aset, dan Date Night otomatis terekap di sini.
+                </p>
+              </div>
+            ) : (
+              <ul className="space-y-2.5">
+                {selectedItems.map((item) => {
+                  const st = kindStyle(item.kind);
+                  return (
+                    <li
+                      key={item.id}
+                      className="flex items-start justify-between gap-2.5 rounded-2xl border border-line bg-canvas/80 p-3"
+                    >
+                      <div className="flex min-w-0 items-start gap-2.5">
+                        <span className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${st.badge}`}>
+                          <MatIcon name={st.icon} size={16} />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-bold text-ink">{item.title}</p>
+                          <p className="truncate text-[11px] text-muted">{item.subtitle}</p>
+                          {typeof item.amount === 'number' && item.amount > 0 && (
+                            <p className="mt-0.5 text-xs font-extrabold text-ink tabular-nums">
+                              {formatIdr(item.amount)}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleSyncToGoogleCal(item)}
+                        title="Pasang pengingat di Google Calendar"
+                        className="tactile flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-surface text-accent shadow-xs hover:bg-pastel-peach"
+                      >
+                        <MatIcon name="notification_add" size={16} />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+
+          <div className="rounded-2xl border border-line bg-elevated/60 p-3 text-[11px] leading-relaxed text-muted">
+            <strong className="text-ink">Bebas Audit CASA:</strong> Tombol pengingat di setiap item langsung membuka
+            Google Calendar Anda tanpa memerlukan izin OAuth baca/tulis kalender berisiko.
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
