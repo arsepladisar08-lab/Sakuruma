@@ -48,6 +48,10 @@ describe('gmailBridgeScript generator', () => {
     assert.match(code, /INTERVAL_MINUTES: 10/);
     assert.match(code, /function setupSakurumaGmailTrigger\(\)/);
     assert.match(code, /function syncSakurumaGmailDrafts\(\)/);
+    assert.match(code, /SPREADSHEET_ID: '1abcXYZ123'/);
+    assert.match(code, /function testSakurumaGmailScan\(\)/);
+    assert.match(code, /SpreadsheetApp\.openById/);
+    assert.match(code, /LockService\.getScriptLock/);
     assert.match(code, /GmailApp\.search/);
   });
 });

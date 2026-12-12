@@ -15,32 +15,41 @@ export function generateZeroCasaGmailBridgeScript(opts: GmailBridgeOptions = {})
   const familyLabel = (opts.familyName || 'Keluarga Sakuruma').replace(/[^\w\s-]/g, '').trim() || 'Keluarga Sakuruma';
   const lookbackDays = Math.max(1, Math.min(30, Math.round(opts.lookbackDays ?? 7)));
   const intervalMinutes = [5, 10, 15, 30].includes(opts.intervalMinutes ?? 15) ? (opts.intervalMinutes ?? 15) : 15;
-  const sheetHint = opts.spreadsheetId ? `// Spreadsheet ID Sakuruma Anda: ${opts.spreadsheetId}` : '// Pasang script ini lewat menu Ekstensi -> Apps Script dari Spreadsheet Sakuruma Anda';
+  const safeSheetId = (opts.spreadsheetId || '').replace(/[^a-zA-Z0-9_-]/g, '');
+  const sheetHint = safeSheetId
+    ? `// Spreadsheet ID Sakuruma Anda: ${safeSheetId}`
+    : '// Pasang script ini lewat menu Ekstensi -> Apps Script dari Spreadsheet Sakuruma Anda';
 
   return `/**
- * Sakuruma Gmail Auto-Scan Bridge (100% Privat & Bebas Audit CASA)
+ * Sakuruma Gmail Auto-Scan Bridge v2.7.2 (100% Privat, Bebas CASA & Anti-Error)
  * Ruang Keluarga: ${familyLabel}
  * ${sheetHint}
  *
  * CARA PASANG (1x saja, 2 menit):
  * 1. Buka Google Spreadsheet "Sakuruma Database" milik Anda di Google Drive.
+ *    (TIPS PENTING: Jika login lebih dari 1 akun Google di browser, buka lewat mode
+ *    Samaran/Incognito dan login HANYA dengan 1 akun Google pemilik Spreadsheet agar
+ *    Apps Script tidak memunculkan "Terjadi error tak dikenal, coba lagi nanti".)
  * 2. Klik menu: Ekstensi (Extensions) -> Apps Script.
- * 3. Hapus isi default, tempel seluruh kode ini, lalu klik ikon Simpan (Ctrl+S).
- * 4. Pilih fungsi "setupSakurumaGmailTrigger" di dropdown atas lalu klik "Jalankan" (Run).
- * 5. Setujui izin Google untuk akun Anda sendiri. Selesai!
+ * 3. Hapus seluruh isi default, tempel kode ini, lalu klik ikon Simpan (Ctrl+S).
+ * 4. Uji dulu: pilih fungsi "testSakurumaGmailScan" di dropdown atas -> klik "Jalankan" (Run)
+ *    dan setujui izin Google (Lanjutan -> Buka proyek tidak aman -> Izinkan).
+ * 5. Setelah log menampilkan "SELESAI", pilih fungsi "setupSakurumaGmailTrigger" -> klik "Jalankan".
  *    Setiap ${intervalMinutes} menit, notifikasi bank/e-wallet/QRIS otomatis masuk ke
  *    halaman "Inbox Draft" Sakuruma untuk Anda konfirmasi dengan 1 klik.
  */
 
 const SAKURUMA_GMAIL_CONFIG = {
+  SPREADSHEET_ID: '${safeSheetId}',
   SHEET_NAME: 'INBOX_DRAFTS',
   LOOKBACK_DAYS: ${lookbackDays},
-  MAX_THREADS_PER_RUN: 25,
+  MAX_THREADS_PER_QUERY: 15,
   INTERVAL_MINUTES: ${intervalMinutes},
-  QUERY:
-    '(subject:(transaksi OR transfer OR pembayaran OR struk OR QRIS OR tagihan OR "top up" OR berhasil OR debit OR kredit) ' +
-    'OR from:(bca.co.id OR bankmandiri.co.id OR bri.co.id OR bni.co.id OR bankbsi.co.id OR seabank.co.id OR jago.com OR gopay OR ovo.id OR dana.id OR shopeepay OR grab.com OR gojek.com OR tokopedia.com OR shopee.co.id)) ' +
-    'newer_than:${lookbackDays}d -category:promotions -category:social',
+  // Query dipecah menjadi 2 query ringkas & datar agar tidak memicu internal server error GmailApp
+  QUERIES: [
+    'newer_than:${lookbackDays}d -category:promotions -category:social {from:bca.co.id from:bankmandiri.co.id from:bri.co.id from:bni.co.id from:bankbsi.co.id from:seabank.co.id from:jago.com from:livin from:gopay from:ovo.id from:dana.id from:shopeepay}',
+    'newer_than:${lookbackDays}d -category:promotions -category:social {subject:transaksi subject:transfer subject:pembayaran subject:QRIS subject:struk subject:tagihan subject:"top up" subject:debit subject:kredit}',
+  ],
 };
 
 const DRAFT_HEADER = [
@@ -59,104 +68,233 @@ const DRAFT_HEADER = [
   'created_at',
 ];
 
+/**
+ * Langkah 1 (Uji Coba Aman): Jalankan fungsi ini terlebih dahulu untuk menguji
+ * koneksi Spreadsheet + Gmail tanpa membuat trigger. Lihat hasilnya di Execution Log.
+ */
+function testSakurumaGmailScan() {
+  Logger.log('=== SAKURUMA GMAIL AUTO-SCAN: MULAI UJI COBA ===');
+  var summary = syncSakurumaGmailDrafts();
+  Logger.log('=== SELESAI === ' + JSON.stringify(summary));
+}
+
+/**
+ * Langkah 2 (Aktifkan Jadwal Otomatis): Memasang trigger otomatis setiap ${intervalMinutes} menit.
+ */
 function setupSakurumaGmailTrigger() {
-  const existing = ScriptApp.getProjectTriggers();
-  for (var i = 0; i < existing.length; i++) {
-    if (existing[i].getHandlerFunction() === 'syncSakurumaGmailDrafts') {
-      ScriptApp.deleteTrigger(existing[i]);
+  // Pastikan Spreadsheet & izin Gmail valid terlebih dahulu
+  getTargetSpreadsheet_();
+
+  try {
+    var existing = ScriptApp.getProjectTriggers();
+    for (var i = 0; i < existing.length; i++) {
+      if (existing[i].getHandlerFunction() === 'syncSakurumaGmailDrafts') {
+        ScriptApp.deleteTrigger(existing[i]);
+      }
     }
+    ScriptApp.newTrigger('syncSakurumaGmailDrafts')
+      .timeBased()
+      .everyMinutes(SAKURUMA_GMAIL_CONFIG.INTERVAL_MINUTES)
+      .create();
+    Logger.log('Trigger aktif: syncSakurumaGmailDrafts setiap ' + SAKURUMA_GMAIL_CONFIG.INTERVAL_MINUTES + ' menit.');
+  } catch (triggerErr) {
+    Logger.log(
+      'Gagal membuat trigger otomatis (' +
+        String(triggerErr) +
+        '). Solusi: buka Apps Script di jendela Incognito dengan 1 akun Google saja, atau buat trigger manual lewat ikon Jam (Triggers) di panel kiri.'
+    );
+    throw triggerErr;
   }
-  ScriptApp.newTrigger('syncSakurumaGmailDrafts')
-    .timeBased()
-    .everyMinutes(SAKURUMA_GMAIL_CONFIG.INTERVAL_MINUTES)
-    .create();
 
   // Jalankan sinkronisasi perdana langsung sekarang
-  syncSakurumaGmailDrafts();
+  var summary = syncSakurumaGmailDrafts();
+  Logger.log('Sinkronisasi perdana selesai: ' + JSON.stringify(summary));
 }
 
 function stopSakurumaGmailTrigger() {
-  const existing = ScriptApp.getProjectTriggers();
+  var existing = ScriptApp.getProjectTriggers();
+  var removed = 0;
   for (var i = 0; i < existing.length; i++) {
     if (existing[i].getHandlerFunction() === 'syncSakurumaGmailDrafts') {
       ScriptApp.deleteTrigger(existing[i]);
+      removed++;
     }
   }
+  Logger.log('Trigger Sakuruma dihentikan (' + removed + ' dihapus).');
+}
+
+function getTargetSpreadsheet_() {
+  var ss = null;
+  try {
+    ss = SpreadsheetApp.getActiveSpreadsheet();
+  } catch (e) {
+    Logger.log('Info getActiveSpreadsheet: ' + String(e));
+  }
+  if (ss) return ss;
+  if (SAKURUMA_GMAIL_CONFIG.SPREADSHEET_ID) {
+    return SpreadsheetApp.openById(SAKURUMA_GMAIL_CONFIG.SPREADSHEET_ID);
+  }
+  throw new Error(
+    'Spreadsheet Sakuruma tidak ditemukan. Buka script lewat Ekstensi -> Apps Script dari Spreadsheet Sakuruma, atau isi SPREADSHEET_ID di SAKURUMA_GMAIL_CONFIG.'
+  );
 }
 
 function syncSakurumaGmailDrafts() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  if (!ss) throw new Error('Jalankan script ini dari dalam Google Spreadsheet Sakuruma Anda.');
-
-  var sheet = ss.getSheetByName(SAKURUMA_GMAIL_CONFIG.SHEET_NAME);
-  if (!sheet) {
-    sheet = ss.insertSheet(SAKURUMA_GMAIL_CONFIG.SHEET_NAME);
-    sheet.getRange(1, 1, 1, DRAFT_HEADER.length).setValues([DRAFT_HEADER]);
-  } else if (sheet.getLastRow() === 0) {
-    sheet.getRange(1, 1, 1, DRAFT_HEADER.length).setValues([DRAFT_HEADER]);
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) {
+    Logger.log('Sinkronisasi lain sedang berjalan, melewati siklus ini.');
+    return { skipped: true, added: 0 };
   }
 
-  // Bangun index deduplikasi berdasarkan source_ref (kolom C)
-  const existingRefs = {};
-  const lastRow = sheet.getLastRow();
-  if (lastRow >= 2) {
-    const refVals = sheet.getRange(2, 3, lastRow - 1, 1).getValues();
-    for (var r = 0; r < refVals.length; r++) {
-      var ref = String(refVals[r][0] || '').trim();
-      if (ref) existingRefs[ref] = true;
+  try {
+    Logger.log('[1/4] Membuka Spreadsheet Sakuruma...');
+    var ss = getTargetSpreadsheet_();
+
+    var sheet = ss.getSheetByName(SAKURUMA_GMAIL_CONFIG.SHEET_NAME);
+    if (!sheet) {
+      sheet = ss.insertSheet(SAKURUMA_GMAIL_CONFIG.SHEET_NAME);
+      sheet.getRange(1, 1, 1, DRAFT_HEADER.length).setValues([DRAFT_HEADER]);
+      SpreadsheetApp.flush();
+    } else if (sheet.getLastRow() === 0) {
+      sheet.getRange(1, 1, 1, DRAFT_HEADER.length).setValues([DRAFT_HEADER]);
+      SpreadsheetApp.flush();
     }
-  }
 
-  // Ambil peta dompet aktif dari tab WALLETS agar pencocokan nama bank/e-wallet akurat
-  const walletMap = loadWalletHints_(ss);
-  const threads = GmailApp.search(SAKURUMA_GMAIL_CONFIG.QUERY, 0, SAKURUMA_GMAIL_CONFIG.MAX_THREADS_PER_RUN);
-  const rowsToAppend = [];
-
-  for (var t = 0; t < threads.length; t++) {
-    var msgs = threads[t].getMessages();
-    for (var m = 0; m < msgs.length; m++) {
-      var msg = msgs[m];
-      var sourceRef = 'gmail_' + msg.getId();
-      if (existingRefs[sourceRef]) continue;
-
-      var subject = msg.getSubject() || '';
-      var sender = msg.getFrom() || '';
-      var body = (msg.getPlainBody() || '').slice(0, 3500);
-      var combined = subject + '\\n' + sender + '\\n' + body;
-
-      var amount = parseIdrAmount_(combined);
-      if (amount <= 0) continue; // Abaikan email tanpa nominal transaksi
-
-      var txType = inferTxType_(combined);
-      var merchant = extractMerchant_(subject, body);
-      var walletId = matchWalletId_(combined, walletMap);
-      var catKey = suggestCategoryKey_(combined, txType);
-      var occurredIso = msg.getDate().toISOString();
-      var nowIso = new Date().toISOString();
-      var draftId = 'drf_' + Utilities.getUuid().slice(0, 12);
-      var snippet = (subject + ' — ' + body.replace(/\\s+/g, ' ')).slice(0, 180);
-
-      rowsToAppend.push([
-        draftId,
-        'GMAIL_BRIDGE',
-        sourceRef,
-        walletId,
-        '',
-        txType,
-        amount,
-        occurredIso,
-        merchant,
-        catKey,
-        snippet,
-        'PENDING',
-        nowIso,
-      ]);
-      existingRefs[sourceRef] = true;
+    // Bangun index deduplikasi berdasarkan source_ref (kolom C)
+    var existingRefs = {};
+    var lastRow = sheet.getLastRow();
+    if (lastRow >= 2) {
+      var refVals = sheet.getRange(2, 3, lastRow - 1, 1).getValues();
+      for (var r = 0; r < refVals.length; r++) {
+        var ref = String(refVals[r][0] || '').trim();
+        if (ref) existingRefs[ref] = true;
+      }
     }
-  }
 
-  if (rowsToAppend.length > 0) {
-    sheet.getRange(sheet.getLastRow() + 1, 1, rowsToAppend.length, DRAFT_HEADER.length).setValues(rowsToAppend);
+    Logger.log('[2/4] Membaca daftar dompet aktif dari tab WALLETS...');
+    var walletMap = loadWalletHints_(ss);
+
+    Logger.log('[3/4] Memindai email transaksi Gmail (' + SAKURUMA_GMAIL_CONFIG.LOOKBACK_DAYS + ' hari terakhir)...');
+    var seenThreadIds = {};
+    var threads = [];
+    for (var q = 0; q < SAKURUMA_GMAIL_CONFIG.QUERIES.length; q++) {
+      try {
+        var found = GmailApp.search(
+          SAKURUMA_GMAIL_CONFIG.QUERIES[q],
+          0,
+          SAKURUMA_GMAIL_CONFIG.MAX_THREADS_PER_QUERY
+        );
+        for (var f = 0; f < found.length; f++) {
+          var tid = found[f].getId();
+          if (!seenThreadIds[tid]) {
+            seenThreadIds[tid] = true;
+            threads.push(found[f]);
+          }
+        }
+        if (q < SAKURUMA_GMAIL_CONFIG.QUERIES.length - 1) {
+          Utilities.sleep(150);
+        }
+      } catch (searchErr) {
+        Logger.log('Peringatan saat search query #' + (q + 1) + ': ' + String(searchErr));
+      }
+    }
+
+    Logger.log('Ditemukan ' + threads.length + ' thread kandidat transaksi.');
+    var rowsToAppend = [];
+    var skippedErrors = 0;
+
+    for (var t = 0; t < threads.length; t++) {
+      var msgs = [];
+      try {
+        msgs = threads[t].getMessages();
+      } catch (threadErr) {
+        skippedErrors++;
+        Logger.log('Lewati thread #' + t + ' karena error baca: ' + String(threadErr));
+        continue;
+      }
+
+      for (var m = 0; m < msgs.length; m++) {
+        try {
+          var msg = msgs[m];
+          var sourceRef = 'gmail_' + msg.getId();
+          if (existingRefs[sourceRef]) continue;
+
+          var subject = msg.getSubject() || '';
+          var sender = msg.getFrom() || '';
+          var body = extractSafeBody_(msg);
+          var combined = subject + '\\n' + sender + '\\n' + body;
+
+          var amount = parseIdrAmount_(combined);
+          if (amount <= 0) continue; // Abaikan email tanpa nominal transaksi
+
+          var txType = inferTxType_(combined);
+          var merchant = extractMerchant_(subject, body);
+          var walletId = matchWalletId_(combined, walletMap);
+          var catKey = suggestCategoryKey_(combined, txType);
+          var occurredIso = msg.getDate().toISOString();
+          var nowIso = new Date().toISOString();
+          var draftId = 'drf_' + Utilities.getUuid().slice(0, 12);
+          var snippet = (subject + ' — ' + body.replace(/\\s+/g, ' ')).slice(0, 180);
+
+          rowsToAppend.push([
+            draftId,
+            'GMAIL_BRIDGE',
+            sourceRef,
+            walletId,
+            '',
+            txType,
+            amount,
+            occurredIso,
+            merchant,
+            catKey,
+            snippet,
+            'PENDING',
+            nowIso,
+          ]);
+          existingRefs[sourceRef] = true;
+        } catch (msgErr) {
+          skippedErrors++;
+          Logger.log('Lewati 1 email karena format tidak standar: ' + String(msgErr));
+        }
+      }
+    }
+
+    Logger.log('[4/4] Menyimpan ' + rowsToAppend.length + ' draft baru ke tab ' + SAKURUMA_GMAIL_CONFIG.SHEET_NAME + '...');
+    if (rowsToAppend.length > 0) {
+      sheet.getRange(sheet.getLastRow() + 1, 1, rowsToAppend.length, DRAFT_HEADER.length).setValues(rowsToAppend);
+      SpreadsheetApp.flush();
+    }
+
+    return {
+      threadsScanned: threads.length,
+      added: rowsToAppend.length,
+      skippedErrors: skippedErrors,
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function extractSafeBody_(msg) {
+  try {
+    var plain = msg.getPlainBody();
+    if (plain && plain.trim().length > 0) {
+      return plain.slice(0, 3500);
+    }
+  } catch (e) {
+    // Fallback ke HTML jika getPlainBody gagal pada MIME tertentu
+  }
+  try {
+    var html = msg.getBody() || '';
+    return html.replace(/<style[\\s\\S]*?<\\/style>/gi, ' ')
+      .replace(/<script[\\s\\S]*?<\\/script>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/\\s+/g, ' ')
+      .trim()
+      .slice(0, 3500);
+  } catch (e2) {
+    return '';
   }
 }
 

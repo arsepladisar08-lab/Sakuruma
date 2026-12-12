@@ -266,10 +266,22 @@ export function GmailZeroCasaModal({
                   Hapus isi default, tempel kode di bawah, lalu klik <strong>Simpan (Ctrl+S)</strong>.
                 </li>
                 <li>
-                  Pilih fungsi <code className="rounded bg-elevated px-1 font-mono">setupSakurumaGmailTrigger</code>{' '}
-                  lalu klik <strong>Jalankan (Run)</strong> dan setujui izin akun Google Anda sendiri.
+                  Pilih fungsi <code className="rounded bg-elevated px-1 font-mono">testSakurumaGmailScan</code> dulu,
+                  klik <strong>Jalankan (Run)</strong>, lalu setujui izin akun Google Anda.
+                </li>
+                <li>
+                  Setelah log menampilkan <strong>SELESAI</strong>, pilih{' '}
+                  <code className="rounded bg-elevated px-1 font-mono">setupSakurumaGmailTrigger</code> lalu klik{' '}
+                  <strong>Jalankan (Run)</strong> agar scan berjalan otomatis.
                 </li>
               </ol>
+
+              <div className="rounded-2xl border border-amber-300/60 bg-amber-50/70 p-3 text-[11px] leading-relaxed text-amber-950 dark:border-amber-500/30 dark:bg-amber-950/30 dark:text-amber-100">
+                <strong>Muncul &ldquo;Terjadi error tak dikenal, coba lagi nanti&rdquo;?</strong> Biasanya terjadi saat
+                browser login lebih dari 1 akun Google sekaligus. Buka Google Spreadsheet lewat mode{' '}
+                <strong>Samaran / Incognito</strong> dengan <strong>1 akun Google saja</strong> (pemilik Spreadsheet),
+                lalu jalankan ulang.
+              </div>
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
