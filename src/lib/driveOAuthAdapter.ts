@@ -147,10 +147,14 @@ export async function callDriveOAuthProxy<TData = unknown>(
       },
     });
     if (error) {
+      const msg = error.message || 'Gagal menghubungi proxy Google Drive.';
+      const isQuota = /quota exceeded|read requests per minute|resource_exhausted|429/i.test(msg);
       return {
         status: 'error',
-        code: 'ERR_DRIVE_PROXY',
-        message: error.message || 'Gagal menghubungi proxy Google Drive.',
+        code: isQuota ? 'ERR_SHEETS_QUOTA' : 'ERR_DRIVE_PROXY',
+        message: isQuota
+          ? 'Kuota baca Google Sheets sedang padat sesaat. Tunggu beberapa detik lalu coba lagi.'
+          : msg,
         data: null,
       };
     }

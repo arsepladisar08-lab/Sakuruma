@@ -131,6 +131,9 @@ export function clearSession(): void {
 
 const SWR_CACHE_PREFIX = 'sakuruma_swr_v1:';
 const SWR_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 24 jam
+export const FRESH_READ_TTL_MS = 45 * 1000; // 45 detik: cegah spam Read Google Sheets saat pindah tab
+const QUOTA_COOLDOWN_MS = 15 * 1000; // 15 detik jeda aman saat Google Sheets mengembalikan 429
+let quotaCooldownUntil = 0;
 
 const READ_CACHE_ACTIONS = new Set<GasAction>([
   'auth.me',
@@ -188,6 +191,38 @@ function buildCacheKey(action: GasAction, payload?: Record<string, unknown>): st
     if (payload && payload[k] !== undefined) normalized[k] = payload[k];
   }
   return `${action}:${JSON.stringify(normalized)}`;
+}
+
+export function getFreshCachedGas<TData = unknown>(
+  action: GasAction,
+  payload?: Record<string, unknown>,
+  maxAgeMs: number = FRESH_READ_TTL_MS
+): TData | null {
+  const key = buildCacheKey(action, payload);
+  const now = Date.now();
+  const mem = memoryReadCache.get(key);
+  if (mem && now - mem.ts < maxAgeMs) {
+    return mem.data as TData;
+  }
+  try {
+    const raw = localStorage.getItem(SWR_CACHE_PREFIX + key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CacheEntry<TData>;
+    if (!parsed || typeof parsed.ts !== 'number' || now - parsed.ts >= maxAgeMs) {
+      return null;
+    }
+    memoryReadCache.set(key, parsed);
+    return parsed.data;
+  } catch {
+    return null;
+  }
+}
+
+export function isSheetsQuotaResponse(res: GasResponseEnvelope<unknown>): boolean {
+  if (res.status === 'success') return false;
+  if (res.code === 'ERR_SHEETS_QUOTA') return true;
+  const msg = String(res.message || '');
+  return /quota exceeded|read requests per minute|resource_exhausted|sheets\.googleapis\.com/i.test(msg);
 }
 
 export function getCachedGas<TData = unknown>(
@@ -258,6 +293,22 @@ export function primeCacheFromBootstrap(data: AppBootstrapData): void {
   );
 }
 
+export function primeCacheFromDashboardSummary(
+  payload: Record<string, unknown> | undefined,
+  summary: DashboardSummaryData
+): void {
+  const scope = String(payload?.scope || 'ALL').toUpperCase();
+  // Hanya prime wallet.list & goal.list jika scope = ALL (bukan subset PERSONAL/SHARED)
+  if (scope === 'ALL') {
+    if (Array.isArray(summary.wallets)) {
+      setCachedGas('wallet.list', {}, { wallets: summary.wallets });
+    }
+    if (Array.isArray(summary.goals)) {
+      setCachedGas('goal.list', {}, { goals: summary.goals });
+    }
+  }
+}
+
 
 export function isGasSuccess<T>(
   res: GasResponseEnvelope<T>
@@ -268,12 +319,40 @@ export function isGasSuccess<T>(
 export async function callGas<TData = unknown, TPayload = Record<string, unknown>>(
   action: GasAction,
   payload: TPayload = {} as TPayload,
-  options?: { idempotencyKey?: string | null; pin?: string | null }
+  options?: { idempotencyKey?: string | null; pin?: string | null; forceRefresh?: boolean }
 ): Promise<GasResponseEnvelope<TData>> {
   const token = getSessionToken();
   const payloadObj = (payload || {}) as Record<string, unknown>;
   const isRead = READ_CACHE_ACTIONS.has(action);
   const dedupKey = isRead ? buildCacheKey(action, payloadObj) : null;
+  const isSimToken = Boolean(token && token.startsWith('sim_tok_'));
+  const isLiveRemote =
+    !isSimToken &&
+    (Boolean(token && token.split('.').length === 3) || getActiveGasApiUrl().length > 0);
+
+  // Fresh-TTL short-circuit (45 detik) & quota cooldown guard untuk jalur live (Drive / Sheets / Trial)
+  if (isRead && isLiveRemote && !options?.forceRefresh) {
+    const freshData = getFreshCachedGas<TData>(action, payloadObj, FRESH_READ_TTL_MS);
+    if (freshData !== null) {
+      return {
+        status: 'success',
+        code: 'OK',
+        message: 'OK',
+        data: freshData,
+      };
+    }
+    if (Date.now() < quotaCooldownUntil) {
+      const staleData = getCachedGas<TData>(action, payloadObj);
+      if (staleData !== null) {
+        return {
+          status: 'success',
+          code: 'OK',
+          message: 'Menampilkan data tersimpan sementara (kuota Google Sheets sedang jeda).',
+          data: staleData,
+        };
+      }
+    }
+  }
 
   if (dedupKey) {
     const existing = inFlightReadMap.get(dedupKey);
@@ -310,9 +389,22 @@ export async function callGas<TData = unknown, TPayload = Record<string, unknown
           setCachedGas(action, payloadObj, driveRes.data);
           if (action === 'app.bootstrap') {
             primeCacheFromBootstrap(driveRes.data as unknown as AppBootstrapData);
+          } else if (action === 'dashboard.summary') {
+            primeCacheFromDashboardSummary(payloadObj, driveRes.data as unknown as DashboardSummaryData);
           }
         } else if (MUTATION_ACTIONS.has(action)) {
           invalidateGasCache();
+        }
+      } else if (isRead && isSheetsQuotaResponse(driveRes)) {
+        quotaCooldownUntil = Date.now() + QUOTA_COOLDOWN_MS;
+        const staleData = getCachedGas<TData>(action, payloadObj);
+        if (staleData !== null) {
+          return {
+            status: 'success',
+            code: 'OK',
+            message: 'Menampilkan data tersimpan sementara (kuota Google Sheets sedang jeda).',
+            data: staleData,
+          };
         }
       }
       return driveRes;

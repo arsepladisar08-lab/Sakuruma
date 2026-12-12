@@ -33,27 +33,125 @@ function errEnv(code: string, message: string, status = 200) {
   );
 }
 
+class SheetsQuotaError extends Error {
+  readonly code = 'ERR_SHEETS_QUOTA';
+  constructor(message: string) {
+    super(message);
+    this.name = 'SheetsQuotaError';
+  }
+}
+
+function isQuotaErrorText(status: number, msg: string): boolean {
+  if (status === 429) return true;
+  const lower = msg.toLowerCase();
+  return (
+    lower.includes('quota exceeded') ||
+    lower.includes('rate limit') ||
+    lower.includes('read requests per minute') ||
+    lower.includes('resource_exhausted')
+  );
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// Isolate-scoped short-TTL cache untuk menghemat kuota Google Sheets API (60 Read/menit/user)
+const SHEET_CACHE_TTL_MS = 25_000;
+const OAUTH_TOKEN_CACHE_TTL_MS = 45 * 60 * 1000; // Access token Google berlaku 60 menit
+
+interface CachedSheetRows {
+  ts: number;
+  rows: Record<string, string>[];
+}
+
+const sheetReadCache = new Map<string, CachedSheetRows>();
+const inFlightBatchRead = new Map<string, Promise<Map<string, Record<string, string>[]>>>();
+const oauthTokenCache = new Map<string, { ts: number; token: string }>();
+
+function sheetCacheKey(spreadsheetId: string, range: string): string {
+  return `${spreadsheetId}::${range}`;
+}
+
+function getCachedSheetRows(spreadsheetId: string, range: string): Record<string, string>[] | null {
+  const entry = sheetReadCache.get(sheetCacheKey(spreadsheetId, range));
+  if (!entry) return null;
+  if (Date.now() - entry.ts > SHEET_CACHE_TTL_MS) {
+    sheetReadCache.delete(sheetCacheKey(spreadsheetId, range));
+    return null;
+  }
+  return entry.rows;
+}
+
+function setCachedSheetRows(spreadsheetId: string, range: string, rows: Record<string, string>[]): void {
+  sheetReadCache.set(sheetCacheKey(spreadsheetId, range), { ts: Date.now(), rows });
+}
+
+function invalidateSpreadsheetCache(spreadsheetId: string, sheetPrefix?: string): void {
+  const prefix = sheetPrefix ? `${spreadsheetId}::${sheetPrefix.split('!')[0]}!` : `${spreadsheetId}::`;
+  for (const key of Array.from(sheetReadCache.keys())) {
+    if (key.startsWith(prefix)) {
+      sheetReadCache.delete(key);
+    }
+  }
+}
+
+async function getCachedGoogleAccessToken(
+  familyId: string,
+  params: { refreshToken: string; clientId: string; clientSecret: string }
+): Promise<string> {
+  const cached = oauthTokenCache.get(familyId);
+  if (cached && Date.now() - cached.ts < OAUTH_TOKEN_CACHE_TTL_MS) {
+    return cached.token;
+  }
+  const token = await refreshGoogleAccessToken(params);
+  oauthTokenCache.set(familyId, { ts: Date.now(), token });
+  return token;
+}
+
 async function sheetsApi(accessToken: string, url: string, init: RequestInit = {}) {
-  const resp = await fetch(url, {
-    ...init,
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-      ...(init.headers || {}),
-    },
-  });
-  const text = await resp.text();
-  let json: Record<string, unknown> = {};
-  try {
-    json = JSON.parse(text);
-  } catch {
-    json = { raw: text };
+  const maxRetries = 2;
+  let lastQuotaMsg = '';
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const resp = await fetch(url, {
+      ...init,
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+        ...(init.headers || {}),
+      },
+    });
+    const text = await resp.text();
+    let json: Record<string, unknown> = {};
+    try {
+      json = JSON.parse(text);
+    } catch {
+      json = { raw: text };
+    }
+    if (resp.ok) {
+      return json;
+    }
+
+    const errObj = json.error as { message?: string; status?: string } | undefined;
+    const errMsg = errObj?.message || `Google Sheets API error (${resp.status})`;
+
+    if (isQuotaErrorText(resp.status, `${errObj?.status || ''} ${errMsg}`)) {
+      lastQuotaMsg = errMsg;
+      if (attempt < maxRetries) {
+        const backoffMs = (attempt === 0 ? 900 : 2100) + Math.floor(Math.random() * 250);
+        await sleep(backoffMs);
+        continue;
+      }
+      throw new SheetsQuotaError(
+        'Kuota baca Google Sheets sedang padat sesaat (batas 60 baca/menit/akun). Tunggu beberapa detik lalu coba lagi.'
+      );
+    }
+
+    throw new Error(errMsg);
   }
-  if (!resp.ok) {
-    const errObj = json.error as { message?: string } | undefined;
-    throw new Error(errObj?.message || `Google Sheets API error (${resp.status})`);
-  }
-  return json;
+
+  throw new SheetsQuotaError(lastQuotaMsg || 'Kuota baca Google Sheets sedang padat sesaat.');
 }
 
 function parseSheetNumber(val: unknown): number {
@@ -100,12 +198,78 @@ function rowsToObjects(values: unknown[][]): Record<string, string>[] {
   return out;
 }
 
-async function readSheet(accessToken: string, spreadsheetId: string, range: string) {
-  const res = await sheetsApi(
-    accessToken,
-    `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(range)}?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING`
-  );
-  return rowsToObjects((res.values as unknown[][]) || []);
+/**
+ * Membaca beberapa range sekaligus dalam 1 SINGLE Read request via Google Sheets values:batchGet.
+ * Menggabungkan cache in-isolate (25 detik) dan coalescing request paralel agar hemat kuota hingga >85%.
+ */
+async function batchReadSheets(
+  accessToken: string,
+  spreadsheetId: string,
+  ranges: string[],
+  bypassCache = false
+): Promise<Map<string, Record<string, string>[]>> {
+  const uniqueRanges = Array.from(new Set(ranges));
+  const result = new Map<string, Record<string, string>[]>();
+  const missingRanges: string[] = [];
+
+  for (const r of uniqueRanges) {
+    if (!bypassCache) {
+      const cached = getCachedSheetRows(spreadsheetId, r);
+      if (cached !== null) {
+        result.set(r, cached);
+        continue;
+      }
+    }
+    missingRanges.push(r);
+  }
+
+  if (missingRanges.length === 0) {
+    return result;
+  }
+
+  const inflightKey = `${spreadsheetId}::${[...missingRanges].sort().join('|')}`;
+  let batchPromise = inFlightBatchRead.get(inflightKey);
+
+  if (!batchPromise) {
+    batchPromise = (async () => {
+      const params = new URLSearchParams({
+        valueRenderOption: 'UNFORMATTED_VALUE',
+        dateTimeRenderOption: 'FORMATTED_STRING',
+      });
+      for (const r of missingRanges) {
+        params.append('ranges', r);
+      }
+      const res = await sheetsApi(
+        accessToken,
+        `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values:batchGet?${params.toString()}`
+      );
+      const valueRanges = (res.valueRanges as Array<{ range?: string; values?: unknown[][] }>) || [];
+      const fetched = new Map<string, Record<string, string>[]>();
+      for (let i = 0; i < missingRanges.length; i++) {
+        const requestedRange = missingRanges[i];
+        const vr = valueRanges[i];
+        const rows = rowsToObjects((vr?.values as unknown[][]) || []);
+        setCachedSheetRows(spreadsheetId, requestedRange, rows);
+        fetched.set(requestedRange, rows);
+      }
+      return fetched;
+    })();
+
+    inFlightBatchRead.set(inflightKey, batchPromise);
+    const cleanup = () => inFlightBatchRead.delete(inflightKey);
+    batchPromise.then(cleanup, cleanup);
+  }
+
+  const fetchedMap = await batchPromise;
+  for (const [k, v] of fetchedMap.entries()) {
+    result.set(k, v);
+  }
+  return result;
+}
+
+async function readSheet(accessToken: string, spreadsheetId: string, range: string, bypassCache = false) {
+  const map = await batchReadSheets(accessToken, spreadsheetId, [range], bypassCache);
+  return map.get(range) || [];
 }
 
 async function appendRow(accessToken: string, spreadsheetId: string, range: string, row: unknown[]) {
@@ -114,6 +278,7 @@ async function appendRow(accessToken: string, spreadsheetId: string, range: stri
     `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(range)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
     { method: 'POST', body: JSON.stringify({ values: [row] }) }
   );
+  invalidateSpreadsheetCache(spreadsheetId, range);
 }
 
 async function updateRange(accessToken: string, spreadsheetId: string, range: string, values: unknown[][]) {
@@ -122,6 +287,7 @@ async function updateRange(accessToken: string, spreadsheetId: string, range: st
     `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(range)}?valueInputOption=RAW`,
     { method: 'PUT', body: JSON.stringify({ values }) }
   );
+  invalidateSpreadsheetCache(spreadsheetId, range);
 }
 
 const FAMILY_HUB_HEADER = ['record_type', 'record_key', 'user_id', 'display_name', 'value_json', 'updated_at'];
@@ -259,19 +425,11 @@ Deno.serve(async (req) => {
 
   try {
     const refreshToken = await decryptSecret(conn.encrypted_refresh_token, conn.token_iv, encKey);
-    const accessToken = await refreshGoogleAccessToken({ refreshToken, clientId, clientSecret });
+    const accessToken = await getCachedGoogleAccessToken(prof.family_id, { refreshToken, clientId, clientSecret });
     const ssId = conn.spreadsheet_id;
 
-    const loadAll = async () => {
-      const [wRows, tRows, cRows, bRows, gRows] = await Promise.all([
-        readSheet(accessToken, ssId, 'WALLETS!A:J'),
-        readSheet(accessToken, ssId, 'TRANSACTIONS!A:R'),
-        readSheet(accessToken, ssId, 'CATEGORIES!A:E'),
-        readSheet(accessToken, ssId, 'BUDGETS!A:C'),
-        readSheet(accessToken, ssId, 'GOALS!A:J'),
-      ]);
-
-      const wallets = wRows
+    const mapWallets = (wRows: Record<string, string>[]) =>
+      wRows
         .map((w) => ({
           wallet_id: w.wallet_id,
           name: w.name,
@@ -286,7 +444,8 @@ Deno.serve(async (req) => {
         }))
         .filter((w) => !isChild || w.owner_user_id === uid);
 
-      const transactions = tRows
+    const mapTransactions = (tRows: Record<string, string>[]) =>
+      tRows
         .map((t) => ({
           tx_id: t.tx_id,
           idempotency_key: t.idempotency_key || t.tx_id,
@@ -311,7 +470,8 @@ Deno.serve(async (req) => {
         .filter((t) => !isChild || t.created_by === uid)
         .sort((a, b) => (b.occurred_at || '').localeCompare(a.occurred_at || ''));
 
-      const categories = cRows.map((c) => ({
+    const mapCategories = (cRows: Record<string, string>[]) =>
+      cRows.map((c) => ({
         category_key: c.category_key,
         label: c.label,
         kind: c.kind === 'INCOME' ? 'INCOME' : 'EXPENSE',
@@ -319,7 +479,7 @@ Deno.serve(async (req) => {
         is_active: String(c.is_active || 'TRUE').toUpperCase() !== 'FALSE',
       }));
 
-      // Deduplicate budgets by (category_key, month_key) keeping the latest row
+    const mapBudgets = (bRows: Record<string, string>[]) => {
       const budgetDedup = new Map<string, { category_key: string; month_key: string; monthly_limit: number }>();
       for (const b of bRows) {
         if (!b.category_key || !b.month_key) continue;
@@ -330,9 +490,11 @@ Deno.serve(async (req) => {
           monthly_limit: parseSheetNumber(b.monthly_limit),
         });
       }
-      const budgets = Array.from(budgetDedup.values());
+      return Array.from(budgetDedup.values());
+    };
 
-      const goals = gRows
+    const mapGoals = (gRows: Record<string, string>[]) =>
+      gRows
         .map((g) => ({
           goal_id: g.goal_id,
           title: g.title,
@@ -347,7 +509,23 @@ Deno.serve(async (req) => {
         }))
         .filter((g) => !isChild || g.created_by === uid);
 
-      return { wallets, transactions, categories, budgets, goals };
+    const loadAll = async () => {
+      // 1 SINGLE Google Sheets Read request (values:batchGet) untuk 5 tab sekaligus!
+      const batch = await batchReadSheets(accessToken, ssId, [
+        'WALLETS!A:J',
+        'TRANSACTIONS!A:R',
+        'CATEGORIES!A:E',
+        'BUDGETS!A:C',
+        'GOALS!A:J',
+      ]);
+
+      return {
+        wallets: mapWallets(batch.get('WALLETS!A:J') || []),
+        transactions: mapTransactions(batch.get('TRANSACTIONS!A:R') || []),
+        categories: mapCategories(batch.get('CATEGORIES!A:E') || []),
+        budgets: mapBudgets(batch.get('BUDGETS!A:C') || []),
+        goals: mapGoals(batch.get('GOALS!A:J') || []),
+      };
     };
 
     const buildSummary = (
@@ -442,8 +620,8 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'wallet.list') {
-      const all = await loadAll();
-      return okEnv({ wallets: all.wallets });
+      const wRows = await readSheet(accessToken, ssId, 'WALLETS!A:J');
+      return okEnv({ wallets: mapWallets(wRows) });
     }
 
     if (action === 'wallet.create') {
@@ -500,9 +678,9 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'tx.list') {
-      const all = await loadAll();
+      const tRows = await readSheet(accessToken, ssId, 'TRANSACTIONS!A:R');
       const includeArchived = Boolean(payload.include_archived);
-      const list = all.transactions.filter(
+      const list = mapTransactions(tRows).filter(
         (t) =>
           (includeArchived || !t.is_archived) &&
           (!payload.month_key || t.month_key === String(payload.month_key))
@@ -511,11 +689,6 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'tx.create') {
-      const all = await loadAll();
-      if (idempotencyKey) {
-        const dup = all.transactions.find((t) => t.idempotency_key === idempotencyKey);
-        if (dup) return okEnv({ transaction: dup }, 'IDEMPOTENT_REPLAY', 'Transaksi sudah tercatat.');
-      }
       const txType = String(payload.tx_type || 'EXPENSE').toUpperCase();
       const walletId = String(payload.wallet_id || '').trim();
       const toWalletId = payload.to_wallet_id ? String(payload.to_wallet_id).trim() : null;
@@ -528,7 +701,19 @@ Deno.serve(async (req) => {
         return errEnv('ERR_VALIDATION', 'Dompet tujuan transfer wajib berbeda dari dompet asal.');
       }
 
-      const rawWallets = await readSheet(accessToken, ssId, 'WALLETS!A:J');
+      // 1 SINGLE batchGet untuk TRANSACTIONS + WALLETS (+ GOALS jika perlu)
+      const neededRanges = ['TRANSACTIONS!A:R', 'WALLETS!A:J'];
+      if (goalId && (txType === 'GOAL_CONTRIBUTION' || txType === 'GOAL_WITHDRAWAL')) {
+        neededRanges.push('GOALS!A:J');
+      }
+      const batch = await batchReadSheets(accessToken, ssId, neededRanges, true);
+      if (idempotencyKey) {
+        const existingTxs = mapTransactions(batch.get('TRANSACTIONS!A:R') || []);
+        const dup = existingTxs.find((t) => t.idempotency_key === idempotencyKey);
+        if (dup) return okEnv({ transaction: dup }, 'IDEMPOTENT_REPLAY', 'Transaksi sudah tercatat.');
+      }
+
+      const rawWallets = batch.get('WALLETS!A:J') || [];
       const srcWallet = rawWallets.find((w) => w.wallet_id === walletId);
       if (!srcWallet) return errEnv('ERR_NOT_FOUND', 'Dompet sumber tidak ditemukan.');
       if (isChild && srcWallet.owner_user_id !== uid) {
@@ -568,7 +753,7 @@ Deno.serve(async (req) => {
 
       // Update progres target tabungan di tab GOALS jika GOAL_CONTRIBUTION / GOAL_WITHDRAWAL
       if (goalId && (txType === 'GOAL_CONTRIBUTION' || txType === 'GOAL_WITHDRAWAL')) {
-        const rawGoals = await readSheet(accessToken, ssId, 'GOALS!A:J');
+        const rawGoals = batch.get('GOALS!A:J') || [];
         const gIdx = rawGoals.findIndex((g) => g.goal_id === goalId);
         if (gIdx >= 0) {
           const g = rawGoals[gIdx];
@@ -601,7 +786,13 @@ Deno.serve(async (req) => {
     if (action === 'tx.archive') {
       const txId = String(payload.tx_id || '').trim();
       if (!txId) return errEnv('ERR_VALIDATION', 'ID transaksi wajib diisi.');
-      const rawTxs = await readSheet(accessToken, ssId, 'TRANSACTIONS!A:R');
+      const archBatch = await batchReadSheets(
+        accessToken,
+        ssId,
+        ['TRANSACTIONS!A:R', 'WALLETS!A:J', 'GOALS!A:J'],
+        true
+      );
+      const rawTxs = archBatch.get('TRANSACTIONS!A:R') || [];
       const idx = rawTxs.findIndex((t) => t.tx_id === txId);
       if (idx < 0) return errEnv('ERR_NOT_FOUND', 'Transaksi tidak ditemukan.');
       const t = rawTxs[idx];
@@ -618,7 +809,7 @@ Deno.serve(async (req) => {
         await updateRange(accessToken, ssId, `TRANSACTIONS!Q${idx + 2}:R${idx + 2}`, [['TRUE', nowIso]]);
 
         // Rollback saldo dompet
-        const rawWallets = await readSheet(accessToken, ssId, 'WALLETS!A:J');
+        const rawWallets = archBatch.get('WALLETS!A:J') || [];
         const updatedWallets = rawWallets.map((w) => {
           let bal = parseSheetNumber(w.current_balance);
           if (w.wallet_id === t.wallet_id) {
@@ -639,7 +830,7 @@ Deno.serve(async (req) => {
 
         // Rollback progres goal jika terkait goal
         if (t.goal_id && (txType === 'GOAL_CONTRIBUTION' || txType === 'GOAL_WITHDRAWAL')) {
-          const rawGoals = await readSheet(accessToken, ssId, 'GOALS!A:J');
+          const rawGoals = archBatch.get('GOALS!A:J') || [];
           const gIdx = rawGoals.findIndex((g) => g.goal_id === t.goal_id);
           if (gIdx >= 0) {
             const g = rawGoals[gIdx];
@@ -709,8 +900,8 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'goal.list') {
-      const all = await loadAll();
-      return okEnv({ goals: all.goals });
+      const gRows = await readSheet(accessToken, ssId, 'GOALS!A:J');
+      return okEnv({ goals: mapGoals(gRows) });
     }
 
     if (action === 'goal.create') {
@@ -772,14 +963,14 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'config.get') {
-      const all = await loadAll();
+      const batch = await batchReadSheets(accessToken, ssId, ['CATEGORIES!A:E', 'BUDGETS!A:C']);
       return okEnv({
         schema_version: '2.2.0-drive-oauth',
         app_name: 'Sakuruma',
         currency: 'IDR',
         google_signin_enabled: true,
-        categories: all.categories,
-        budgets: all.budgets,
+        categories: mapCategories(batch.get('CATEGORIES!A:E') || []),
+        budgets: mapBudgets(batch.get('BUDGETS!A:C') || []),
       });
     }
 
@@ -798,7 +989,8 @@ Deno.serve(async (req) => {
         String(payload.ownership_scope || 'SHARED').toUpperCase() === 'PERSONAL' ? 'PERSONAL' : 'SHARED';
       const isActive = payload.is_active === undefined ? true : Boolean(payload.is_active);
 
-      const rawCats = await readSheet(accessToken, ssId, 'CATEGORIES!A:E');
+      const batch = await batchReadSheets(accessToken, ssId, ['CATEGORIES!A:E', 'BUDGETS!A:C'], true);
+      const rawCats = batch.get('CATEGORIES!A:E') || [];
       const idx = rawCats.findIndex((c) => c.category_key === catKey);
       const rowValues = [catKey, label, kind, ownershipScope, isActive ? 'TRUE' : 'FALSE'];
       if (idx >= 0) {
@@ -806,14 +998,24 @@ Deno.serve(async (req) => {
       } else {
         await appendRow(accessToken, ssId, 'CATEGORIES!A:E', rowValues);
       }
-      const all = await loadAll();
+      const nextCategories = mapCategories(rawCats);
+      const updatedCat = {
+        category_key: catKey,
+        label,
+        kind: kind as 'INCOME' | 'EXPENSE',
+        ownership_scope: ownershipScope as 'PERSONAL' | 'SHARED',
+        is_active: isActive,
+      };
+      if (idx >= 0) nextCategories[idx] = updatedCat;
+      else nextCategories.push(updatedCat);
+
       return okEnv({
         schema_version: '2.2.0-drive-oauth',
         app_name: 'Sakuruma',
         currency: 'IDR',
         google_signin_enabled: true,
-        categories: all.categories,
-        budgets: all.budgets,
+        categories: nextCategories,
+        budgets: mapBudgets(batch.get('BUDGETS!A:C') || []),
       });
     }
 
@@ -823,21 +1025,26 @@ Deno.serve(async (req) => {
       const limit = Math.max(0, Math.round(Number(payload.monthly_limit || 0)));
       if (!catKey) return errEnv('ERR_VALIDATION', 'Kategori anggaran wajib dipilih.');
 
-      const rawBudgets = await readSheet(accessToken, ssId, 'BUDGETS!A:C');
+      const batch = await batchReadSheets(accessToken, ssId, ['CATEGORIES!A:E', 'BUDGETS!A:C'], true);
+      const rawBudgets = batch.get('BUDGETS!A:C') || [];
       const idx = rawBudgets.findIndex((b) => b.category_key === catKey && normalizeMonthKey(b.month_key) === mk);
       if (idx >= 0) {
         await updateRange(accessToken, ssId, `BUDGETS!A${idx + 2}:C${idx + 2}`, [[catKey, mk, limit]]);
       } else {
         await appendRow(accessToken, ssId, 'BUDGETS!A:C', [catKey, mk, limit]);
       }
-      const all = await loadAll();
+      const nextRawBudgets = [...rawBudgets];
+      const nextRowObj = { category_key: catKey, month_key: mk, monthly_limit: String(limit) };
+      if (idx >= 0) nextRawBudgets[idx] = nextRowObj;
+      else nextRawBudgets.push(nextRowObj);
+
       return okEnv({
         schema_version: '2.2.0-drive-oauth',
         app_name: 'Sakuruma',
         currency: 'IDR',
         google_signin_enabled: true,
-        categories: all.categories,
-        budgets: all.budgets,
+        categories: mapCategories(batch.get('CATEGORIES!A:E') || []),
+        budgets: mapBudgets(nextRawBudgets),
       });
     }
 
@@ -1239,8 +1446,8 @@ Deno.serve(async (req) => {
       return okEnv({ rounds, migration_required: false });
     }
     if (action === 'milestone.list') {
-      const all = await loadAll();
-      const summaries = all.goals
+      const gRows = await readSheet(accessToken, ssId, 'GOALS!A:J');
+      const summaries = mapGoals(gRows)
         .filter((g) => g.status !== 'ARCHIVED')
         .map((g) => {
           const pct =
@@ -1291,6 +1498,16 @@ Deno.serve(async (req) => {
 
     return errEnv('ERR_UNSUPPORTED', `Action ${action} belum didukung pada mode 1-Klik Google Drive.`);
   } catch (e) {
-    return errEnv('ERR_DRIVE_PROXY', e instanceof Error ? e.message : 'Gagal mengakses Google Drive.');
+    if (e instanceof SheetsQuotaError) {
+      return errEnv('ERR_SHEETS_QUOTA', e.message);
+    }
+    const msg = e instanceof Error ? e.message : 'Gagal mengakses Google Drive.';
+    if (isQuotaErrorText(0, msg)) {
+      return errEnv(
+        'ERR_SHEETS_QUOTA',
+        'Kuota baca Google Sheets sedang padat sesaat. Tunggu beberapa detik lalu coba lagi.'
+      );
+    }
+    return errEnv('ERR_DRIVE_PROXY', msg);
   }
 });
