@@ -1,18 +1,51 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { SakurumaLogo } from '../components/ui/SakurumaLogo';
 import { MatIcon } from '../components/ui/StitchGraphics';
 import { SegmentedTabs } from '../components/ui/MotionPrimitives';
 import { useApp } from '../context/AppContext';
-import { createFamilyHousehold, joinFamilyByCode } from '../lib/supabaseClient';
+import { invalidateGasCache } from '../lib/gasClient';
+import {
+  clearPendingInviteCode,
+  getPendingInviteCode,
+  normalizeInviteCode,
+} from '../lib/inviteLink';
+import {
+  createFamilyHousehold,
+  joinFamilyByCode,
+  previewFamilyByInviteCode,
+} from '../lib/supabaseClient';
 
 export function OnboardingFamilyPage() {
   const { user, theme, toggleTheme, refreshSupabaseProfile, logout, showToast } = useApp();
-  const [mode, setMode] = useState<'create' | 'join'>('create');
+  const initialInvite = getPendingInviteCode();
+
+  const [mode, setMode] = useState<'create' | 'join'>(initialInvite ? 'join' : 'create');
   const [familyName, setFamilyName] = useState('');
-  const [inviteCode, setInviteCode] = useState('');
+  const [inviteCode, setInviteCode] = useState(initialInvite);
+  const [fromInviteLink, setFromInviteLink] = useState(Boolean(initialInvite));
+  const [previewFamilyName, setPreviewFamilyName] = useState<string | null>(null);
   const [joinRole, setJoinRole] = useState<'ISTRI' | 'ANAK'>('ISTRI');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const clean = normalizeInviteCode(inviteCode);
+    if (clean.replace(/[^A-Z0-9]/g, '').length < 4) {
+      setPreviewFamilyName(null);
+      return;
+    }
+    let active = true;
+    const timer = window.setTimeout(() => {
+      void previewFamilyByInviteCode(clean).then((res) => {
+        if (!active) return;
+        setPreviewFamilyName(res.found && res.familyName ? res.familyName : null);
+      });
+    }, 250);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [inviteCode]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -29,6 +62,8 @@ export function OnboardingFamilyPage() {
       setError(res.error || 'Gagal membuat rumah keluarga.');
       return;
     }
+    clearPendingInviteCode();
+    invalidateGasCache();
     showToast('Rumah keluarga berhasil dibuat! Anda terdaftar sebagai Kepala Keluarga.', 'success');
     await refreshSupabaseProfile();
   };
@@ -36,8 +71,8 @@ export function OnboardingFamilyPage() {
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    const code = inviteCode.trim().toUpperCase();
-    if (code.length < 6) {
+    const code = normalizeInviteCode(inviteCode);
+    if (code.replace(/[^A-Z0-9]/g, '').length < 4) {
       setError('Masukkan kode undangan yang valid dari Kepala Keluarga (contoh: SKRM-A1B2C3).');
       return;
     }
@@ -48,8 +83,10 @@ export function OnboardingFamilyPage() {
       setError(res.error || 'Kode undangan tidak ditemukan.');
       return;
     }
+    clearPendingInviteCode();
+    invalidateGasCache();
     showToast(
-      `Berhasil bergabung sebagai ${joinRole === 'ISTRI' ? 'Istri' : 'Anak'}.`,
+      `Berhasil bergabung ke ${res.familyName || 'rumah keluarga'} sebagai ${joinRole === 'ISTRI' ? 'Istri / Pasangan' : 'Anak'}.`,
       'success'
     );
     await refreshSupabaseProfile();
@@ -67,14 +104,16 @@ export function OnboardingFamilyPage() {
         <MatIcon name={theme === 'dark' ? 'light_mode' : 'dark_mode'} size={20} />
       </button>
 
-      {/* Frameless Minimalist Onboarding Container (Stitch 1:1) */}
+      {/* Frameless Minimalist Onboarding Container */}
       <main className="animate-page-enter flex w-full max-w-[420px] flex-col gap-6">
         <div className="flex flex-col items-center gap-3 text-center">
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-accent text-accent-on shadow-md">
             <SakurumaLogo className="h-6 w-6" />
           </div>
           <div className="flex flex-col gap-1">
-            <h1 className="text-[26px] font-bold tracking-tight text-ink">Siapkan Rumah</h1>
+            <h1 className="text-[26px] font-bold tracking-tight text-ink">
+              {mode === 'join' && previewFamilyName ? `Gabung ke ${previewFamilyName}` : 'Siapkan Rumah'}
+            </h1>
             <p className="text-xs text-muted">
               Masuk sebagai <strong className="font-semibold text-ink">{user?.email}</strong>
             </p>
@@ -138,16 +177,41 @@ export function OnboardingFamilyPage() {
           </form>
         ) : (
           <form onSubmit={(e) => void handleJoin(e)} className="flex flex-col gap-4">
+            {fromInviteLink && (
+              <div className="flex items-start gap-2.5 rounded-2xl border border-pastel-sage-line bg-pastel-sage/55 px-3.5 py-2.5 text-xs text-pastel-sage-ink">
+                <MatIcon name="mark_email_read" size={17} className="mt-0.5 shrink-0" />
+                <span>
+                  Kode undangan otomatis terisi dari tautan keluarga
+                  {previewFamilyName ? (
+                    <>
+                      {' '}
+                      (<strong>{previewFamilyName}</strong>)
+                    </>
+                  ) : null}
+                  . Pilih peran Anda lalu klik <strong>Gabung ke Rumah</strong>.
+                </span>
+              </div>
+            )}
+
             <label className="flex flex-col gap-1.5 text-xs font-semibold text-ink">
               <span>Kode Undangan Keluarga</span>
               <input
                 type="text"
                 value={inviteCode}
-                onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
+                onChange={(e) => {
+                  setInviteCode(normalizeInviteCode(e.target.value));
+                  setFromInviteLink(false);
+                }}
                 placeholder="Contoh: SKRM-A1B2C3"
                 className="min-h-[48px] rounded-xl border border-line bg-surface px-4 font-mono text-sm uppercase tracking-wider text-ink shadow-sm transition focus:border-accent"
                 required
               />
+              {previewFamilyName && !fromInviteLink && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-income">
+                  <MatIcon name="check_circle" size={14} />
+                  <span>Rumah ditemukan: {previewFamilyName}</span>
+                </span>
+              )}
             </label>
 
             <div className="flex flex-col gap-2">

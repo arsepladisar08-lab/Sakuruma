@@ -155,19 +155,47 @@ export async function createFamilyHousehold(
   }
 }
 
+export async function previewFamilyByInviteCode(
+  inviteCode: string
+): Promise<{ found: boolean; familyName?: string }> {
+  const clean = inviteCode.trim().toUpperCase().replace(/\s+/g, '');
+  if (clean.replace(/[^A-Z0-9]/g, '').length < 4) return { found: false };
+  try {
+    const { data, error } = await supabase.rpc('preview_family_by_invite_code', {
+      p_invite_code: clean,
+    });
+    if (error || !data || typeof data !== 'object') return { found: false };
+    const row = data as { found?: boolean; family_name?: string };
+    return { found: Boolean(row.found), familyName: row.family_name };
+  } catch {
+    return { found: false };
+  }
+}
+
 export async function joinFamilyByCode(
   inviteCode: string,
   familyRole: 'ISTRI' | 'ANAK'
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<{ ok: boolean; familyName?: string; error?: string }> {
+  const clean = inviteCode.trim().toUpperCase().replace(/\s+/g, '');
   try {
-    const { error } = await supabase.rpc('join_family_by_code', {
-      p_invite_code: inviteCode.trim().toUpperCase(),
+    const { data, error } = await supabase.rpc('join_family_by_code', {
+      p_invite_code: clean,
       p_family_role: familyRole,
     });
-    if (error) return { ok: false, error: error.message };
-    return { ok: true };
+    if (error) {
+      const msg = error.message || 'Kode undangan tidak ditemukan.';
+      if (/function.*join_family_by_code.*does not exist/i.test(msg)) {
+        return {
+          ok: false,
+          error: 'Fungsi gabung rumah belum diperbarui di server. Jalankan migrasi SQL v2.8 di Supabase terlebih dahulu.',
+        };
+      }
+      return { ok: false, error: msg };
+    }
+    const resObj = (data && typeof data === 'object' ? data : {}) as { family_name?: string };
+    return { ok: true, familyName: resObj.family_name };
   } catch {
-    return { ok: false, error: 'Gagal menghubungi server.' };
+    return { ok: false, error: 'Gagal menghubungi server. Periksa koneksi internet Anda.' };
   }
 }
 
@@ -250,27 +278,107 @@ export async function deleteTrialTransaction(id: string): Promise<boolean> {
   }
 }
 
-export async function signInSupabaseEmail(email: string, password: string) {
-  return supabase.auth.signInWithPassword({ email: email.trim(), password });
+export function translateSupabaseAuthError(rawMessage?: string | null): string {
+  const msg = String(rawMessage || '').trim();
+  const lower = msg.toLowerCase();
+  if (!msg) return 'Gagal autentikasi. Periksa kembali email dan kata sandi Anda.';
+  if (lower.includes('invalid login credentials')) {
+    return 'Email atau kata sandi salah. Jika sebelumnya mendaftar lewat Google, silakan masuk dengan Google atau klik Lupa Kata Sandi.';
+  }
+  if (lower.includes('email not confirmed')) {
+    return 'Email Anda belum dikonfirmasi. Cek kotak masuk / folder Spam, atau klik "Kirim Ulang Email Konfirmasi" di bawah.';
+  }
+  if (lower.includes('user already registered') || lower.includes('already been registered')) {
+    return 'Email ini sudah terdaftar di Sakuruma. Silakan pindah ke tab Masuk atau gunakan Lupa Kata Sandi.';
+  }
+  if (lower.includes('rate limit') || lower.includes('too many requests') || lower.includes('email rate limit')) {
+    return 'Terlalu banyak permintaan dalam waktu singkat. Tunggu 1–2 menit lalu coba lagi, atau gunakan tombol Lanjutkan dengan Google.';
+  }
+  if (lower.includes('database error saving new user')) {
+    return 'Gagal menyimpan profil akun baru di server. Pastikan migrasi SQL v2.8 sudah dijalankan di Supabase, atau coba lagi sebentar.';
+  }
+  if (lower.includes('password should be at least') || lower.includes('weak password')) {
+    return 'Kata sandi minimal 6 karakter (disarankan kombinasi huruf dan angka).';
+  }
+  if (lower.includes('unable to validate email') || lower.includes('invalid format') || lower.includes('invalid email')) {
+    return 'Format alamat email tidak valid. Periksa kembali penulisan email Anda.';
+  }
+  if (lower.includes('signup is disabled') || lower.includes('signups not allowed')) {
+    return 'Pendaftaran email baru sedang dinonaktifkan di pengaturan Supabase. Aktifkan Email Provider di Authentication -> Providers.';
+  }
+  return msg;
 }
 
-export async function signUpSupabaseEmail(email: string, password: string, fullName: string) {
+function buildAuthRedirectUrl(inviteCode?: string | null): string {
+  if (typeof window === 'undefined') return '';
+  const cleanInvite = (inviteCode || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+  if (cleanInvite) {
+    return `${window.location.origin}/?invite=${encodeURIComponent(cleanInvite)}`;
+  }
+  return `${window.location.origin}/?login=1`;
+}
+
+export async function signInSupabaseEmail(email: string, password: string) {
+  return supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+}
+
+export async function signUpSupabaseEmail(
+  email: string,
+  password: string,
+  fullName: string,
+  inviteCode?: string | null
+) {
+  const cleanEmail = email.trim().toLowerCase();
   return supabase.auth.signUp({
-    email: email.trim(),
+    email: cleanEmail,
     password,
     options: {
+      emailRedirectTo: buildAuthRedirectUrl(inviteCode),
       data: {
-        full_name: fullName.trim() || email.split('@')[0],
+        full_name: fullName.trim() || cleanEmail.split('@')[0],
       },
     },
   });
 }
 
-export async function signInSupabaseGoogle() {
+export async function resendSupabaseSignupEmail(
+  email: string,
+  inviteCode?: string | null
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const { error } = await supabase.auth.resend({
+      type: 'signup',
+      email: email.trim().toLowerCase(),
+      options: {
+        emailRedirectTo: buildAuthRedirectUrl(inviteCode),
+      },
+    });
+    if (error) return { ok: false, error: translateSupabaseAuthError(error.message) };
+    return { ok: true };
+  } catch {
+    return { ok: false, error: 'Gagal mengirim ulang email konfirmasi. Coba lagi.' };
+  }
+}
+
+export async function requestSupabasePasswordReset(
+  email: string
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
+      redirectTo: `${window.location.origin}/?login=1`,
+    });
+    if (error) return { ok: false, error: translateSupabaseAuthError(error.message) };
+    return { ok: true };
+  } catch {
+    return { ok: false, error: 'Gagal mengirim tautan atur ulang kata sandi.' };
+  }
+}
+
+export async function signInSupabaseGoogle(inviteCode?: string | null) {
   return supabase.auth.signInWithOAuth({
     provider: 'google',
     options: {
-      redirectTo: window.location.origin,
+      redirectTo: buildAuthRedirectUrl(inviteCode),
     },
   });
 }

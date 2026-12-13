@@ -167,6 +167,7 @@ export default function CoupleSpacePage() {
       {/* Berdua Scrapbook Hero (Polaroid, Washi-Tape Sticky Note, Love Timeline & Conversation Cards) */}
       <BerduaScrapbookHero
         familyId={user?.family_id}
+        userId={user?.user_id}
         defaultCoupleLabel={user?.family_name || 'Suami & Istri'}
         alignedWeeks={Math.max(1, checkins.length)}
         onJumpToCheckin={() => {

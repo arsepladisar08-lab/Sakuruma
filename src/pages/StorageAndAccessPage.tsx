@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { formatDateTimeId, formatIdr } from '../lib/format';
+import { buildFamilyInviteUrl, buildWhatsAppInviteUrl } from '../lib/inviteLink';
 import { callGas, isGasSuccess, setActiveGasApiUrl } from '../lib/gasClient';
 import type { WalletRecord } from '../types/contract';
 import {
@@ -59,6 +60,7 @@ export default function StorageAndAccessPage() {
   // Super Admin platform stats (aggregate only, zero personal transaction peek)
   const [adminStats, setAdminStats] = useState<PlatformAdminStats | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [driveStatus, setDriveStatus] = useState<DriveConnectionStatus>({ connected: false });
   const [connectingDrive, setConnectingDrive] = useState(false);
   const [migrateTrialToDrive, setMigrateTrialToDrive] = useState(true);
@@ -98,6 +100,37 @@ export default function StorageAndAccessPage() {
     } catch {
       showToast('Gagal menyalin kode. Salin manual dari layar.', 'info');
     }
+  };
+
+  const copyInviteLink = async () => {
+    if (!user?.invite_code) return;
+    const url = buildFamilyInviteUrl(user.invite_code);
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 2200);
+      showToast('Link undangan keluarga disalin! Pasangan/anak cukup klik link untuk langsung gabung.', 'success');
+    } catch {
+      showToast('Gagal menyalin link undangan.', 'error');
+    }
+  };
+
+  const shareInviteViaWhatsApp = () => {
+    if (!user?.invite_code) return;
+    const url = buildFamilyInviteUrl(user.invite_code);
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      void navigator
+        .share({
+          title: `Undangan ${user.family_name || 'Keluarga Sakuruma'}`,
+          text: `Gabung ke ${user.family_name || 'rumah keluarga kita'} di Sakuruma! Kode otomatis terisi:`,
+          url,
+        })
+        .catch(() => {
+          window.open(buildWhatsAppInviteUrl(user.family_name, user.invite_code || ''), '_blank', 'noopener,noreferrer');
+        });
+      return;
+    }
+    window.open(buildWhatsAppInviteUrl(user.family_name, user.invite_code), '_blank', 'noopener,noreferrer');
   };
 
   const handleAddTrialTx = async (e: React.FormEvent) => {
@@ -381,21 +414,43 @@ export default function StorageAndAccessPage() {
         </div>
 
         {user?.invite_code && (
-          <div className="flex flex-col justify-center gap-2 rounded-2xl border border-pastel-sky-line bg-pastel-sky/40 p-4">
-            <span className="text-xs font-semibold text-pastel-sky-ink">
-              Kode Undangan Keluarga (untuk Istri &amp; Anak)
-            </span>
+          <div className="flex flex-col justify-center gap-2.5 rounded-2xl border border-pastel-sky-line bg-pastel-sky/40 p-4">
             <div className="flex items-center justify-between gap-2">
-              <code className="font-mono text-lg font-bold tracking-widest text-ink">
+              <span className="text-xs font-semibold text-pastel-sky-ink">
+                Undang Keluarga (Istri / Pasangan &amp; Anak)
+              </span>
+              <code className="rounded-lg bg-surface/80 px-2 py-0.5 font-mono text-xs font-bold tracking-widest text-ink">
                 {user.invite_code}
               </code>
+            </div>
+            <p className="text-[11px] leading-relaxed text-muted">
+              Kirim link undangan agar anggota keluarga langsung masuk halaman daftar dengan kode terisi otomatis.
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void copyInviteLink()}
+                className="tactile inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-full bg-accent px-3.5 text-xs font-semibold text-accent-on shadow-xs hover:opacity-95"
+              >
+                <MatIcon name={copiedLink ? 'check' : 'link'} size={15} />
+                <span>{copiedLink ? 'Link Tersalin!' : 'Salin Link Undangan'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={shareInviteViaWhatsApp}
+                className="tactile inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full border border-pastel-sage-line bg-pastel-sage px-3.5 text-xs font-semibold text-pastel-sage-ink shadow-xs hover:opacity-95"
+              >
+                <MatIcon name="share" size={15} />
+                <span>Bagikan</span>
+              </button>
               <button
                 type="button"
                 onClick={() => void copyInviteCode()}
-                className="tactile inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 text-xs font-semibold text-ink shadow-xs hover:bg-accent-soft hover:text-accent"
+                className="tactile inline-flex min-h-[38px] items-center justify-center gap-1 rounded-full border border-line bg-surface px-3 text-xs font-semibold text-ink shadow-xs hover:bg-accent-soft hover:text-accent"
+                title="Salin kode saja"
               >
-                <MatIcon name={copiedCode ? 'check' : 'content_copy'} size={16} />
-                <span>{copiedCode ? 'Tersalin!' : 'Salin'}</span>
+                <MatIcon name={copiedCode ? 'check' : 'content_copy'} size={14} />
+                <span>{copiedCode ? 'Tersalin' : 'Kode'}</span>
               </button>
             </div>
           </div>

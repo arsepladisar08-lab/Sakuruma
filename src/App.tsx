@@ -9,6 +9,7 @@ import { LoginPage } from './pages/LoginPage';
 import { OnboardingFamilyPage } from './pages/OnboardingFamilyPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { EASE_PREMIUM } from './components/ui/MotionPrimitives';
+import { extractInviteCodeFromSearch, savePendingInviteCode } from './lib/inviteLink';
 
 // cloudflare_prod: Lazy-load secondary tabs & public landing page for optimal bundle splitting
 const LandingPage = lazy(() => import('./pages/LandingPage'));
@@ -28,9 +29,15 @@ function shouldBypassLandingInitially(): boolean {
   if (typeof window === 'undefined') return true;
   const search = window.location.search || '';
   const hash = window.location.hash || '';
+  const inviteFromUrl = extractInviteCodeFromSearch(search);
+  if (inviteFromUrl) {
+    savePendingInviteCode(inviteFromUrl);
+    return true;
+  }
   if (
     search.includes('login=1') ||
     search.includes('app=1') ||
+    search.includes('invite=') ||
     search.includes('code=') ||
     search.includes('drive_oauth=') ||
     hash.includes('access_token=') ||

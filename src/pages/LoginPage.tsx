@@ -3,10 +3,15 @@ import { createDevSandboxSession, type DevSandboxRole } from '../lib/gasClient';
 import { useApp } from '../context/AppContext';
 import {
   fetchMySupabaseProfile,
+  previewFamilyByInviteCode,
+  requestSupabasePasswordReset,
+  resendSupabaseSignupEmail,
   signInSupabaseEmail,
   signInSupabaseGoogle,
   signUpSupabaseEmail,
+  translateSupabaseAuthError,
 } from '../lib/supabaseClient';
+import { getPendingInviteCode } from '../lib/inviteLink';
 import { mapSupabaseProfile } from '../lib/profileMapper';
 import { SakurumaLogo } from '../components/ui/SakurumaLogo';
 import { MatIcon, PocketWalletIllustration } from '../components/ui/StitchGraphics';
@@ -55,6 +60,21 @@ export function LoginPage() {
   const logoTapRef = useRef<{ count: number; lastTs: number }>({ count: 0, lastTs: 0 });
   const requiredDevKey = (import.meta.env.VITE_DEV_BYPASS_KEY || '').trim();
 
+  const pendingInviteCode = getPendingInviteCode();
+  const [invitedFamilyName, setInvitedFamilyName] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!pendingInviteCode) return;
+    let active = true;
+    void previewFamilyByInviteCode(pendingInviteCode).then((res) => {
+      if (!active) return;
+      if (res.found && res.familyName) setInvitedFamilyName(res.familyName);
+    });
+    return () => {
+      active = false;
+    };
+  }, [pendingInviteCode]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'd') {
@@ -93,14 +113,19 @@ export function LoginPage() {
     loginSuccess(token, user);
     showToast(`Mode Developer Sandbox aktif (${user.display_name}). Data simulasi lokal.`, 'info');
   };
-  const [authTab, setAuthTab] = useState<'login' | 'signup'>('login');
+
+  const [authTab, setAuthTab] = useState<'login' | 'signup'>(pendingInviteCode ? 'signup' : 'login');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const [canResendConfirm, setCanResendConfirm] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [resetMode, setResetMode] = useState(false);
 
   const isSignup = authTab === 'signup';
 
@@ -108,33 +133,71 @@ export function LoginPage() {
     e.preventDefault();
     setError(null);
     setInfo(null);
+    setCanResendConfirm(false);
 
-    if (!email.trim()) {
-      setError('Masukkan alamat email Anda.');
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError('Masukkan alamat email yang valid (contoh: nama@gmail.com).');
       return;
     }
+
+    if (resetMode) {
+      setLoading(true);
+      const resetRes = await requestSupabasePasswordReset(cleanEmail);
+      setLoading(false);
+      if (!resetRes.ok) {
+        setError(resetRes.error || 'Gagal mengirim tautan atur ulang kata sandi.');
+        return;
+      }
+      setInfo('Tautan atur ulang kata sandi telah dikirim ke email Anda. Cek kotak masuk atau folder Spam.');
+      return;
+    }
+
+    if (isSignup && !fullName.trim()) {
+      setError('Masukkan nama panggilan Anda terlebih dahulu.');
+      return;
+    }
+
     if (password.length < 6) {
       setError('Kata sandi minimal 6 karakter.');
+      return;
+    }
+
+    if (isSignup && confirmPassword !== password) {
+      setError('Konfirmasi kata sandi tidak cocok. Periksa kembali pengetikan Anda.');
       return;
     }
 
     setLoading(true);
     try {
       const authRes = isSignup
-        ? await signUpSupabaseEmail(email, password, fullName)
-        : await signInSupabaseEmail(email, password);
+        ? await signUpSupabaseEmail(cleanEmail, password, fullName, pendingInviteCode)
+        : await signInSupabaseEmail(cleanEmail, password);
 
       if (authRes.error) {
-        setError(authRes.error.message || 'Gagal autentikasi. Periksa email & kata sandi Anda.');
+        const translated = translateSupabaseAuthError(authRes.error.message);
+        setError(translated);
+        if (/belum dikonfirmasi|email not confirmed/i.test(authRes.error.message + ' ' + translated)) {
+          setCanResendConfirm(true);
+        }
         setLoading(false);
         return;
       }
 
       const sbUser = authRes.data.user;
+      // Supabase mengembalikan identities: [] tanpa error ketika email sudah terdaftar (anti-enumeration)
+      if (isSignup && sbUser && Array.isArray(sbUser.identities) && sbUser.identities.length === 0) {
+        setError('Email ini sudah terdaftar di Sakuruma. Silakan pindah ke tab Masuk atau gunakan Lupa Kata Sandi.');
+        setAuthTab('login');
+        setLoading(false);
+        return;
+      }
+
       if (!authRes.data.session || !sbUser) {
         setInfo(
-          'Akun berhasil didaftarkan. Periksa kotak masuk email Anda untuk konfirmasi lalu silakan masuk.'
+          'Akun berhasil didaftarkan! Buka kotak masuk (atau folder Spam) email Anda lalu klik tautan konfirmasi untuk langsung masuk.'
         );
+        setCanResendConfirm(true);
         setLoading(false);
         return;
       }
@@ -145,18 +208,35 @@ export function LoginPage() {
       setLoading(false);
       loginSuccess(authRes.data.session.access_token, mapped);
     } catch {
-      setError('Koneksi ke server autentikasi terputus. Coba lagi.');
+      setError('Koneksi ke server autentikasi terputus. Periksa internet lalu coba lagi.');
       setLoading(false);
     }
+  };
+
+  const handleResendConfirmation = async () => {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail) {
+      setError('Masukkan alamat email yang ingin dikirim ulang konfirmasinya.');
+      return;
+    }
+    setResending(true);
+    const res = await resendSupabaseSignupEmail(cleanEmail, pendingInviteCode);
+    setResending(false);
+    if (!res.ok) {
+      setError(res.error || 'Gagal mengirim ulang email konfirmasi.');
+      return;
+    }
+    setError(null);
+    setInfo('Email konfirmasi baru sudah dikirim ulang. Periksa kotak masuk atau folder Spam.');
   };
 
   const handleGoogleLogin = async () => {
     setError(null);
     setInfo(null);
     setLoading(true);
-    const { error: oauthErr } = await signInSupabaseGoogle();
+    const { error: oauthErr } = await signInSupabaseGoogle(pendingInviteCode);
     if (oauthErr) {
-      setError(oauthErr.message || 'Gagal memulai login dengan akun Google.');
+      setError(translateSupabaseAuthError(oauthErr.message));
       setLoading(false);
     }
   };
@@ -176,7 +256,7 @@ export function LoginPage() {
         </button>
       </div>
 
-      {/* Left Panel: Warm Editorial Showcase (Stitch 1:1) */}
+      {/* Left Panel: Warm Editorial Showcase */}
       <section className="bg-dot-warm relative flex flex-col justify-between overflow-hidden border-b border-line bg-elevated/60 px-4 pb-5 pt-6 lg:col-span-7 lg:border-b-0 lg:border-r lg:px-12 lg:py-12">
         <div className="relative z-10 flex items-center gap-2.5 pr-12 lg:gap-3 lg:pr-0">
           <div
@@ -218,7 +298,6 @@ export function LoginPage() {
             </div>
           </div>
 
-          {/* Interactive Tap / Auto-Cycle Highlight Deck */}
           <AutoCycleCardStack
             items={LOGIN_HIGHLIGHT_CARDS}
             intervalMs={5500}
@@ -228,33 +307,71 @@ export function LoginPage() {
         </div>
       </section>
 
-      {/* Right Panel: Single-Door Auth Card (Stitch 1:1) */}
+      {/* Right Panel: Single-Door Auth Card */}
       <section className="flex items-start justify-center px-4 py-5 lg:col-span-5 lg:items-center lg:px-10 lg:py-8">
-        <main className="animate-page-enter flex w-full max-w-[380px] flex-col gap-5 py-2">
-          <SegmentedTabs
-            value={authTab}
-            onChange={(next) => {
-              setAuthTab(next);
-              setError(null);
-              setInfo(null);
-            }}
-            layoutId="login-mode-pill"
-            ariaLabel="Pilih mode masuk atau daftar"
-            className="w-full bg-elevated"
-            activePillClass="bg-surface shadow-sm"
-            activeTextClass="text-ink"
-            options={[
-              { id: 'login', label: 'Masuk' },
-              { id: 'signup', label: 'Daftar Akun' },
-            ]}
-          />
+        <main className="animate-page-enter flex w-full max-w-[390px] flex-col gap-4 py-2">
+          {pendingInviteCode && (
+            <div className="flex items-start gap-2.5 rounded-2xl border border-pastel-sage-line bg-pastel-sage/60 px-3.5 py-3 text-xs text-pastel-sage-ink">
+              <MatIcon name="home_work" size={18} className="mt-0.5 shrink-0" />
+              <div className="space-y-0.5">
+                <p className="font-bold">
+                  {invitedFamilyName
+                    ? `Undangan bergabung ke ${invitedFamilyName}`
+                    : 'Anda membuka Tautan Undangan Keluarga'}
+                </p>
+                <p className="text-[11px] opacity-90">
+                  Kode <strong className="font-mono">{pendingInviteCode}</strong> sudah tersimpan dan otomatis terisi setelah Anda daftar atau masuk.
+                </p>
+              </div>
+            </div>
+          )}
 
-          <h2 className="text-xl font-bold tracking-tight text-ink sm:text-[24px] sm:leading-8">
-            {isSignup ? 'Buat Akun Baru' : 'Selamat Datang'}
-          </h2>
+          {!resetMode && (
+            <SegmentedTabs
+              value={authTab}
+              onChange={(next) => {
+                setAuthTab(next);
+                setError(null);
+                setInfo(null);
+                setCanResendConfirm(false);
+              }}
+              layoutId="login-mode-pill"
+              ariaLabel="Pilih mode masuk atau daftar"
+              className="w-full bg-elevated"
+              activePillClass="bg-surface shadow-sm"
+              activeTextClass="text-ink"
+              options={[
+                { id: 'login', label: 'Masuk' },
+                { id: 'signup', label: 'Daftar Akun' },
+              ]}
+            />
+          )}
+
+          <div className="flex items-center justify-between">
+            <h2 className="text-xl font-bold tracking-tight text-ink sm:text-[24px] sm:leading-8">
+              {resetMode
+                ? 'Atur Ulang Kata Sandi'
+                : isSignup
+                ? 'Buat Akun Baru'
+                : 'Selamat Datang'}
+            </h2>
+            {resetMode && (
+              <button
+                type="button"
+                onClick={() => {
+                  setResetMode(false);
+                  setError(null);
+                  setInfo(null);
+                }}
+                className="text-xs font-semibold text-accent hover:underline"
+              >
+                Kembali Masuk
+              </button>
+            )}
+          </div>
 
           <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-3.5" noValidate>
-            {isSignup && (
+            {isSignup && !resetMode && (
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="auth-name" className="text-xs font-semibold text-muted">
                   Nama Panggilan
@@ -288,32 +405,68 @@ export function LoginPage() {
               />
             </div>
 
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="auth-pass" className="text-xs font-semibold text-muted">
-                Kata Sandi
-              </label>
-              <div className="relative">
+            {!resetMode && (
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between">
+                  <label htmlFor="auth-pass" className="text-xs font-semibold text-muted">
+                    Kata Sandi
+                  </label>
+                  {!isSignup && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setResetMode(true);
+                        setError(null);
+                        setInfo(null);
+                      }}
+                      className="text-[11px] font-semibold text-accent hover:underline"
+                    >
+                      Lupa Kata Sandi?
+                    </button>
+                  )}
+                </div>
+                <div className="relative">
+                  <input
+                    id="auth-pass"
+                    type={showPass ? 'text' : 'password'}
+                    autoComplete={isSignup ? 'new-password' : 'current-password'}
+                    minLength={6}
+                    placeholder={isSignup ? 'Minimal 6 karakter' : 'Masukkan kata sandi'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="min-h-[48px] w-full rounded-xl border border-line bg-surface py-2.5 pl-3.5 pr-11 text-sm text-ink transition focus:border-accent"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPass((v) => !v)}
+                    aria-label={showPass ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                    className="absolute right-1.5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-muted hover:text-ink"
+                  >
+                    <MatIcon name={showPass ? 'visibility_off' : 'visibility'} size={20} />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {isSignup && !resetMode && (
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="auth-pass-confirm" className="text-xs font-semibold text-muted">
+                  Ulangi Kata Sandi
+                </label>
                 <input
-                  id="auth-pass"
+                  id="auth-pass-confirm"
                   type={showPass ? 'text' : 'password'}
-                  autoComplete={isSignup ? 'new-password' : 'current-password'}
+                  autoComplete="new-password"
                   minLength={6}
-                  placeholder="Masukkan kata sandi"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="min-h-[48px] w-full rounded-xl border border-line bg-surface py-2.5 pl-3.5 pr-11 text-sm text-ink transition focus:border-accent"
+                  placeholder="Ketik ulang kata sandi"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="min-h-[48px] w-full rounded-xl border border-line bg-surface px-3.5 text-sm text-ink transition focus:border-accent"
                   required
                 />
-                <button
-                  type="button"
-                  onClick={() => setShowPass((v) => !v)}
-                  aria-label={showPass ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
-                  className="absolute right-1.5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-muted hover:text-ink"
-                >
-                  <MatIcon name={showPass ? 'visibility_off' : 'visibility'} size={20} />
-                </button>
               </div>
-            </div>
+            )}
 
             {error && (
               <div
@@ -333,6 +486,18 @@ export function LoginPage() {
               </div>
             )}
 
+            {canResendConfirm && (
+              <button
+                type="button"
+                disabled={resending}
+                onClick={() => void handleResendConfirmation()}
+                className="tactile inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-line bg-elevated px-3 text-xs font-semibold text-ink hover:bg-accent-soft hover:text-accent disabled:opacity-50"
+              >
+                <MatIcon name="forward_to_inbox" size={16} />
+                <span>{resending ? 'Mengirim ulang...' : 'Kirim Ulang Email Konfirmasi'}</span>
+              </button>
+            )}
+
             <button
               type="submit"
               disabled={loading}
@@ -341,6 +506,8 @@ export function LoginPage() {
               <span>
                 {loading
                   ? 'Memproses akun...'
+                  : resetMode
+                  ? 'Kirim Tautan Atur Ulang'
                   : isSignup
                   ? 'Daftar & Mulai'
                   : 'Masuk'}
@@ -349,23 +516,27 @@ export function LoginPage() {
             </button>
           </form>
 
-          <div className="relative flex items-center justify-center">
-            <div className="w-full border-t border-line" />
-            <span className="shrink-0 bg-canvas px-3 text-[11px] font-medium text-muted">
-              atau
-            </span>
-            <div className="w-full border-t border-line" />
-          </div>
+          {!resetMode && (
+            <>
+              <div className="relative flex items-center justify-center">
+                <div className="w-full border-t border-line" />
+                <span className="shrink-0 bg-canvas px-3 text-[11px] font-medium text-muted">
+                  atau
+                </span>
+                <div className="w-full border-t border-line" />
+              </div>
 
-          <button
-            type="button"
-            disabled={loading}
-            onClick={() => void handleGoogleLogin()}
-            className="tactile inline-flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-full border border-line bg-surface px-4 text-sm font-semibold text-ink transition-colors hover:bg-elevated disabled:opacity-50"
-          >
-            <MatIcon name="passkey" size={20} className="text-accent" />
-            <span>Lanjutkan dengan Google</span>
-          </button>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => void handleGoogleLogin()}
+                className="tactile inline-flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-full border border-line bg-surface px-4 text-sm font-semibold text-ink transition-colors hover:bg-elevated disabled:opacity-50"
+              >
+                <MatIcon name="passkey" size={20} className="text-accent" />
+                <span>Lanjutkan dengan Google</span>
+              </button>
+            </>
+          )}
 
           <p className="pt-1 text-center text-[11px] text-muted">
             Dengan masuk, Anda menyetujui{' '}
@@ -454,7 +625,7 @@ export function LoginPage() {
                 onClick={() => handleEnterDevSandbox('MEMBER')}
                 className="tactile inline-flex min-h-[42px] w-full items-center justify-between rounded-xl border border-line bg-canvas px-3.5 text-xs font-semibold text-ink hover:bg-elevated"
               >
-                <span>Masuk sebagai Istri (Anggota)</span>
+                <span>Masuk sebagai Pasangan (Istri)</span>
                 <MatIcon name="arrow_forward" size={16} />
               </button>
               <button
@@ -462,7 +633,7 @@ export function LoginPage() {
                 onClick={() => handleEnterDevSandbox('ANAK')}
                 className="tactile inline-flex min-h-[42px] w-full items-center justify-between rounded-xl border border-line bg-canvas px-3.5 text-xs font-semibold text-ink hover:bg-elevated"
               >
-                <span>Masuk sebagai Anak (Dompet Pribadi)</span>
+                <span>Masuk sebagai Anak</span>
                 <MatIcon name="arrow_forward" size={16} />
               </button>
             </div>
