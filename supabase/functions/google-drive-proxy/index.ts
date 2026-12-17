@@ -5,6 +5,8 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import {
   CORS_HEADERS,
+  getCorsHeaders,
+  sanitizeSheetCell,
   decryptSecret,
   jsonResp,
   refreshGoogleAccessToken,
@@ -276,7 +278,7 @@ async function appendRow(accessToken: string, spreadsheetId: string, range: stri
   await sheetsApi(
     accessToken,
     `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(range)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
-    { method: 'POST', body: JSON.stringify({ values: [row] }) }
+    { method: 'POST', body: JSON.stringify({ values: [row.map(sanitizeSheetCell)] }) }
   );
   invalidateSpreadsheetCache(spreadsheetId, range);
 }
@@ -371,7 +373,7 @@ function getJakartaDateKey(): string {
 
 
 Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS_HEADERS });
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: getCorsHeaders(req) });
   if (req.method !== 'POST') return errEnv('ERR_METHOD', 'Method not allowed', 405);
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';

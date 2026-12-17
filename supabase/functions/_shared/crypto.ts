@@ -1,16 +1,71 @@
-// Shared AES-256-GCM encryption, HMAC OAuth state signing & Google OAuth helpers for Supabase Edge Functions (Deno)
+// Shared AES-256-GCM encryption, HMAC OAuth state signing, strict CORS allowlist & Google OAuth helpers for Supabase Edge Functions (Deno)
 
-export const CORS_HEADERS: Record<string, string> = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
+const DEFAULT_ALLOWED_ORIGINS = [
+  'https://sakuruma.levelupmedia.workers.dev',
+  'http://localhost:5173',
+  'http://localhost:4173',
+  'http://127.0.0.1:5173',
+];
 
-export function jsonResp(body: unknown, status = 200): Response {
+function getAllowedOrigins(): string[] {
+  try {
+    const denoEnv = (globalThis as { Deno?: { env?: { get?: (k: string) => string | undefined } } }).Deno?.env;
+    const raw = denoEnv?.get?.('SAKURUMA_ALLOWED_ORIGINS') || '';
+    const extra = raw
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => /^https?:\/\//i.test(s));
+    return extra.length > 0 ? Array.from(new Set([...DEFAULT_ALLOWED_ORIGINS, ...extra])) : DEFAULT_ALLOWED_ORIGINS;
+  } catch {
+    return DEFAULT_ALLOWED_ORIGINS;
+  }
+}
+
+export function resolveAllowedOrigin(req?: Request): string {
+  const allowed = getAllowedOrigins();
+  const origin = req?.headers?.get('Origin')?.trim() || '';
+  if (origin && allowed.includes(origin)) {
+    return origin;
+  }
+  return allowed[0];
+}
+
+export function getCorsHeaders(req?: Request): Record<string, string> {
+  return {
+    'Access-Control-Allow-Origin': resolveAllowedOrigin(req),
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    Vary: 'Origin',
+  };
+}
+
+// Default non-wildcard CORS header (locked to primary production origin)
+export const CORS_HEADERS: Record<string, string> = getCorsHeaders();
+
+export function jsonResp(body: unknown, status = 200, req?: Request): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...CORS_HEADERS, 'Content-Type': 'application/json; charset=utf-8' },
+    headers: {
+      ...getCorsHeaders(req),
+      'Content-Type': 'application/json; charset=utf-8',
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'no-store',
+    },
   });
+}
+
+const SHEET_FORMULA_PREFIX_RE = /^[\s]*[=+\-@\t\r]/;
+const SHEET_PURE_NUMBER_RE = /^[+-]?\d+(?:[.,]\d+)?$/;
+
+/**
+ * Menetralisir potensi Spreadsheet Formula Injection (OWASP A03) saat menulis baris ke Google Sheets.
+ */
+export function sanitizeSheetCell(val: unknown): unknown {
+  if (typeof val !== 'string') return val;
+  if (!val) return val;
+  if (SHEET_PURE_NUMBER_RE.test(val.trim())) return val;
+  if (SHEET_FORMULA_PREFIX_RE.test(val)) return `'${val}`;
+  return val;
 }
 
 function bytesToBase64(bytes: Uint8Array): string {

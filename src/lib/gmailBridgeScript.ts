@@ -1,30 +1,79 @@
 // Generator Google Apps Script bebas-CASA untuk auto-scan transaksi Gmail
-// Script ini dipasang langsung di Google Spreadsheet milik user sendiri sehingga:
-// 1. Data email 100% tetap di akun Google user (tidak pernah lewat server Sakuruma)
+// Mendukung akun utama (pemilik Spreadsheet) maupun akun pasangan/anggota keluarga (standalone script.new)
+// 1. Data email 100% tetap di akun Google masing-masing (tidak pernah lewat server Sakuruma)
 // 2. Tidak membutuhkan Restricted OAuth Scope / audit keamanan CASA Tier 2 berbayar
 // 3. Langsung mengisi tab INBOX_DRAFTS yang otomatis terbaca di halaman "Inbox Draft" Sakuruma
+
+export type GmailBridgeAccountMode = 'owner' | 'partner';
 
 export interface GmailBridgeOptions {
   familyName?: string;
   spreadsheetId?: string | null;
   lookbackDays?: number;
   intervalMinutes?: number;
+  accountMode?: GmailBridgeAccountMode;
+  memberLabel?: string;
+}
+
+export function extractSpreadsheetIdFromInput(input: string): string {
+  const trimmed = (input || '').trim();
+  if (!trimmed) return '';
+  const urlMatch = trimmed.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]{10,})/);
+  if (urlMatch && urlMatch[1]) {
+    return urlMatch[1];
+  }
+  return trimmed.replace(/[^a-zA-Z0-9_-]/g, '');
+}
+
+function sanitizeMemberLabel(raw?: string): string {
+  return (raw || '')
+    .replace(/[^a-zA-Z0-9\s._-]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 24);
+}
+
+function toMemberSlug(label: string): string {
+  return label
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 18);
 }
 
 export function generateZeroCasaGmailBridgeScript(opts: GmailBridgeOptions = {}): string {
   const familyLabel = (opts.familyName || 'Keluarga Sakuruma').replace(/[^\w\s-]/g, '').trim() || 'Keluarga Sakuruma';
   const lookbackDays = Math.max(1, Math.min(30, Math.round(opts.lookbackDays ?? 7)));
   const intervalMinutes = [5, 10, 15, 30].includes(opts.intervalMinutes ?? 15) ? (opts.intervalMinutes ?? 15) : 15;
-  const safeSheetId = (opts.spreadsheetId || '').replace(/[^a-zA-Z0-9_-]/g, '');
+  const accountMode: GmailBridgeAccountMode = opts.accountMode === 'partner' ? 'partner' : 'owner';
+  const safeSheetId = extractSpreadsheetIdFromInput(opts.spreadsheetId || '');
+  const cleanMemberLabel = sanitizeMemberLabel(
+    opts.memberLabel !== undefined ? opts.memberLabel : accountMode === 'partner' ? 'Pasangan' : ''
+  );
+  const memberSlug = toMemberSlug(cleanMemberLabel);
+
   const sheetHint = safeSheetId
     ? `// Spreadsheet ID Sakuruma Anda: ${safeSheetId}`
-    : '// Pasang script ini lewat menu Ekstensi -> Apps Script dari Spreadsheet Sakuruma Anda';
+    : accountMode === 'partner'
+      ? '// WAJIB ISI SPREADSHEET_ID di SAKURUMA_GMAIL_CONFIG dengan ID Spreadsheet "Sakuruma Database" milik keluarga'
+      : '// Pasang script ini lewat menu Ekstensi -> Apps Script dari Spreadsheet Sakuruma Anda';
 
-  return `/**
- * Sakuruma Gmail Auto-Scan Bridge v2.7.2 (100% Privat, Bebas CASA & Anti-Error)
- * Ruang Keluarga: ${familyLabel}
- * ${sheetHint}
- *
+  const setupInstructions =
+    accountMode === 'partner'
+      ? ` * MODE: AKUN PASANGAN / ANGGOTA KELUARGA (${cleanMemberLabel || 'Pasangan'})
+ * CARA PASANG UNTUK PASANGAN (1x saja, 2 menit):
+ * 1. Pastikan pemilik Spreadsheet "Sakuruma Database" sudah membagikan (Share) file
+ *    Spreadsheet tersebut ke akun Google pasangan ini dengan izin "Editor".
+ * 2. Buka jendela Samaran/Incognito, login HANYA dengan akun Google pasangan ini
+ *    (agar tidak memicu "Terjadi error tak dikenal, coba lagi nanti").
+ * 3. Buka https://script.new untuk membuat proyek Apps Script mandiri.
+ * 4. Hapus seluruh isi default, tempel kode ini, lalu klik ikon Simpan (Ctrl+S).
+ *    (SPREADSHEET_ID${safeSheetId ? ' sudah otomatis terisi' : ' silakan diisi dari URL Spreadsheet keluarga'}.)
+ * 5. Pilih fungsi "testSakurumaGmailScan" -> klik "Jalankan" (Run) dan setujui izin Google.
+ * 6. Setelah log menampilkan "SELESAI", pilih "setupSakurumaGmailTrigger" -> klik "Jalankan".
+ *    Setiap ${intervalMinutes} menit, notifikasi bank pasangan otomatis masuk ke Inbox Draft
+ *    dengan label [${cleanMemberLabel || 'Pasangan'}].`
+      : ` * MODE: AKUN UTAMA (PEMILIK SPREADSHEET${cleanMemberLabel ? ` • Label: ${cleanMemberLabel}` : ''})
  * CARA PASANG (1x saja, 2 menit):
  * 1. Buka Google Spreadsheet "Sakuruma Database" milik Anda di Google Drive.
  *    (TIPS PENTING: Jika login lebih dari 1 akun Google di browser, buka lewat mode
@@ -36,10 +85,20 @@ export function generateZeroCasaGmailBridgeScript(opts: GmailBridgeOptions = {})
  *    dan setujui izin Google (Lanjutan -> Buka proyek tidak aman -> Izinkan).
  * 5. Setelah log menampilkan "SELESAI", pilih fungsi "setupSakurumaGmailTrigger" -> klik "Jalankan".
  *    Setiap ${intervalMinutes} menit, notifikasi bank/e-wallet/QRIS otomatis masuk ke
- *    halaman "Inbox Draft" Sakuruma untuk Anda konfirmasi dengan 1 klik.
+ *    halaman "Inbox Draft" Sakuruma untuk Anda konfirmasi dengan 1 klik.`;
+
+  return `/**
+ * Sakuruma Gmail Auto-Scan Bridge v2.8.1 (100% Privat, Bebas CASA & Multi-Anggota)
+ * Ruang Keluarga: ${familyLabel}
+ * ${sheetHint}
+ *
+${setupInstructions}
  */
 
 const SAKURUMA_GMAIL_CONFIG = {
+  ACCOUNT_MODE: '${accountMode}',
+  MEMBER_LABEL: '${cleanMemberLabel}',
+  MEMBER_SLUG: '${memberSlug}',
   SPREADSHEET_ID: '${safeSheetId}',
   SHEET_NAME: 'INBOX_DRAFTS',
   LOOKBACK_DAYS: ${lookbackDays},
@@ -124,6 +183,20 @@ function stopSakurumaGmailTrigger() {
 }
 
 function getTargetSpreadsheet_() {
+  if (SAKURUMA_GMAIL_CONFIG.ACCOUNT_MODE === 'partner') {
+    if (SAKURUMA_GMAIL_CONFIG.SPREADSHEET_ID) {
+      try {
+        return SpreadsheetApp.openById(SAKURUMA_GMAIL_CONFIG.SPREADSHEET_ID);
+      } catch (openErr) {
+        throw new Error(
+          'Tidak bisa membuka Spreadsheet keluarga (' +
+            String(openErr) +
+            '). Pastikan pemilik Spreadsheet sudah membagikan (Share) file "Sakuruma Database" ke akun Google ini sebagai Editor.'
+        );
+      }
+    }
+  }
+
   var ss = null;
   try {
     ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -147,7 +220,11 @@ function syncSakurumaGmailDrafts() {
   }
 
   try {
-    Logger.log('[1/4] Membuka Spreadsheet Sakuruma...');
+    Logger.log(
+      '[1/4] Membuka Spreadsheet Sakuruma' +
+        (SAKURUMA_GMAIL_CONFIG.MEMBER_LABEL ? ' (' + SAKURUMA_GMAIL_CONFIG.MEMBER_LABEL + ')' : '') +
+        '...'
+    );
     var ss = getTargetSpreadsheet_();
 
     var sheet = ss.getSheetByName(SAKURUMA_GMAIL_CONFIG.SHEET_NAME);
@@ -202,6 +279,7 @@ function syncSakurumaGmailDrafts() {
     Logger.log('Ditemukan ' + threads.length + ' thread kandidat transaksi.');
     var rowsToAppend = [];
     var skippedErrors = 0;
+    var refPrefix = SAKURUMA_GMAIL_CONFIG.MEMBER_SLUG ? 'gmail_' + SAKURUMA_GMAIL_CONFIG.MEMBER_SLUG + '_' : 'gmail_';
 
     for (var t = 0; t < threads.length; t++) {
       var msgs = [];
@@ -216,7 +294,7 @@ function syncSakurumaGmailDrafts() {
       for (var m = 0; m < msgs.length; m++) {
         try {
           var msg = msgs[m];
-          var sourceRef = 'gmail_' + msg.getId();
+          var sourceRef = refPrefix + msg.getId();
           if (existingRefs[sourceRef]) continue;
 
           var subject = msg.getSubject() || '';
@@ -228,7 +306,10 @@ function syncSakurumaGmailDrafts() {
           if (amount <= 0) continue; // Abaikan email tanpa nominal transaksi
 
           var txType = inferTxType_(combined);
-          var merchant = extractMerchant_(subject, body);
+          var merchantRaw = extractMerchant_(subject, body);
+          var merchant = SAKURUMA_GMAIL_CONFIG.MEMBER_LABEL
+            ? ('[' + SAKURUMA_GMAIL_CONFIG.MEMBER_LABEL + '] ' + merchantRaw).slice(0, 96)
+            : merchantRaw;
           var walletId = matchWalletId_(combined, walletMap);
           var catKey = suggestCategoryKey_(combined, txType);
           var occurredIso = msg.getDate().toISOString();
@@ -261,11 +342,17 @@ function syncSakurumaGmailDrafts() {
 
     Logger.log('[4/4] Menyimpan ' + rowsToAppend.length + ' draft baru ke tab ' + SAKURUMA_GMAIL_CONFIG.SHEET_NAME + '...');
     if (rowsToAppend.length > 0) {
-      sheet.getRange(sheet.getLastRow() + 1, 1, rowsToAppend.length, DRAFT_HEADER.length).setValues(rowsToAppend);
+      // Jeda acak singkat + baca ulang lastRow untuk mencegah tabrakan tulis antar-akun pasangan
+      if (SAKURUMA_GMAIL_CONFIG.ACCOUNT_MODE === 'partner') {
+        Utilities.sleep(Math.floor(Math.random() * 1200) + 250);
+      }
+      var writeStartRow = sheet.getLastRow() + 1;
+      sheet.getRange(writeStartRow, 1, rowsToAppend.length, DRAFT_HEADER.length).setValues(rowsToAppend);
       SpreadsheetApp.flush();
     }
 
     return {
+      member: SAKURUMA_GMAIL_CONFIG.MEMBER_LABEL || 'Utama',
       threadsScanned: threads.length,
       added: rowsToAppend.length,
       skippedErrors: skippedErrors,

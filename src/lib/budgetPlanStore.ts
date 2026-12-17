@@ -1,3 +1,4 @@
+import { sanitizeFormulaCell } from './securitySanitizer';
 // Sakuruma v2.7 — Structured Budget Planning (RAB / Perencanaan Dana Multi-Kebutuhan)
 // Terinspirasi dari format perencanaan dana (Kelompok Pos -> Rincian Item x Pelaksanaan x Qty x Harga Satuan -> Subtotal -> Total Dicairkan).
 
@@ -168,7 +169,7 @@ export function saveBudgetPlan(state: BudgetPlanState, familyId?: string | null)
 }
 
 function escapeCsvCell(val: string | number): string {
-  const str = String(val ?? '');
+  const str = sanitizeFormulaCell(val);
   if (str.includes(',') || str.includes('"') || str.includes('\n')) {
     return `"${str.replace(/"/g, '""')}"`;
   }

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createDevSandboxSession, type DevSandboxRole } from '../lib/gasClient';
+import { isDevSandboxAllowed } from '../lib/securitySanitizer';
 import { useApp } from '../context/AppContext';
 import {
   fetchMySupabaseProfile,
@@ -59,6 +60,7 @@ export function LoginPage() {
   const [devError, setDevError] = useState<string | null>(null);
   const logoTapRef = useRef<{ count: number; lastTs: number }>({ count: 0, lastTs: 0 });
   const requiredDevKey = (import.meta.env.VITE_DEV_BYPASS_KEY || '').trim();
+  const devSandboxEnabled = isDevSandboxAllowed(Boolean(import.meta.env.PROD), requiredDevKey);
 
   const pendingInviteCode = getPendingInviteCode();
   const [invitedFamilyName, setInvitedFamilyName] = useState<string | null>(null);
@@ -77,7 +79,7 @@ export function LoginPage() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'd') {
+      if (devSandboxEnabled && (e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'd') {
         e.preventDefault();
         setDevError(null);
         setDevModalOpen((v) => !v);
@@ -90,6 +92,7 @@ export function LoginPage() {
   }, []);
 
   const handleLogoSecretTap = () => {
+    if (!devSandboxEnabled) return;
     const now = Date.now();
     const prev = logoTapRef.current;
     const nextCount = now - prev.lastTs <= 2500 ? prev.count + 1 : 1;
@@ -102,6 +105,7 @@ export function LoginPage() {
   };
 
   const handleEnterDevSandbox = (role: DevSandboxRole) => {
+    if (!devSandboxEnabled) return;
     if (requiredDevKey && devPassInput.trim() !== requiredDevKey) {
       setDevError('Kunci developer tidak cocok.');
       return;

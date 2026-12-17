@@ -9,7 +9,7 @@
 //   npx supabase functions deploy gemini-receipt-scan --no-verify-jwt
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
-import { CORS_HEADERS, jsonResp } from '../_shared/crypto.ts';
+import { getCorsHeaders, jsonResp } from '../_shared/crypto.ts';
 
 interface ScanRequestBody {
   mode?: 'IMAGE' | 'TEXT';
@@ -21,7 +21,7 @@ interface ScanRequestBody {
 }
 
 Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS_HEADERS });
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: getCorsHeaders(req) });
   if (req.method !== 'POST') {
     return jsonResp({ ok: false, code: 'ERR_METHOD', message: 'Method not allowed' }, 405);
   }

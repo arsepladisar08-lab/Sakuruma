@@ -1,6 +1,10 @@
 import { useMemo, useState } from 'react';
 import { MatIcon } from '../ui/StitchGraphics';
-import { generateZeroCasaGmailBridgeScript } from '../../lib/gmailBridgeScript';
+import {
+  extractSpreadsheetIdFromInput,
+  generateZeroCasaGmailBridgeScript,
+  type GmailBridgeAccountMode,
+} from '../../lib/gmailBridgeScript';
 import { scanBankTextSmart, type GeminiScanResult } from '../../lib/geminiReceiptScanner';
 import { callGas, isGasSuccess } from '../../lib/gasClient';
 import { formatIdr } from '../../lib/format';
@@ -17,6 +21,8 @@ interface GmailZeroCasaModalProps {
   showToast: (msg: string, tone?: 'success' | 'error' | 'info') => void;
 }
 
+const MEMBER_PRESETS = ['Istri', 'Suami', 'Anak', 'Orang Tua'];
+
 export function GmailZeroCasaModal({
   open,
   onClose,
@@ -28,6 +34,10 @@ export function GmailZeroCasaModal({
   showToast,
 }: GmailZeroCasaModalProps) {
   const [tab, setTab] = useState<'bridge' | 'paste'>('bridge');
+  const [accountMode, setAccountMode] = useState<GmailBridgeAccountMode>('owner');
+  const [memberLabel, setMemberLabel] = useState<string>('Istri');
+  const [ownerTag, setOwnerTag] = useState<string>('');
+  const [manualSpreadsheetInput, setManualSpreadsheetInput] = useState<string>('');
   const [lookbackDays, setLookbackDays] = useState<number>(7);
   const [intervalMinutes, setIntervalMinutes] = useState<number>(15);
   const [copied, setCopied] = useState(false);
@@ -38,15 +48,25 @@ export function GmailZeroCasaModal({
   const [savingDraft, setSavingDraft] = useState(false);
   const [parsed, setParsed] = useState<GeminiScanResult | null>(null);
 
+  const effectiveSpreadsheetId = useMemo(() => {
+    const manual = extractSpreadsheetIdFromInput(manualSpreadsheetInput);
+    if (manual) return manual;
+    return extractSpreadsheetIdFromInput(spreadsheetId || '');
+  }, [manualSpreadsheetInput, spreadsheetId]);
+
+  const activeMemberLabel = accountMode === 'partner' ? memberLabel.trim() || 'Pasangan' : ownerTag.trim();
+
   const scriptCode = useMemo(
     () =>
       generateZeroCasaGmailBridgeScript({
         familyName: familyName || undefined,
-        spreadsheetId,
+        spreadsheetId: effectiveSpreadsheetId,
         lookbackDays,
         intervalMinutes,
+        accountMode,
+        memberLabel: activeMemberLabel,
       }),
-    [familyName, spreadsheetId, lookbackDays, intervalMinutes]
+    [familyName, effectiveSpreadsheetId, lookbackDays, intervalMinutes, accountMode, activeMemberLabel]
   );
 
   if (!open) return null;
@@ -55,11 +75,29 @@ export function GmailZeroCasaModal({
     try {
       await navigator.clipboard.writeText(scriptCode);
       setCopied(true);
-      showToast('Kode Apps Script Gmail berhasil disalin!', 'success');
+      showToast(
+        accountMode === 'partner'
+          ? `Kode Apps Script untuk ${activeMemberLabel} berhasil disalin!`
+          : 'Kode Apps Script Gmail berhasil disalin!',
+        'success'
+      );
       window.setTimeout(() => setCopied(false), 2500);
     } catch {
       showToast('Gagal menyalin otomatis. Silakan blok & salin manual.', 'error');
     }
+  };
+
+  const handleSharePartnerSteps = () => {
+    const label = activeMemberLabel || 'Pasangan';
+    const text = [
+      `Halo ${label}, ini langkah singkat pasang Auto-Scan Gmail untuk ${familyName || 'Ruang Keluarga Sakuruma'}:`,
+      '1. Pastikan Spreadsheet Sakuruma sudah dibagikan (Share) ke email Google kamu sebagai Editor.',
+      '2. Buka https://script.new lewat mode Incognito (login 1 akun Google kamu saja).',
+      '3. Tempel kode Apps Script yang aku kirimkan, lalu simpan (Ctrl+S).',
+      '4. Jalankan "testSakurumaGmailScan" dan setujui izin, lalu jalankan "setupSakurumaGmailTrigger".',
+    ].join('\n');
+    const waUrl = `https://wa.me/?text=${encodeURIComponent(text)}`;
+    window.open(waUrl, '_blank', 'noopener,noreferrer');
   };
 
   const handleAnalyzeText = async () => {
@@ -70,15 +108,19 @@ export function GmailZeroCasaModal({
     setAnalyzing(true);
     try {
       const res = await scanBankTextSmart(rawText, {
-        categories: categories.filter((c) => c.is_active).map((c) => ({
-          key: c.category_key,
-          label: c.label,
-          kind: c.kind,
-        })),
-        wallets: wallets.filter((w) => w.status === 'ACTIVE').map((w) => ({
-          id: w.wallet_id,
-          name: w.name,
-        })),
+        categories: categories
+          .filter((c) => c.is_active)
+          .map((c) => ({
+            key: c.category_key,
+            label: c.label,
+            kind: c.kind,
+          })),
+        wallets: wallets
+          .filter((w) => w.status === 'ACTIVE')
+          .map((w) => ({
+            id: w.wallet_id,
+            name: w.name,
+          })),
       });
       setParsed(res);
       if (res.amount <= 0) {
@@ -157,7 +199,7 @@ export function GmailZeroCasaModal({
           <div className="space-y-0.5">
             <div className="inline-flex items-center gap-1.5 rounded-full bg-pastel-sage px-2.5 py-0.5 text-[11px] font-semibold text-pastel-sage-ink">
               <MatIcon name="verified_user" size={14} />
-              <span>100% Privat &amp; Bebas Audit CASA</span>
+              <span>100% Privat, Bebas CASA &amp; Multi-Anggota</span>
             </div>
             <h2 className="text-base font-bold text-ink sm:text-lg">
               Auto-Scan Transaksi Gmail &amp; Notifikasi Bank
@@ -201,14 +243,108 @@ export function GmailZeroCasaModal({
         <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
           {tab === 'bridge' ? (
             <>
-              <div className="rounded-2xl border border-line bg-elevated/60 p-3.5 text-xs leading-relaxed text-muted">
-                <strong className="text-ink">Kenapa lewat Apps Script di Spreadsheet Anda sendiri?</strong>{' '}
-                Karena email transaksi bank tidak pernah melewati server Sakuruma, privasi keluarga terjaga penuh,
-                dan aplikasi tidak memerlukan izin OAuth Gmail berbayar (CASA Tier 2). Setiap mutasi BCA, Mandiri, BRI,
-                BNI, GoPay, OVO, DANA, ShopeePay, hingga QRIS otomatis masuk ke tab{' '}
-                <code className="font-mono font-semibold text-ink">INBOX_DRAFTS</code> dan langsung tampil di halaman{' '}
-                <strong className="text-ink">Inbox Draft</strong>.
+              {/* Account Mode Switcher: Owner vs Partner/Family */}
+              <div className="grid grid-cols-2 gap-2 rounded-2xl border border-line bg-canvas/80 p-1.5">
+                <button
+                  type="button"
+                  onClick={() => setAccountMode('owner')}
+                  className={`flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-all ${
+                    accountMode === 'owner'
+                      ? 'bg-surface text-ink shadow-xs ring-1 ring-line'
+                      : 'text-muted hover:text-ink'
+                  }`}
+                >
+                  <MatIcon name="person" size={15} />
+                  <span>Akun Utama (Pemilik)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAccountMode('partner')}
+                  className={`flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-all ${
+                    accountMode === 'partner'
+                      ? 'bg-pastel-rose text-pastel-rose-ink shadow-xs ring-1 ring-pastel-rose-ink/15'
+                      : 'text-muted hover:text-ink'
+                  }`}
+                >
+                  <MatIcon name="diversity_1" size={15} />
+                  <span>Pasangan / Keluarga</span>
+                </button>
               </div>
+
+              {accountMode === 'partner' ? (
+                <div className="space-y-3 rounded-2xl border border-pastel-rose-ink/15 bg-pastel-rose/35 p-3.5">
+                  <div className="flex items-start gap-2 text-xs leading-relaxed text-ink">
+                    <MatIcon name="favorite" size={16} className="mt-0.5 shrink-0 text-pastel-rose-ink" />
+                    <div>
+                      <strong>Auto-Scan Khusus Email Pasangan / Keluarga:</strong> Setiap anggota keluarga memasang
+                      skrip mandiri di akun Google masing-masing lewat <code className="font-mono">script.new</code>.
+                      Email pribadi tetap 100% privat, namun notifikasi banknya otomatis masuk ke{' '}
+                      <strong>Inbox Draft</strong> bersama dengan penanda{' '}
+                      <code className="rounded bg-surface/80 px-1 font-mono font-semibold">[{activeMemberLabel}]</code>.
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-semibold text-ink">Label Penanda di Inbox Draft</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {MEMBER_PRESETS.map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setMemberLabel(preset)}
+                          className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+                            memberLabel === preset
+                              ? 'bg-ink text-canvas'
+                              : 'border border-line bg-surface text-muted hover:text-ink'
+                          }`}
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                      <input
+                        type="text"
+                        value={memberLabel}
+                        onChange={(e) => setMemberLabel(e.target.value)}
+                        placeholder="Atau ketik nama..."
+                        maxLength={24}
+                        className="min-w-[130px] flex-1 rounded-full border border-line bg-surface px-3 py-1 text-[11px] text-ink placeholder:text-muted focus:border-accent focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  {!spreadsheetId && (
+                    <label className="block space-y-1 text-[11px] font-semibold text-ink">
+                      <span>URL atau ID Spreadsheet &ldquo;Sakuruma Database&rdquo;</span>
+                      <input
+                        type="text"
+                        value={manualSpreadsheetInput}
+                        onChange={(e) => setManualSpreadsheetInput(e.target.value)}
+                        placeholder="Tempel link Google Sheets atau ID Spreadsheet..."
+                        className="min-h-[38px] w-full rounded-xl border border-line bg-surface px-3 font-mono text-[11px] text-ink placeholder:font-sans placeholder:text-muted focus:border-accent focus:outline-none"
+                      />
+                    </label>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-2.5 rounded-2xl border border-line bg-elevated/60 p-3.5 text-xs leading-relaxed text-muted">
+                  <div>
+                    <strong className="text-ink">Kenapa lewat Apps Script di Spreadsheet Anda sendiri?</strong> Karena
+                    email transaksi bank tidak pernah melewati server Sakuruma, privasi keluarga terjaga penuh, dan
+                    aplikasi tidak memerlukan izin OAuth Gmail berbayar (CASA Tier 2).
+                  </div>
+                  <label className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px] text-ink">
+                    <span className="font-semibold">Label Penanda (opsional):</span>
+                    <input
+                      type="text"
+                      value={ownerTag}
+                      onChange={(e) => setOwnerTag(e.target.value)}
+                      placeholder="Contoh: Suami (kosongkan jika tanpa label)"
+                      maxLength={24}
+                      className="min-w-[200px] flex-1 rounded-xl border border-line bg-canvas px-2.5 py-1.5 text-[11px] text-ink placeholder:text-muted focus:border-accent focus:outline-none"
+                    />
+                  </label>
+                </div>
+              )}
 
               <div className="grid grid-cols-2 gap-3">
                 <label className="space-y-1 text-xs font-medium text-ink">
@@ -238,62 +374,131 @@ export function GmailZeroCasaModal({
                 </label>
               </div>
 
-              <ol className="list-decimal space-y-1.5 pl-5 text-xs text-ink">
-                <li>
-                  Buka Google Spreadsheet Sakuruma Anda
-                  {spreadsheetId ? (
-                    <>
-                      {' '}
-                      (
-                      <a
-                        href={`https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="font-semibold text-accent underline"
-                      >
-                        Buka Spreadsheet Sekarang
-                      </a>
-                      ).
-                    </>
-                  ) : (
-                    ' di Google Drive.'
-                  )}
-                </li>
-                <li>
-                  Klik menu <strong>Ekstensi (Extensions) → Apps Script</strong>.
-                </li>
-                <li>
-                  Hapus isi default, tempel kode di bawah, lalu klik <strong>Simpan (Ctrl+S)</strong>.
-                </li>
-                <li>
-                  Pilih fungsi <code className="rounded bg-elevated px-1 font-mono">testSakurumaGmailScan</code> dulu,
-                  klik <strong>Jalankan (Run)</strong>, lalu setujui izin akun Google Anda.
-                </li>
-                <li>
-                  Setelah log menampilkan <strong>SELESAI</strong>, pilih{' '}
-                  <code className="rounded bg-elevated px-1 font-mono">setupSakurumaGmailTrigger</code> lalu klik{' '}
-                  <strong>Jalankan (Run)</strong> agar scan berjalan otomatis.
-                </li>
-              </ol>
+              {accountMode === 'partner' ? (
+                <ol className="list-decimal space-y-1.5 pl-5 text-xs text-ink">
+                  <li>
+                    Pemilik Spreadsheet buka file <strong>Sakuruma Database</strong>
+                    {effectiveSpreadsheetId ? (
+                      <>
+                        {' '}
+                        (
+                        <a
+                          href={`https://docs.google.com/spreadsheets/d/${effectiveSpreadsheetId}/edit`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-semibold text-accent underline"
+                        >
+                          Buka &amp; Bagikan
+                        </a>
+                        )
+                      </>
+                    ) : null}
+                    , klik <strong>Bagikan (Share)</strong> → tambahkan email Google {activeMemberLabel} sebagai{' '}
+                    <strong>Editor</strong>.
+                  </li>
+                  <li>
+                    Di HP/laptop {activeMemberLabel}, buka mode <strong>Samaran/Incognito</strong> (login 1 akun Google
+                    saja), lalu buka{' '}
+                    <a
+                      href="https://script.new"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-semibold text-accent underline"
+                    >
+                      https://script.new
+                    </a>
+                    .
+                  </li>
+                  <li>
+                    Hapus isi default, tempel kode di bawah (<strong>SPREADSHEET_ID</strong> &amp; label{' '}
+                    <strong>[{activeMemberLabel}]</strong> sudah otomatis terisi), lalu klik{' '}
+                    <strong>Simpan (Ctrl+S)</strong>.
+                  </li>
+                  <li>
+                    Pilih fungsi <code className="rounded bg-elevated px-1 font-mono">testSakurumaGmailScan</code> →{' '}
+                    <strong>Jalankan</strong> dan setujui izin. Setelah log menampilkan <strong>SELESAI</strong>,
+                    jalankan <code className="rounded bg-elevated px-1 font-mono">setupSakurumaGmailTrigger</code>.
+                  </li>
+                </ol>
+              ) : (
+                <ol className="list-decimal space-y-1.5 pl-5 text-xs text-ink">
+                  <li>
+                    Buka Google Spreadsheet Sakuruma Anda
+                    {effectiveSpreadsheetId ? (
+                      <>
+                        {' '}
+                        (
+                        <a
+                          href={`https://docs.google.com/spreadsheets/d/${effectiveSpreadsheetId}/edit`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-semibold text-accent underline"
+                        >
+                          Buka Spreadsheet Sekarang
+                        </a>
+                        ).
+                      </>
+                    ) : (
+                      ' di Google Drive.'
+                    )}
+                  </li>
+                  <li>
+                    Klik menu <strong>Ekstensi (Extensions) → Apps Script</strong>.
+                  </li>
+                  <li>
+                    Hapus isi default, tempel kode di bawah, lalu klik <strong>Simpan (Ctrl+S)</strong>.
+                  </li>
+                  <li>
+                    Pilih fungsi <code className="rounded bg-elevated px-1 font-mono">testSakurumaGmailScan</code> dulu,
+                    klik <strong>Jalankan (Run)</strong>, lalu setujui izin akun Google Anda.
+                  </li>
+                  <li>
+                    Setelah log menampilkan <strong>SELESAI</strong>, pilih{' '}
+                    <code className="rounded bg-elevated px-1 font-mono">setupSakurumaGmailTrigger</code> lalu klik{' '}
+                    <strong>Jalankan (Run)</strong> agar scan berjalan otomatis.
+                  </li>
+                </ol>
+              )}
 
               <div className="rounded-2xl border border-amber-300/60 bg-amber-50/70 p-3 text-[11px] leading-relaxed text-amber-950 dark:border-amber-500/30 dark:bg-amber-950/30 dark:text-amber-100">
                 <strong>Muncul &ldquo;Terjadi error tak dikenal, coba lagi nanti&rdquo;?</strong> Biasanya terjadi saat
-                browser login lebih dari 1 akun Google sekaligus. Buka Google Spreadsheet lewat mode{' '}
-                <strong>Samaran / Incognito</strong> dengan <strong>1 akun Google saja</strong> (pemilik Spreadsheet),
-                lalu jalankan ulang.
+                browser login lebih dari 1 akun Google sekaligus. Buka lewat mode <strong>Samaran / Incognito</strong>{' '}
+                dengan <strong>1 akun Google saja</strong>, lalu jalankan ulang.
               </div>
 
               <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-ink">SakurumaGmailBridge.gs</span>
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyScript()}
-                    className="tactile inline-flex items-center gap-1.5 rounded-full bg-accent px-3.5 py-1.5 text-xs font-semibold text-white"
-                  >
-                    <MatIcon name={copied ? 'check' : 'content_copy'} size={15} />
-                    <span>{copied ? 'Tersalin!' : 'Salin Kode Apps Script'}</span>
-                  </button>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-ink">
+                    {accountMode === 'partner'
+                      ? `SakurumaGmailBridge-${activeMemberLabel.replace(/\s+/g, '')}.gs`
+                      : 'SakurumaGmailBridge.gs'}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {accountMode === 'partner' && (
+                      <button
+                        type="button"
+                        onClick={handleSharePartnerSteps}
+                        className="tactile inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-elevated"
+                      >
+                        <MatIcon name="share" size={14} />
+                        <span>Kirim Panduan WA</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyScript()}
+                      className="tactile inline-flex items-center gap-1.5 rounded-full bg-accent px-3.5 py-1.5 text-xs font-semibold text-white"
+                    >
+                      <MatIcon name={copied ? 'check' : 'content_copy'} size={15} />
+                      <span>
+                        {copied
+                          ? 'Tersalin!'
+                          : accountMode === 'partner'
+                            ? `Salin Kode (${activeMemberLabel})`
+                            : 'Salin Kode Apps Script'}
+                      </span>
+                    </button>
+                  </div>
                 </div>
                 <pre className="max-h-56 overflow-auto rounded-2xl border border-line bg-[#191715] p-3.5 font-mono text-[11px] leading-relaxed text-[#F5EFE8]">
                   {scriptCode}
