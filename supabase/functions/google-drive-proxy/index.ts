@@ -9,6 +9,7 @@ import {
   sanitizeSheetCell,
   decryptSecret,
   jsonResp,
+  GoogleTokenRevokedError,
   refreshGoogleAccessToken,
 } from '../_shared/crypto.ts';
 
@@ -1503,7 +1504,18 @@ Deno.serve(async (req) => {
     if (e instanceof SheetsQuotaError) {
       return errEnv('ERR_SHEETS_QUOTA', e.message);
     }
+    if (e instanceof GoogleTokenRevokedError) {
+      oauthTokenCache.delete(prof.family_id);
+      return errEnv('ERR_DRIVE_TOKEN_REVOKED', e.message);
+    }
     const msg = e instanceof Error ? e.message : 'Gagal mengakses Google Drive.';
+    if (/expired or revoked|invalid_grant/i.test(msg)) {
+      oauthTokenCache.delete(prof.family_id);
+      return errEnv(
+        'ERR_DRIVE_TOKEN_REVOKED',
+        'Izin akses Google Drive kedaluwarsa atau dicabut. Buka menu Penyimpanan & Akses lalu klik "Perbarui Token Drive" — data Spreadsheet lama tetap aman.'
+      );
+    }
     if (isQuotaErrorText(0, msg)) {
       return errEnv(
         'ERR_SHEETS_QUOTA',

@@ -197,6 +197,13 @@ export async function exchangeGoogleAuthCode(params: {
   return data;
 }
 
+export class GoogleTokenRevokedError extends Error {
+  constructor(message = 'Izin akses Google Drive kedaluwarsa atau dicabut. Klik "Perbarui Token Drive" di menu Penyimpanan & Akses (data Spreadsheet lama tetap aman).') {
+    super(message);
+    this.name = 'GoogleTokenRevokedError';
+  }
+}
+
 export async function refreshGoogleAccessToken(params: {
   refreshToken: string;
   clientId: string;
@@ -215,7 +222,16 @@ export async function refreshGoogleAccessToken(params: {
   });
   const data = await resp.json();
   if (!resp.ok || !data.access_token) {
-    throw new Error(data.error_description || data.error || 'Token Google Drive kedaluwarsa. Hubungkan ulang di menu Penyimpanan.');
+    const rawDesc = String(data.error_description || data.error || '');
+    if (
+      String(data.error || '').toLowerCase() === 'invalid_grant' ||
+      /expired or revoked|invalid_grant|token has been revoked/i.test(rawDesc)
+    ) {
+      throw new GoogleTokenRevokedError(
+        'Izin akses Google Drive kedaluwarsa atau dicabut (Token has been expired or revoked). Buka menu Penyimpanan & Akses lalu klik "Perbarui Token Drive" — data Spreadsheet lama tetap aman.'
+      );
+    }
+    throw new Error(rawDesc || 'Token Google Drive kedaluwarsa. Perbarui token di menu Penyimpanan & Akses.');
   }
   return String(data.access_token);
 }

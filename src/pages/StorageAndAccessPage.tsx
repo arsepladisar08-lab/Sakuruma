@@ -249,6 +249,17 @@ export default function StorageAndAccessPage() {
     triggerRefresh();
   };
 
+  const handleReconnectDriveToken = async () => {
+    setConnectingDrive(true);
+    const res = await startGoogleDriveOAuth(false);
+    if (!res.ok || !res.authUrl) {
+      setConnectingDrive(false);
+      showToast(res.error || 'Gagal memperbarui token Google Drive.', 'error');
+      return;
+    }
+    window.location.href = res.authUrl;
+  };
+
   const handleStartDriveOAuth = async () => {
     setConnectingDrive(true);
     const res = await startGoogleDriveOAuth(migrateTrialToDrive);
@@ -494,15 +505,26 @@ export default function StorageAndAccessPage() {
                   </a>
                 )}
               </div>
-              <button
-                type="button"
-                disabled={connectingDrive}
-                onClick={() => void handleDisconnectDrive()}
-                className="tactile inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-4 text-xs font-semibold text-expense hover:bg-expense-soft disabled:opacity-50"
-              >
-                <MatIcon name="link_off" size={16} />
-                <span>{connectingDrive ? 'Memutus...' : 'Putuskan Koneksi'}</span>
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={connectingDrive}
+                  onClick={() => void handleReconnectDriveToken()}
+                  className="tactile inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-50"
+                >
+                  <MatIcon name="refresh" size={16} />
+                  <span>{connectingDrive ? 'Menghubungkan...' : 'Perbarui Token Drive'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={connectingDrive}
+                  onClick={() => void handleDisconnectDrive()}
+                  className="tactile inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-4 text-xs font-semibold text-expense hover:bg-expense-soft disabled:opacity-50"
+                >
+                  <MatIcon name="link_off" size={16} />
+                  <span>{connectingDrive ? 'Memutus...' : 'Putuskan Koneksi'}</span>
+                </button>
+              </div>
             </div>
           ) : (
             <div className="flex flex-col gap-3">

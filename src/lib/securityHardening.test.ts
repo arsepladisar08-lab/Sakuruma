@@ -81,4 +81,14 @@ describe('OWASP Top 10 Security Hardening (v2.8.2)', () => {
     assert.match(sql, /public\.check_invite_rate_limit/);
     assert.match(sql, /SET search_path = public/);
   });
+
+  it('[OAuth Resilience] google-drive-connect reuses existing Spreadsheet on reconnect and proxy handles revoked tokens', () => {
+    const connPath = path.resolve(process.cwd(), 'supabase/functions/google-drive-connect/index.ts');
+    const proxyPath = path.resolve(process.cwd(), 'supabase/functions/google-drive-proxy/index.ts');
+    const cryptoPath = path.resolve(process.cwd(), 'supabase/functions/_shared/crypto.ts');
+    assert.match(fs.readFileSync(connPath, 'utf8'), /reusedExistingWorkspace/);
+    assert.match(fs.readFileSync(connPath, 'utf8'), /include_granted_scopes/);
+    assert.match(fs.readFileSync(proxyPath, 'utf8'), /ERR_DRIVE_TOKEN_REVOKED/);
+    assert.match(fs.readFileSync(cryptoPath, 'utf8'), /class GoogleTokenRevokedError/);
+  });
 });

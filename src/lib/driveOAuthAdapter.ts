@@ -149,12 +149,15 @@ export async function callDriveOAuthProxy<TData = unknown>(
     if (error) {
       const msg = error.message || 'Gagal menghubungi proxy Google Drive.';
       const isQuota = /quota exceeded|read requests per minute|resource_exhausted|429/i.test(msg);
+      const isTokenRevoked = /expired or revoked|invalid_grant|ERR_DRIVE_TOKEN_REVOKED/i.test(msg);
       return {
         status: 'error',
-        code: isQuota ? 'ERR_SHEETS_QUOTA' : 'ERR_DRIVE_PROXY',
-        message: isQuota
-          ? 'Kuota baca Google Sheets sedang padat sesaat. Tunggu beberapa detik lalu coba lagi.'
-          : msg,
+        code: isTokenRevoked ? 'ERR_DRIVE_TOKEN_REVOKED' : isQuota ? 'ERR_SHEETS_QUOTA' : 'ERR_DRIVE_PROXY',
+        message: isTokenRevoked
+          ? 'Izin akses Google Drive kedaluwarsa atau dicabut. Buka Penyimpanan & Akses lalu klik "Perbarui Token Drive" (data Spreadsheet lama tetap aman).'
+          : isQuota
+            ? 'Kuota baca Google Sheets sedang padat sesaat. Tunggu beberapa detik lalu coba lagi.'
+            : msg,
         data: null,
       };
     }

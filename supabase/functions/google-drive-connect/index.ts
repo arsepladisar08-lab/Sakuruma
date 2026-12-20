@@ -236,6 +236,7 @@ Deno.serve(async (req) => {
     authUrl.searchParams.set('scope', DRIVE_SCOPE);
     authUrl.searchParams.set('access_type', 'offline');
     authUrl.searchParams.set('prompt', 'consent');
+    authUrl.searchParams.set('include_granted_scopes', 'true');
     authUrl.searchParams.set('state', state);
     return jsonResp({ auth_url: authUrl.toString() });
   }
@@ -373,12 +374,45 @@ Deno.serve(async (req) => {
 
       const famObj = Array.isArray(prof.families) ? prof.families[0] : prof.families;
       const familyName = String((famObj as { name?: string } | null)?.name || 'Keluarga Sakuruma');
-      const { spreadsheetId, receiptFolderId } = await createSakurumaDriveWorkspace(
-        tokens.access_token,
-        familyName,
-        uid,
-        seed
-      );
+
+      // Smart Reconnect: pertahankan Spreadsheet & folder struk lama bila masih dapat diakses dengan token baru
+      let spreadsheetId = '';
+      let receiptFolderId = '';
+      let reusedExistingWorkspace = false;
+      const { data: existingConn } = await admin
+        .from('family_google_connections')
+        .select('spreadsheet_id, receipt_folder_id')
+        .eq('family_id', prof.family_id)
+        .maybeSingle();
+
+      const candidateSsId = String(existingConn?.spreadsheet_id || '').trim();
+      const candidateFolderId = String(existingConn?.receipt_folder_id || '').trim();
+      if (candidateSsId) {
+        try {
+          const meta = await googleFetch(
+            tokens.access_token,
+            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(candidateSsId)}?fields=id,trashed`
+          );
+          if (meta && meta.id && meta.trashed !== true) {
+            spreadsheetId = candidateSsId;
+            receiptFolderId = candidateFolderId;
+            reusedExistingWorkspace = true;
+          }
+        } catch {
+          // Spreadsheet lama tidak dapat diakses (misal pindah akun Google atau sudah dihapus) -> buat workspace baru
+        }
+      }
+
+      if (!reusedExistingWorkspace) {
+        const created = await createSakurumaDriveWorkspace(
+          tokens.access_token,
+          familyName,
+          uid,
+          seed
+        );
+        spreadsheetId = created.spreadsheetId;
+        receiptFolderId = created.receiptFolderId;
+      }
 
       const { cipherB64, ivB64 } = await encryptSecret(tokens.refresh_token, encKey);
       const { error: upsertErr } = await admin.from('family_google_connections').upsert({
@@ -409,7 +443,8 @@ Deno.serve(async (req) => {
         spreadsheet_id: spreadsheetId,
         receipt_folder_id: receiptFolderId,
         google_email: googleEmail,
-        migrated_transactions: migratedCount,
+        migrated_transactions: reusedExistingWorkspace ? 0 : migratedCount,
+        reused_existing_workspace: reusedExistingWorkspace,
       });
     } catch (e) {
       return jsonResp({ error: e instanceof Error ? e.message : 'Gagal menghubungkan Google Drive.' }, 500);
