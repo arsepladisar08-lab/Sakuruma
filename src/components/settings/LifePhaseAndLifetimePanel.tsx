@@ -1,0 +1,299 @@
+import { useEffect, useState } from 'react';
+import { useApp } from '../../context/AppContext';
+import { formatIdr } from '../../lib/format';
+import {
+  EXPERIENCE_LEVELS,
+  LIFE_PHASE_OPTIONS,
+  type LifePhase,
+} from '../../lib/journeyStore';
+import {
+  buildSyiarShareUrl,
+  buildWhatsAppSyiarUrl,
+  fetchFamilyLicenseAndSyiar,
+  getLifetimeCheckoutUrl,
+  getSyiarBadgeTier,
+  redeemLifetimeLicenseCode,
+  type FamilyLicenseAndSyiarInfo,
+} from '../../lib/lifetimeAndSyiar';
+import { MatIcon } from '../ui/StitchGraphics';
+
+export function LifePhaseAndLifetimePanel() {
+  const { user, journey, updateLifePhase, showToast } = useApp();
+  const [updatingPhase, setUpdatingPhase] = useState(false);
+  const [info, setInfo] = useState<FamilyLicenseAndSyiarInfo | null>(null);
+  const [licenseInput, setLicenseInput] = useState('');
+  const [redeeming, setRedeeming] = useState(false);
+  const [copiedSyiar, setCopiedSyiar] = useState(false);
+
+  const familyId = user?.family_id || '';
+  const currentPhase = journey?.life_phase || 'NEWLYWED';
+  const currentLevel = journey?.current_level || 1;
+  const currentLevelMeta = EXPERIENCE_LEVELS.find((l) => l.level === currentLevel) || EXPERIENCE_LEVELS[0];
+
+  useEffect(() => {
+    if (!familyId) return;
+    let active = true;
+    void fetchFamilyLicenseAndSyiar(familyId).then((res) => {
+      if (active) setInfo(res);
+    });
+    return () => {
+      active = false;
+    };
+  }, [familyId]);
+
+  const handlePhaseChange = async (phase: LifePhase) => {
+    if (phase === currentPhase || updatingPhase) return;
+    setUpdatingPhase(true);
+    try {
+      await updateLifePhase(phase);
+    } finally {
+      setUpdatingPhase(false);
+    }
+  };
+
+  const handleRedeem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!licenseInput.trim() || redeeming) return;
+    setRedeeming(true);
+    const res = await redeemLifetimeLicenseCode(licenseInput);
+    setRedeeming(false);
+    if (res.ok) {
+      setLicenseInput('');
+      showToast(res.message, 'success');
+      if (familyId) {
+        const refreshed = await fetchFamilyLicenseAndSyiar(familyId);
+        setInfo(refreshed);
+      }
+    } else {
+      showToast(res.message, 'error');
+    }
+  };
+
+  const isLifetime =
+    info?.license_tier === 'LIFETIME_SERUMAH' || info?.license_tier === 'LIFETIME_FOUNDER';
+  const referralCode = info?.referral_code || (user?.invite_code ? `SYIAR-${user.invite_code}` : 'SYIAR-SAKURUMA');
+  const shareUrl = buildSyiarShareUrl(referralCode);
+  const badge = getSyiarBadgeTier(info?.total_signups_helped || 0);
+
+  const handleCopySyiar = async () => {
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedSyiar(true);
+      window.setTimeout(() => setCopiedSyiar(false), 2000);
+      showToast('Tautan Syiar Sakuruma berhasil disalin.', 'success');
+    } catch {
+      showToast('Salin tautan secara manual dari kotak di bawah.', 'info');
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* 1. Lintas Fase Hidup & Progres Level */}
+      <section className="card-surface rounded-3xl p-5 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-accent">
+              Perjalanan Adaptif
+            </p>
+            <h2 className="mt-0.5 text-lg font-bold tracking-tight text-ink">
+              Fase Hidup &amp; Level Saat Ini
+            </h2>
+            <p className="mt-1 text-xs text-muted">
+              Beralih fase kapan saja (misal dari Mandiri ke Serumah saat menikah) tanpa kehilangan
+              data maupun progres levelmu.
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-elevated px-3 py-1 text-xs font-semibold text-ink">
+            <MatIcon name="military_tech" size={15} className="text-accent" />
+            <span>
+              Lv.{currentLevel} · {currentLevelMeta.badge}
+            </span>
+          </span>
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          {LIFE_PHASE_OPTIONS.map((opt) => {
+            const active = currentPhase === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                disabled={updatingPhase}
+                onClick={() => void handlePhaseChange(opt.id)}
+                className={`tactile flex items-start gap-3 rounded-2xl border p-3.5 text-left transition-all ${
+                  active
+                    ? 'border-accent bg-accent-soft/35'
+                    : 'border-line/70 bg-canvas/50 hover:border-ink/20 hover:bg-surface'
+                }`}
+              >
+                <MatIcon
+                  name={opt.icon}
+                  size={19}
+                  className={active ? 'mt-0.5 text-accent' : 'mt-0.5 text-muted'}
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-semibold text-ink">{opt.title}</div>
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-muted">{opt.subtitle}</p>
+                </div>
+                {active && <MatIcon name="check_circle" size={18} className="shrink-0 text-accent" />}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 2. Akses Lifetime (Tanpa Mengganggu Pengguna Gratis Selamanya) */}
+      <section className="card-surface rounded-3xl p-5 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-pastel-sage-ink">
+              Dukungan &amp; Kepemilikan
+            </p>
+            <h2 className="mt-0.5 text-lg font-bold tracking-tight text-ink">
+              {isLifetime ? 'Sakuruma Serumah Lifetime Aktif' : 'Sakuruma Dasar · Gratis Selamanya'}
+            </h2>
+            <p className="mt-1 max-w-xl text-xs leading-relaxed text-muted">
+              {isLifetime
+                ? 'Terima kasih telah mendukung pengembangan independen Sakuruma. Seluruh anggota serumah Anda mendapatkan akses penuh selamanya.'
+                : 'Seluruh fitur inti pencatatan, Google Drive pribadi, dan perjalanan level gratis selamanya tanpa iklan. Upgrade 1× bayar hanya jika Anda ingin membuka paket keluarga lengkap & mendukung pengembangan.'}
+            </p>
+          </div>
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
+              isLifetime
+                ? 'bg-pastel-sage text-pastel-sage-ink'
+                : 'bg-elevated text-ink'
+            }`}
+          >
+            <MatIcon name={isLifetime ? 'verified' : 'favorite'} size={15} />
+            <span>{isLifetime ? 'Lifetime Serumah' : 'Gratis Selamanya'}</span>
+          </span>
+        </div>
+
+        {!isLifetime && (
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="rounded-2xl border border-line/70 bg-canvas/60 p-4">
+              <div className="text-xs font-bold text-ink">Sakuruma Dasar</div>
+              <div className="mt-1 text-lg font-bold text-ink">Rp 0 · Selamanya</div>
+              <ul className="mt-2.5 space-y-1.5 text-xs text-muted">
+                <li>• Catat transaksi &amp; Uang Aman Hari Ini</li>
+                <li>• Koneksi 100% Google Drive pribadi</li>
+                <li>• Perjalanan Lv.1 sampai Lv.4 alami</li>
+              </ul>
+            </div>
+
+            <div className="rounded-2xl border border-accent/45 bg-surface p-4">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-accent">Sakuruma Serumah Lifetime</span>
+                <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-semibold text-accent">
+                  1× Bayar
+                </span>
+              </div>
+              <div className="mt-1 text-lg font-bold text-ink">Akses Selamanya · Maks 5 Anggota</div>
+              <ul className="mt-2.5 space-y-1.5 text-xs text-muted">
+                <li>• 1 lisensi untuk seluruh keluarga serumah</li>
+                <li>• Prioritas fitur baru &amp; dukungan langsung</li>
+                <li>• Mendukung aplikasi bebas iklan &amp; menjaga privasi</li>
+              </ul>
+              <a
+                href={getLifetimeCheckoutUrl()}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="tactile mt-4 inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-full bg-accent px-4 text-xs font-semibold text-accent-on"
+              >
+                <span>Beli Akses Lifetime di Lynk.id</span>
+                <MatIcon name="open_in_new" size={15} />
+              </a>
+            </div>
+          </div>
+        )}
+
+        {!isLifetime && (
+          <form onSubmit={(e) => void handleRedeem(e)} className="mt-4 flex flex-col gap-2 sm:flex-row">
+            <input
+              type="text"
+              value={licenseInput}
+              onChange={(e) => setLicenseInput(e.target.value)}
+              placeholder="Sudah punya kode lisensi? Masukkan di sini (SKRM-LIFE-...)"
+              className="h-11 flex-1 rounded-xl border border-line bg-canvas px-3.5 font-mono text-xs uppercase text-ink placeholder:font-sans placeholder:normal-case placeholder:text-muted/60 focus:border-accent"
+            />
+            <button
+              type="submit"
+              disabled={redeeming || !licenseInput.trim()}
+              className="tactile inline-flex h-11 items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-5 text-xs font-semibold text-ink hover:border-accent hover:text-accent disabled:opacity-50"
+            >
+              <MatIcon name="vpn_key" size={16} />
+              <span>{redeeming ? 'Memverifikasi...' : 'Aktifkan Kode'}</span>
+            </button>
+          </form>
+        )}
+      </section>
+
+      {/* 3. Program Apresiasi Syiar & Jariyah (Single-Tier, Anti-MLM) */}
+      <section className="card-surface rounded-3xl p-5 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-accent">
+              Berbagi Kebaikan · Syiar &amp; Jariyah
+            </p>
+            <h2 className="mt-0.5 text-lg font-bold tracking-tight text-ink">
+              Ajak Sahabat Menata Rezeki Lebih Tenang
+            </h2>
+            <p className="mt-1 max-w-xl text-xs leading-relaxed text-muted">
+              Setiap sahabat atau pasangan muda yang terbantu lewat tautanmu tercatat otomatis
+              (1 tingkat, transparan, bebas skema berjenjang). Saat mereka memutuskan membeli akses
+              Lifetime, Sakuruma menyisihkan apresiasi khusus untukmu.
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-pastel-sage/75 px-3 py-1 text-xs font-semibold text-pastel-sage-ink">
+            <MatIcon name="spa" size={14} />
+            <span>{badge.title}</span>
+          </span>
+        </div>
+
+        <div className="mt-4 grid grid-cols-3 gap-2.5">
+          <div className="rounded-2xl bg-canvas p-3.5">
+            <div className="text-[11px] text-muted">Keluarga Terbantu</div>
+            <div className="mt-1 text-xl font-bold tabular-nums text-ink">
+              {info?.total_signups_helped ?? 0}
+            </div>
+          </div>
+          <div className="rounded-2xl bg-canvas p-3.5">
+            <div className="text-[11px] text-muted">Upgrade Lifetime</div>
+            <div className="mt-1 text-xl font-bold tabular-nums text-ink">
+              {info?.total_lifetime_referrals ?? 0}
+            </div>
+          </div>
+          <div className="rounded-2xl bg-canvas p-3.5">
+            <div className="text-[11px] text-muted">Total Apresiasi</div>
+            <div className="mt-1 text-lg font-bold tabular-nums text-income">
+              {formatIdr(info?.total_appreciation_idr ?? 0)}
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+          <div className="flex h-11 flex-1 items-center justify-between gap-2 rounded-xl border border-line bg-canvas px-3.5">
+            <span className="truncate font-mono text-xs text-ink">{shareUrl}</span>
+            <button
+              type="button"
+              onClick={() => void handleCopySyiar()}
+              className="shrink-0 text-xs font-semibold text-accent hover:underline"
+            >
+              {copiedSyiar ? 'Tersalin' : 'Salin'}
+            </button>
+          </div>
+          <a
+            href={buildWhatsAppSyiarUrl(referralCode, user?.display_name)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="tactile inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-income px-5 text-xs font-semibold text-white"
+          >
+            <MatIcon name="share" size={16} />
+            <span>Bagikan via WhatsApp</span>
+          </a>
+        </div>
+      </section>
+    </div>
+  );
+}

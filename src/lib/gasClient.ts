@@ -1656,7 +1656,7 @@ async function runLocalSimulation<TData>(
 
   return fail('ERR_UNKNOWN_ACTION', `Action tidak dikenal: ${action}`);
 }
-export type DevSandboxRole = 'ADMIN' | 'MEMBER' | 'ANAK';
+export type DevSandboxRole = 'SUPER_ADMIN' | 'ADMIN' | 'MEMBER' | 'ANAK';
 
 export function isDevSandboxToken(token: string | null | undefined): boolean {
   return Boolean(token && token.startsWith('sim_tok_'));
@@ -1671,8 +1671,28 @@ export function createDevSandboxSession(role: DevSandboxRole = 'ADMIN'): {
   const target = simState.users.find((u) => u.user_id === userId) || simState.users[0];
   simState.currentUserId = target.user_id;
   target.last_login_at = new Date().toISOString();
+
+  if (role === 'SUPER_ADMIN') {
+    return {
+      token: `sim_tok_super_admin`,
+      user: {
+        ...target,
+        user_id: 'sim_super_admin_00',
+        display_name: 'Owner Sakuruma (Super Admin)',
+        role: 'ADMIN',
+        platform_role: 'SUPER_ADMIN',
+        family_role: 'KEPALA_KELUARGA',
+      },
+    };
+  }
+
   return {
     token: `sim_tok_${target.user_id}`,
-    user: { ...target },
+    user: {
+      ...target,
+      platform_role: 'USER',
+      family_role:
+        role === 'ANAK' ? 'ANAK' : role === 'MEMBER' ? 'ISTRI' : 'KEPALA_KELUARGA',
+    },
   };
 }

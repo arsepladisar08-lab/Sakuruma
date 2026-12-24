@@ -18,12 +18,24 @@ import { SakurumaLogo } from '../components/ui/SakurumaLogo';
 import { MatIcon, PocketWalletIllustration } from '../components/ui/StitchGraphics';
 import { SegmentedTabs } from '../components/ui/MotionPrimitives';
 import { PWAInstallButton } from '../components/pwa/PwaControls';
+import {
+  EXPERIENCE_LEVELS,
+  LIFE_PHASE_OPTIONS,
+  clearCachedUserJourney,
+  createInitialJourneyState,
+  writeCachedUserJourney,
+  type ExperienceLevel,
+  type LifePhase,
+} from '../lib/journeyStore';
 
 export function LoginPage() {
   const { loginSuccess, showToast, theme, toggleTheme } = useApp();
   const [devModalOpen, setDevModalOpen] = useState(false);
   const [devPassInput, setDevPassInput] = useState('');
   const [devError, setDevError] = useState<string | null>(null);
+  const [devFlowMode, setDevFlowMode] = useState<'onboarding' | 'dashboard'>('onboarding');
+  const [devPhase, setDevPhase] = useState<LifePhase>('NEWLYWED');
+  const [devLevel, setDevLevel] = useState<ExperienceLevel>(1);
   const logoTapRef = useRef<{ count: number; lastTs: number }>({ count: 0, lastTs: 0 });
   const requiredDevKey = (import.meta.env.VITE_DEV_BYPASS_KEY || '').trim();
   const devSandboxEnabled = isDevSandboxAllowed(Boolean(import.meta.env.PROD), requiredDevKey);
@@ -77,11 +89,24 @@ export function LoginPage() {
       return;
     }
     const { token, user } = createDevSandboxSession(role);
+    if (role !== 'ANAK') {
+      if (devFlowMode === 'onboarding') {
+        clearCachedUserJourney(user.user_id);
+      } else {
+        writeCachedUserJourney(user.user_id, createInitialJourneyState(devPhase, devLevel));
+      }
+    }
     setDevModalOpen(false);
     setDevPassInput('');
     setDevError(null);
     loginSuccess(token, user);
-    showToast(`Mode Developer Sandbox aktif (${user.display_name}). Data simulasi lokal.`, 'info');
+    const flowDesc =
+      role === 'ANAK'
+        ? 'Mode Anak'
+        : devFlowMode === 'onboarding'
+        ? 'Alur Pra-Onboarding Baru'
+        : `${devPhase} · Lv.${devLevel}`;
+    showToast(`Developer Sandbox: ${user.display_name} (${flowDesc}).`, 'info');
   };
 
   const [authTab, setAuthTab] = useState<'login' | 'signup'>(pendingInviteCode ? 'signup' : 'login');
@@ -564,13 +589,79 @@ export function LoginPage() {
               </p>
             )}
 
+            {/* Skenario Alur Baru (Pra-Onboarding vs Langsung Dasbor) */}
+            <div className="mt-4 space-y-2.5 rounded-xl border border-line/70 bg-canvas/80 p-3">
+              <div className="text-[11px] font-semibold text-muted">Skenario Alur Journey</div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setDevFlowMode('onboarding')}
+                  className={`h-9 rounded-lg text-[11px] font-semibold transition-colors ${
+                    devFlowMode === 'onboarding'
+                      ? 'bg-accent text-accent-on'
+                      : 'bg-surface text-muted hover:text-ink'
+                  }`}
+                >
+                  Pra-Onboarding Baru
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDevFlowMode('dashboard')}
+                  className={`h-9 rounded-lg text-[11px] font-semibold transition-colors ${
+                    devFlowMode === 'dashboard'
+                      ? 'bg-accent text-accent-on'
+                      : 'bg-surface text-muted hover:text-ink'
+                  }`}
+                >
+                  Langsung Dasbor
+                </button>
+              </div>
+
+              {devFlowMode === 'dashboard' && (
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <select
+                    aria-label="Fase Hidup Simulasi"
+                    value={devPhase}
+                    onChange={(e) => setDevPhase(e.target.value as LifePhase)}
+                    className="h-9 rounded-lg border border-line bg-surface px-2 text-[11px] font-medium text-ink focus:border-accent"
+                  >
+                    {LIFE_PHASE_OPTIONS.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.title}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Level Simulasi"
+                    value={devLevel}
+                    onChange={(e) => setDevLevel(Number(e.target.value) as ExperienceLevel)}
+                    className="h-9 rounded-lg border border-line bg-surface px-2 text-[11px] font-medium text-ink focus:border-accent"
+                  >
+                    {EXPERIENCE_LEVELS.map((lv) => (
+                      <option key={lv.level} value={lv.level}>
+                        Lv.{lv.level} — {lv.badge}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+
             <div className="mt-4 flex flex-col gap-2">
               <button
                 type="button"
-                onClick={() => handleEnterDevSandbox('ADMIN')}
+                onClick={() => handleEnterDevSandbox('SUPER_ADMIN')}
                 className="tactile inline-flex min-h-[42px] w-full items-center justify-between rounded-xl bg-accent px-3.5 text-xs font-semibold text-accent-on"
               >
-                <span>Masuk sebagai Kepala Keluarga (Admin)</span>
+                <span>Owner Sakuruma (Super Admin)</span>
+                <MatIcon name="shield" size={16} />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleEnterDevSandbox('ADMIN')}
+                className="tactile inline-flex min-h-[42px] w-full items-center justify-between rounded-xl border border-line bg-canvas px-3.5 text-xs font-semibold text-ink hover:bg-elevated"
+              >
+                <span>Kepala Keluarga (Admin)</span>
                 <MatIcon name="arrow_forward" size={16} />
               </button>
               <button
@@ -578,7 +669,7 @@ export function LoginPage() {
                 onClick={() => handleEnterDevSandbox('MEMBER')}
                 className="tactile inline-flex min-h-[42px] w-full items-center justify-between rounded-xl border border-line bg-canvas px-3.5 text-xs font-semibold text-ink hover:bg-elevated"
               >
-                <span>Masuk sebagai Pasangan (Istri)</span>
+                <span>Pasangan (Istri / Member)</span>
                 <MatIcon name="arrow_forward" size={16} />
               </button>
               <button
@@ -586,7 +677,7 @@ export function LoginPage() {
                 onClick={() => handleEnterDevSandbox('ANAK')}
                 className="tactile inline-flex min-h-[42px] w-full items-center justify-between rounded-xl border border-line bg-canvas px-3.5 text-xs font-semibold text-ink hover:bg-elevated"
               >
-                <span>Masuk sebagai Anak</span>
+                <span>Anak (Mode Terbatas)</span>
                 <MatIcon name="arrow_forward" size={16} />
               </button>
             </div>

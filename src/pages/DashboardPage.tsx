@@ -33,6 +33,12 @@ import { SwipeableCardStack } from '../components/ui/SwipeableCardStack';
 import { CashflowAreaChart, CategoryDonutChart } from '../components/charts/FinanceCharts';
 import { SafeToSpendAndQuickEntry } from '../components/dashboard/SafeToSpendAndQuickEntry';
 import { JourneyQuestCard } from '../components/dashboard/JourneyQuestCard';
+import { MonthlyRitualAndBerkahCard } from '../components/dashboard/MonthlyRitualAndBerkahCard';
+import { CalmInsightsStrip } from '../components/dashboard/CalmInsightsStrip';
+import { SyiarAchievementCardModal } from '../components/dashboard/SyiarAchievementCardModal';
+import { openPrintableMonthlyReport } from '../lib/monthlyReportPrint';
+import { readLocalRitualNote } from '../lib/monthlyRitual';
+import { EXPERIENCE_LEVELS, LIFE_PHASE_OPTIONS } from '../lib/journeyStore';
 import {
   EASE_PREMIUM,
   SPRING_SNAPPY,
@@ -56,6 +62,8 @@ export function DashboardPage() {
     openQuickEntry,
     maskAmounts,
     toggleMaskAmounts,
+    journey,
+    showToast,
     syncJourneySignals,
   } = useApp();
 
@@ -81,6 +89,7 @@ export function DashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [goalIdx, setGoalIdx] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [syiarCardOpen, setSyiarCardOpen] = useState(false);
 
   const load = async () => {
     const cached = getCachedGas<DashboardSummaryData>('dashboard.summary', { month_key: monthKey });
@@ -436,6 +445,18 @@ export function DashboardPage() {
             onTransactionSaved={() => void load()}
           />
           <JourneyQuestCard />
+          <MonthlyRitualAndBerkahCard
+            monthIncomeIdr={data.total_income}
+            monthExpenseIdr={data.total_expense}
+            totalLiquidBalanceIdr={(data.wallets || []).reduce((acc, w) => acc + w.current_balance, 0)}
+          />
+          <CalmInsightsStrip
+            transactions={allTransactions}
+            budgets={data.budgets || []}
+            totalIncome={data.total_income}
+            totalExpense={data.total_expense}
+            ritualDoneThisMonth={Boolean(readLocalRitualNote(user?.family_id || 'local', monthKey)?.gratitude_note || readLocalRitualNote(user?.family_id || 'local', monthKey)?.next_focus_note)}
+          />
         </>
       )}
 
@@ -1203,6 +1224,53 @@ export function DashboardPage() {
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
+                    onClick={() => {
+                      const phaseObj =
+                        LIFE_PHASE_OPTIONS.find((p) => p.id === (journey?.life_phase || 'NEWLYWED')) ||
+                        LIFE_PHASE_OPTIONS[1];
+                      const lvlObj =
+                        EXPERIENCE_LEVELS.find((l) => l.level === (journey?.current_level || 1)) ||
+                        EXPERIENCE_LEVELS[0];
+                      const ok = openPrintableMonthlyReport({
+                        familyName: user?.family_name || 'Rumah Sakuruma',
+                        monthLabel,
+                        lifePhaseLabel: phaseObj.title,
+                        levelLabel: `Lv.${lvlObj.level} · ${lvlObj.badge}`,
+                        totalIncome: data.total_income,
+                        totalExpense: data.total_expense,
+                        topCategories: (report.topCategories || []).map((c) => ({
+                          label: c.label,
+                          amount: c.amount,
+                          percent: c.percent,
+                        })),
+                        wallets: data.wallets || [],
+                        goals: data.goals || [],
+                        ritualNote: readLocalRitualNote(user?.family_id || 'local', monthKey),
+                      });
+                      if (!ok) {
+                        showToast('Izinkan pop-up browser untuk membuka versi cetak PDF.', 'info');
+                      }
+                    }}
+                    className="tactile inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-full border border-line text-xs font-semibold text-ink hover:bg-elevated"
+                  >
+                    <MatIcon name="print" size={16} />
+                    <span>Cetak / PDF</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReportModalOpen(false);
+                      setSyiarCardOpen(true);
+                    }}
+                    className="tactile inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-full border border-line text-xs font-semibold text-ink hover:bg-elevated"
+                  >
+                    <MatIcon name="auto_awesome" size={16} className="text-accent" />
+                    <span>Kartu Syiar PNG</span>
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
                     onClick={() => setReportModalOpen(false)}
                     className="tactile min-h-[44px] rounded-full border border-line text-sm font-semibold text-ink hover:bg-elevated"
                   >
@@ -1223,6 +1291,18 @@ export function DashboardPage() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      <SyiarAchievementCardModal
+        open={syiarCardOpen}
+        onClose={() => setSyiarCardOpen(false)}
+        monthLabel={monthLabel}
+        txCountThisMonth={allTransactions.length}
+        ritualCompleted={Boolean(
+          readLocalRitualNote(user?.family_id || 'local', monthKey)?.gratitude_note ||
+            readLocalRitualNote(user?.family_id || 'local', monthKey)?.next_focus_note
+        )}
+        initialGratitudeQuote={readLocalRitualNote(user?.family_id || 'local', monthKey)?.gratitude_note || ''}
+      />
     </div>
   );
 }

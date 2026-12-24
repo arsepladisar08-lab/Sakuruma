@@ -13,7 +13,9 @@ import {
 import { MatIcon } from '../components/ui/StitchGraphics';
 import { AccountPasswordCard } from '../components/security/AccountPasswordCard';
 import { AdminGameTopicsPanel } from '../components/security/AdminGameTopicsPanel';
+import { SuperAdminLicensePanel } from '../components/security/SuperAdminLicensePanel';
 import { SmartIntegrationsCard } from '../components/integrations/SmartIntegrationsCard';
+import { LifePhaseAndLifetimePanel } from '../components/settings/LifePhaseAndLifetimePanel';
 import { getCachedGas } from '../lib/gasClient';
 import type { AppConfigData } from '../types/contract';
 import {
@@ -381,6 +383,8 @@ export default function StorageAndAccessPage() {
           </div>
         </section>
       )}
+
+      {isSuperAdmin && <SuperAdminLicensePanel />}
 
       {isSuperAdmin && <AdminGameTopicsPanel />}
 
@@ -801,6 +805,9 @@ export default function StorageAndAccessPage() {
           </ul>
         )}
       </section>
+
+      {/* Fase 2 v3.0: Ganti Fase Hidup, Lisensi Lifetime, & Program Apresiasi Syiar */}
+      <LifePhaseAndLifetimePanel />
     </div>
   );
 }

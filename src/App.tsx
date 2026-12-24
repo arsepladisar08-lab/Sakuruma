@@ -11,6 +11,7 @@ import { JourneyOnboardingPage } from './pages/JourneyOnboardingPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { EASE_PREMIUM } from './components/ui/MotionPrimitives';
 import { extractInviteCodeFromSearch, savePendingInviteCode } from './lib/inviteLink';
+import { captureReferralFromUrl } from './lib/lifetimeAndSyiar';
 
 // cloudflare_prod: Lazy-load secondary tabs & public landing page for optimal bundle splitting
 const LandingPage = lazy(() => import('./pages/LandingPage'));
@@ -30,6 +31,7 @@ function shouldBypassLandingInitially(): boolean {
   if (typeof window === 'undefined') return true;
   const search = window.location.search || '';
   const hash = window.location.hash || '';
+  captureReferralFromUrl();
   const inviteFromUrl = extractInviteCodeFromSearch(search);
   if (inviteFromUrl) {
     savePendingInviteCode(inviteFromUrl);

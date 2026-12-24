@@ -42,6 +42,7 @@ import {
   type LiveProgressSignals,
   type UserJourneyState,
 } from '../lib/journeyStore';
+import { applyPendingReferralAttribution } from '../lib/lifetimeAndSyiar';
 
 export type ThemeMode = 'light' | 'dark';
 export type NavTab = 'dashboard' | 'transactions' | 'drafts' | 'wallets' | 'budgets' | 'goals' | 'calendar' | 'maintenance' | 'couple' | 'family' | 'storage' | 'settings';
@@ -261,6 +262,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setToast((curr) => (curr?.id === id ? null : curr));
     }, 3600);
   }, []);
+
+  useEffect(() => {
+    if (!user?.family_id) return;
+    void applyPendingReferralAttribution();
+  }, [user?.family_id]);
 
   const triggerRefresh = useCallback(() => {
     setRefreshTick((t) => t + 1);

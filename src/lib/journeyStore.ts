@@ -376,9 +376,22 @@ export function writeCachedUserJourney(userId: string, state: UserJourneyState):
   }
 }
 
+export function clearCachedUserJourney(userId: string): void {
+  if (!userId || typeof localStorage === 'undefined') return;
+  try {
+    localStorage.removeItem(`${JOURNEY_STORAGE_PREFIX}${userId}`);
+  } catch {
+    // Abaikan error localStorage
+  }
+}
+
+export function isSandboxJourneyUser(userId: string): boolean {
+  return !userId || userId.startsWith('sim_') || userId.startsWith('usr_');
+}
+
 export async function loadUserJourney(userId: string): Promise<UserJourneyState | null> {
   const cached = readCachedUserJourney(userId);
-  if (!userId || userId.startsWith('sim_')) return cached;
+  if (isSandboxJourneyUser(userId)) return cached;
 
   try {
     const { data, error } = await supabase
@@ -407,7 +420,7 @@ export async function loadUserJourney(userId: string): Promise<UserJourneyState 
 
 export async function saveUserJourney(userId: string, state: UserJourneyState): Promise<void> {
   writeCachedUserJourney(userId, state);
-  if (!userId || userId.startsWith('sim_')) return;
+  if (isSandboxJourneyUser(userId)) return;
 
   try {
     await supabase.from('user_journey_state').upsert({
