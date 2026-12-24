@@ -18,40 +18,6 @@ import { SakurumaLogo } from '../components/ui/SakurumaLogo';
 import { MatIcon, PocketWalletIllustration } from '../components/ui/StitchGraphics';
 import { SegmentedTabs } from '../components/ui/MotionPrimitives';
 import { PWAInstallButton } from '../components/pwa/PwaControls';
-import { AutoCycleCardStack, type AutoCycleCardItem } from '../components/ui/AutoCycleCardStack';
-
-const LOGIN_HIGHLIGHT_CARDS: AutoCycleCardItem[] = [
-  {
-    id: 'pos-bersama',
-    icon: 'account_balance_wallet',
-    badge: 'Terpisah tapi Transparan',
-    title: 'Pos Bersama & Pribadi',
-    description: 'Pisahkan belanja rumah, jajan pribadi, hingga tabungan anak dengan rapi tanpa saling ganggu.',
-    accentBgClass: 'border-pastel-peach-line bg-pastel-peach',
-    accentTextClass: 'text-pastel-peach-ink',
-    layerSurfaceClass: 'border-pastel-peach-line bg-pastel-peach/65',
-  },
-  {
-    id: 'mode-uji-coba',
-    icon: 'bolt',
-    badge: 'Mulai dalam 30 Detik',
-    title: 'Mode Uji Coba Cepat',
-    description: 'Coba gratis tanpa setup (100 transaksi), lalu sambungkan ke Google Drive pribadi dengan 1 klik kapan saja.',
-    accentBgClass: 'border-pastel-sage-line bg-pastel-sage',
-    accentTextClass: 'text-pastel-sage-ink',
-    layerSurfaceClass: 'border-pastel-sage-line bg-pastel-sage/65',
-  },
-  {
-    id: 'struk-drive',
-    icon: 'receipt_long',
-    badge: 'Data Milik Keluarga',
-    title: 'Struk Drive Privat',
-    description: 'Simpan foto struk di Google Drive sendiri & lindungi akses cepat di perangkat bersama dengan PIN 6 digit.',
-    accentBgClass: 'border-pastel-sky-line bg-pastel-sky',
-    accentTextClass: 'text-pastel-sky-ink',
-    layerSurfaceClass: 'border-pastel-sky-line bg-pastel-sky/65',
-  },
-];
 
 export function LoginPage() {
   const { loginSuccess, showToast, theme, toggleTheme } = useApp();
@@ -89,7 +55,7 @@ export function LoginPage() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [devSandboxEnabled]);
 
   const handleLogoSecretTap = () => {
     if (!devSandboxEnabled) return;
@@ -246,91 +212,100 @@ export function LoginPage() {
   };
 
   return (
-    <div className="pwa-safe-top pwa-safe-bottom relative grid min-h-[100dvh] w-full grid-cols-1 bg-canvas text-ink lg:grid-cols-12">
-      {/* Top-right PWA Install (browser only) + Light/Dark Theme Switcher */}
-      <div className="pwa-safe-top fixed right-3 top-3 z-30 flex items-center gap-2 lg:right-4 lg:top-4">
-        <PWAInstallButton />
-        <button
-          type="button"
-          onClick={(e) => toggleTheme(e)}
-          aria-label={theme === 'dark' ? 'Ganti ke mode terang' : 'Ganti ke mode gelap'}
-          className="tactile inline-flex h-[44px] w-[44px] items-center justify-center rounded-full border border-line bg-surface text-ink shadow-sm transition-colors hover:bg-accent-soft hover:text-accent"
-        >
-          <MatIcon name={theme === 'dark' ? 'light_mode' : 'dark_mode'} size={20} />
-        </button>
+    <div className="pwa-safe-top pwa-safe-bottom relative flex min-h-[100dvh] w-full flex-col overflow-x-hidden bg-canvas text-ink">
+      {/* Whisper-subtle morning sunlight warmth on warm paper */}
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
+        <div className="absolute -left-32 -top-32 h-[28rem] w-[28rem] rounded-full bg-accent/[0.045] blur-3xl dark:bg-accent/[0.07]" />
+        <div className="absolute -bottom-32 -right-24 h-[24rem] w-[24rem] rounded-full bg-pastel-sage/20 blur-3xl dark:bg-pastel-sage/10" />
       </div>
 
-      {/* Left Panel: Warm Editorial Showcase */}
-      <section className="bg-dot-warm relative flex flex-col justify-between overflow-hidden border-b border-line bg-elevated/60 px-4 pb-5 pt-6 lg:col-span-7 lg:border-b-0 lg:border-r lg:px-12 lg:py-12">
-        <div className="relative z-10 flex items-center gap-2.5 pr-12 lg:gap-3 lg:pr-0">
-          <div
-            onClick={handleLogoSecretTap}
-            className="flex h-10 w-10 shrink-0 cursor-default select-none items-center justify-center rounded-2xl bg-accent text-accent-on shadow-sm lg:h-11 lg:w-11"
+      {/* Ultra-Minimal Frameless Top Bar */}
+      <header className="relative z-20 mx-auto flex w-full max-w-5xl items-center justify-between px-6 pt-6 sm:px-10 sm:pt-8">
+        <div
+          onClick={handleLogoSecretTap}
+          className="flex cursor-default select-none items-center gap-2.5"
+        >
+          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-accent text-accent-on">
+            <SakurumaLogo className="h-4 w-4" />
+          </span>
+          <span className="text-[15px] font-bold tracking-[-0.02em] text-ink">Sakuruma</span>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <PWAInstallButton />
+          <button
+            type="button"
+            onClick={(e) => toggleTheme(e)}
+            aria-label={theme === 'dark' ? 'Ganti ke mode terang' : 'Ganti ke mode gelap'}
+            className="tactile inline-flex h-9 w-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-elevated/80 hover:text-ink"
           >
-            <SakurumaLogo className="h-5 w-5 lg:h-6 lg:w-6" />
-          </div>
-          <div className="flex flex-col">
-            <span className="text-base font-semibold tracking-tight text-ink lg:text-lg">
-              Sakuruma
-            </span>
-            <span className="text-[11px] font-medium text-muted lg:text-xs">
-              Ruang Keuangan Pribadi &amp; Keluarga Serumah
-            </span>
-          </div>
+            <MatIcon name={theme === 'dark' ? 'light_mode' : 'dark_mode'} size={18} />
+          </button>
         </div>
+      </header>
 
-        <div className="relative z-10 mt-3 flex max-w-xl flex-col gap-3 lg:my-auto lg:gap-6">
-          <div className="flex items-center justify-between gap-3 lg:gap-4">
-            <div className="flex min-w-0 flex-1 flex-col gap-2 lg:gap-3">
-              <h1 className="text-[28px] font-bold leading-[36px] tracking-tight text-ink lg:text-[40px] lg:leading-[48px]">
-                Tenang bareng, tercatat rapi di rumah sendiri.
-              </h1>
-            </div>
-
-            <div
-              className="flex shrink-0 items-center justify-center rounded-2xl border border-dark-outline-variant bg-dark-surface p-2 shadow-sm lg:hidden"
-              aria-hidden="true"
-            >
-              <PocketWalletIllustration width={64} height={52} />
-            </div>
-
-            <div
-              className="hidden shrink-0 items-center justify-center rounded-2xl border border-dark-outline-variant bg-dark-surface p-3 shadow-sm xl:flex"
-              aria-hidden="true"
-            >
-              <PocketWalletIllustration width={108} height={88} />
-            </div>
+      {/* Main Frameless Full-Screen Canvas: Editorial Welcome + Quiet Auth */}
+      <main className="relative z-10 mx-auto grid w-full max-w-5xl flex-1 grid-cols-1 items-center gap-10 px-6 py-8 sm:px-10 lg:grid-cols-12 lg:gap-16 lg:py-12">
+        {/* Editorial Welcome — Pure Typography, Generous Space, Authentic Identity */}
+        <section className="flex flex-col justify-center lg:col-span-6 lg:pr-4">
+          <div className="mb-6 hidden lg:block" aria-hidden="true">
+            <PocketWalletIllustration width={64} height={52} />
           </div>
 
-          <AutoCycleCardStack
-            items={LOGIN_HIGHLIGHT_CARDS}
-            intervalMs={5500}
-            className="pt-1"
-            ariaLabel="Sorotan keunggulan Sakuruma"
-          />
-        </div>
-      </section>
+          <h1 className="text-[32px] font-bold leading-[1.14] tracking-[-0.03em] text-ink sm:text-[42px] lg:text-[46px]">
+            Tenang bareng,
+            <br />
+            tercatat rapi{' '}
+            <span className="text-accent">di rumah sendiri.</span>
+          </h1>
 
-      {/* Right Panel: Single-Door Auth Card */}
-      <section className="flex items-start justify-center px-4 py-5 lg:col-span-5 lg:items-center lg:px-10 lg:py-8">
-        <main className="animate-page-enter flex w-full max-w-[390px] flex-col gap-4 py-2">
+          <p className="mt-4 max-w-md text-[14px] leading-[1.65] text-muted sm:text-[15px]">
+            Ruang keuangan pribadi dan keluarga yang menyesuaikan fase hidupmu—sederhana sejak hari
+            pertama, dengan kendali penuh di Google Drive milik sendiri.
+          </p>
+
+          <p className="mt-7 hidden text-xs font-medium tracking-wide text-muted/75 lg:block">
+            Gratis selamanya &nbsp;·&nbsp; Tanpa iklan &nbsp;·&nbsp; 100% data milikmu
+          </p>
+        </section>
+
+        {/* Quiet Auth Column — Zero Outer Box, Zero Redundant Headings */}
+        <section className="animate-page-enter mx-auto flex w-full max-w-[368px] flex-col gap-5 lg:col-span-6 lg:ml-auto lg:mr-0">
           {pendingInviteCode && (
-            <div className="flex items-start gap-2.5 rounded-2xl border border-pastel-sage-line bg-pastel-sage/60 px-3.5 py-3 text-xs text-pastel-sage-ink">
-              <MatIcon name="home_work" size={18} className="mt-0.5 shrink-0" />
+            <div className="flex items-start gap-2.5 rounded-2xl bg-pastel-sage/55 px-4 py-3 text-xs text-pastel-sage-ink">
+              <MatIcon name="home_work" size={17} className="mt-0.5 shrink-0" />
               <div className="space-y-0.5">
-                <p className="font-bold">
+                <p className="font-semibold">
                   {invitedFamilyName
                     ? `Undangan bergabung ke ${invitedFamilyName}`
-                    : 'Anda membuka Tautan Undangan Keluarga'}
+                    : 'Tautan Undangan Keluarga aktif'}
                 </p>
-                <p className="text-[11px] opacity-90">
-                  Kode <strong className="font-mono">{pendingInviteCode}</strong> sudah tersimpan dan otomatis terisi setelah Anda daftar atau masuk.
+                <p className="text-[11px] opacity-85">
+                  Kode <strong className="font-mono">{pendingInviteCode}</strong> otomatis terisi
+                  setelah masuk atau daftar.
                 </p>
               </div>
             </div>
           )}
 
-          {!resetMode && (
+          {resetMode ? (
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="text-lg font-bold tracking-[-0.02em] text-ink">
+                Atur Ulang Kata Sandi
+              </h2>
+              <button
+                type="button"
+                onClick={() => {
+                  setResetMode(false);
+                  setError(null);
+                  setInfo(null);
+                }}
+                className="text-xs font-semibold text-accent hover:underline"
+              >
+                Kembali
+              </button>
+            </div>
+          ) : (
             <SegmentedTabs
               value={authTab}
               onChange={(next) => {
@@ -341,60 +316,37 @@ export function LoginPage() {
               }}
               layoutId="login-mode-pill"
               ariaLabel="Pilih mode masuk atau daftar"
-              className="w-full bg-elevated"
+              className="w-full bg-elevated/75"
               activePillClass="bg-surface shadow-sm"
               activeTextClass="text-ink"
               options={[
                 { id: 'login', label: 'Masuk' },
-                { id: 'signup', label: 'Daftar Akun' },
+                { id: 'signup', label: 'Daftar' },
               ]}
             />
           )}
 
-          <div className="flex items-center justify-between">
-            <h2 className="text-xl font-bold tracking-tight text-ink sm:text-[24px] sm:leading-8">
-              {resetMode
-                ? 'Atur Ulang Kata Sandi'
-                : isSignup
-                ? 'Buat Akun Baru'
-                : 'Selamat Datang'}
-            </h2>
-            {resetMode && (
-              <button
-                type="button"
-                onClick={() => {
-                  setResetMode(false);
-                  setError(null);
-                  setInfo(null);
-                }}
-                className="text-xs font-semibold text-accent hover:underline"
-              >
-                Kembali Masuk
-              </button>
-            )}
-          </div>
-
           <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-3.5" noValidate>
             {isSignup && !resetMode && (
               <div className="flex flex-col gap-1.5">
-                <label htmlFor="auth-name" className="text-xs font-semibold text-muted">
+                <label htmlFor="auth-name" className="text-xs font-medium text-muted">
                   Nama Panggilan
                 </label>
                 <input
                   id="auth-name"
                   type="text"
                   autoComplete="name"
-                  placeholder="Contoh: Budi Santoso"
+                  placeholder="Contoh: Budi"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  className="min-h-[48px] w-full rounded-xl border border-line bg-surface px-3.5 text-sm text-ink transition focus:border-accent"
+                  className="h-12 w-full rounded-xl border border-line/75 bg-surface/85 px-4 text-sm text-ink placeholder:text-muted/55 transition focus:border-accent focus:bg-surface"
                   required
                 />
               </div>
             )}
 
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="auth-email" className="text-xs font-semibold text-muted">
+              <label htmlFor="auth-email" className="text-xs font-medium text-muted">
                 Email
               </label>
               <input
@@ -404,7 +356,7 @@ export function LoginPage() {
                 placeholder="nama@email.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="min-h-[48px] w-full rounded-xl border border-line bg-surface px-3.5 text-sm text-ink transition focus:border-accent"
+                className="h-12 w-full rounded-xl border border-line/75 bg-surface/85 px-4 text-sm text-ink placeholder:text-muted/55 transition focus:border-accent focus:bg-surface"
                 required
               />
             </div>
@@ -412,7 +364,7 @@ export function LoginPage() {
             {!resetMode && (
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-center justify-between">
-                  <label htmlFor="auth-pass" className="text-xs font-semibold text-muted">
+                  <label htmlFor="auth-pass" className="text-xs font-medium text-muted">
                     Kata Sandi
                   </label>
                   {!isSignup && (
@@ -423,9 +375,9 @@ export function LoginPage() {
                         setError(null);
                         setInfo(null);
                       }}
-                      className="text-[11px] font-semibold text-accent hover:underline"
+                      className="text-[11px] font-medium text-muted transition-colors hover:text-accent"
                     >
-                      Lupa Kata Sandi?
+                      Lupa sandi?
                     </button>
                   )}
                 </div>
@@ -435,19 +387,19 @@ export function LoginPage() {
                     type={showPass ? 'text' : 'password'}
                     autoComplete={isSignup ? 'new-password' : 'current-password'}
                     minLength={6}
-                    placeholder={isSignup ? 'Minimal 6 karakter' : 'Masukkan kata sandi'}
+                    placeholder={isSignup ? 'Minimal 6 karakter' : '••••••••'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="min-h-[48px] w-full rounded-xl border border-line bg-surface py-2.5 pl-3.5 pr-11 text-sm text-ink transition focus:border-accent"
+                    className="h-12 w-full rounded-xl border border-line/75 bg-surface/85 py-2.5 pl-4 pr-11 text-sm text-ink placeholder:text-muted/55 transition focus:border-accent focus:bg-surface"
                     required
                   />
                   <button
                     type="button"
                     onClick={() => setShowPass((v) => !v)}
                     aria-label={showPass ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
-                    className="absolute right-1.5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-muted hover:text-ink"
+                    className="absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-muted/80 hover:text-ink"
                   >
-                    <MatIcon name={showPass ? 'visibility_off' : 'visibility'} size={20} />
+                    <MatIcon name={showPass ? 'visibility_off' : 'visibility'} size={18} />
                   </button>
                 </div>
               </div>
@@ -455,7 +407,7 @@ export function LoginPage() {
 
             {isSignup && !resetMode && (
               <div className="flex flex-col gap-1.5">
-                <label htmlFor="auth-pass-confirm" className="text-xs font-semibold text-muted">
+                <label htmlFor="auth-pass-confirm" className="text-xs font-medium text-muted">
                   Ulangi Kata Sandi
                 </label>
                 <input
@@ -466,7 +418,7 @@ export function LoginPage() {
                   placeholder="Ketik ulang kata sandi"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="min-h-[48px] w-full rounded-xl border border-line bg-surface px-3.5 text-sm text-ink transition focus:border-accent"
+                  className="h-12 w-full rounded-xl border border-line/75 bg-surface/85 px-4 text-sm text-ink placeholder:text-muted/55 transition focus:border-accent focus:bg-surface"
                   required
                 />
               </div>
@@ -475,7 +427,7 @@ export function LoginPage() {
             {error && (
               <div
                 role="alert"
-                className="animate-pin-shake rounded-xl bg-expense-soft px-3.5 py-2.5 text-xs font-semibold text-expense"
+                className="animate-pin-shake rounded-xl bg-expense-soft px-3.5 py-2.5 text-xs font-medium text-expense"
               >
                 {error}
               </div>
@@ -484,7 +436,7 @@ export function LoginPage() {
             {info && (
               <div
                 role="status"
-                className="rounded-xl bg-income-soft px-3.5 py-2.5 text-xs font-semibold text-income"
+                className="rounded-xl bg-income-soft px-3.5 py-2.5 text-xs font-medium text-income"
               >
                 {info}
               </div>
@@ -495,7 +447,7 @@ export function LoginPage() {
                 type="button"
                 disabled={resending}
                 onClick={() => void handleResendConfirmation()}
-                className="tactile inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-line bg-elevated px-3 text-xs font-semibold text-ink hover:bg-accent-soft hover:text-accent disabled:opacity-50"
+                className="tactile inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-elevated px-3 text-xs font-semibold text-ink hover:bg-accent-soft hover:text-accent disabled:opacity-50"
               >
                 <MatIcon name="forward_to_inbox" size={16} />
                 <span>{resending ? 'Mengirim ulang...' : 'Kirim Ulang Email Konfirmasi'}</span>
@@ -505,59 +457,56 @@ export function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="tactile mt-1 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-accent-on shadow-sm transition-opacity hover:opacity-95 disabled:opacity-50"
+              className="tactile mt-1.5 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-accent px-6 text-sm font-semibold text-accent-on transition-opacity hover:opacity-95 disabled:opacity-50"
             >
               <span>
                 {loading
-                  ? 'Memproses akun...'
+                  ? 'Memproses...'
                   : resetMode
-                  ? 'Kirim Tautan Atur Ulang'
+                  ? 'Kirim Tautan'
                   : isSignup
                   ? 'Daftar & Mulai'
                   : 'Masuk'}
               </span>
-              {!loading && <MatIcon name="arrow_forward" size={18} />}
+              {!loading && <MatIcon name="arrow_forward" size={17} />}
             </button>
           </form>
 
           {!resetMode && (
             <>
               <div className="relative flex items-center justify-center">
-                <div className="w-full border-t border-line" />
-                <span className="shrink-0 bg-canvas px-3 text-[11px] font-medium text-muted">
-                  atau
-                </span>
-                <div className="w-full border-t border-line" />
+                <div className="w-full border-t border-line/55" />
+                <span className="shrink-0 bg-canvas px-3 text-[11px] text-muted/80">atau</span>
+                <div className="w-full border-t border-line/55" />
               </div>
 
               <button
                 type="button"
                 disabled={loading}
                 onClick={() => void handleGoogleLogin()}
-                className="tactile inline-flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-full border border-line bg-surface px-4 text-sm font-semibold text-ink transition-colors hover:bg-elevated disabled:opacity-50"
+                className="tactile inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-full border border-line/80 bg-transparent px-4 text-sm font-semibold text-ink transition-colors hover:bg-surface/80 disabled:opacity-50"
               >
-                <MatIcon name="passkey" size={20} className="text-accent" />
+                <MatIcon name="passkey" size={18} className="text-accent" />
                 <span>Lanjutkan dengan Google</span>
               </button>
             </>
           )}
 
-          <p className="pt-1 text-center text-[11px] text-muted">
-            Dengan masuk, Anda menyetujui{' '}
-            <a href="/terms.html" target="_blank" rel="noopener noreferrer" className="font-semibold text-accent hover:underline">
-              Syarat Layanan
-            </a>{' '}
-            dan{' '}
-            <a href="/privacy.html" target="_blank" rel="noopener noreferrer" className="font-semibold text-accent hover:underline">
-              Kebijakan Privasi
-            </a>{' '}
-            Sakuruma.{' '}
-            <a href="/panduan.html" target="_blank" rel="noopener noreferrer" className="font-semibold text-ink underline decoration-line underline-offset-2 hover:text-accent">
-              Baca Panduan
+          <p className="pt-1 text-center text-[11px] text-muted/80">
+            <a href="/terms.html" target="_blank" rel="noopener noreferrer" className="hover:text-ink hover:underline">
+              Syarat
+            </a>
+            {' · '}
+            <a href="/privacy.html" target="_blank" rel="noopener noreferrer" className="hover:text-ink hover:underline">
+              Privasi
+            </a>
+            {' · '}
+            <a href="/panduan.html" target="_blank" rel="noopener noreferrer" className="hover:text-ink hover:underline">
+              Panduan
             </a>
           </p>
-        </main>
-      </section>
+        </section>
+      </main>
 
       {devModalOpen && (
         <div

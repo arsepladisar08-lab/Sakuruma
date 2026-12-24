@@ -31,6 +31,8 @@ import {
 } from '../components/ui/StitchGraphics';
 import { SwipeableCardStack } from '../components/ui/SwipeableCardStack';
 import { CashflowAreaChart, CategoryDonutChart } from '../components/charts/FinanceCharts';
+import { SafeToSpendAndQuickEntry } from '../components/dashboard/SafeToSpendAndQuickEntry';
+import { JourneyQuestCard } from '../components/dashboard/JourneyQuestCard';
 import {
   EASE_PREMIUM,
   SPRING_SNAPPY,
@@ -54,6 +56,7 @@ export function DashboardPage() {
     openQuickEntry,
     maskAmounts,
     toggleMaskAmounts,
+    syncJourneySignals,
   } = useApp();
 
   const isChildRole = user?.family_role === 'ANAK';
@@ -126,6 +129,16 @@ export function DashboardPage() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [reportModalOpen, setReportModalOpen]);
+
+  useEffect(() => {
+    if (!data || isChildRole) return;
+    syncJourneySignals({
+      txCount: monthTxs.length,
+      goalCount: (data.goals || []).length,
+      budgetCount: (data.budgets || []).filter((b) => Number(b.monthly_limit || 0) > 0).length,
+      isDriveConnected: Boolean(user?.spreadsheet_id),
+    });
+  }, [data, monthTxs.length, user?.spreadsheet_id, isChildRole, syncJourneySignals]);
 
   const fullTodayDate = useMemo(() => formatFullIndonesianDate(), []);
   const monthName = useMemo(() => formatMonthNameOnly(monthKey), [monthKey]);
@@ -409,6 +422,22 @@ export function DashboardPage() {
           </button>
         </div>
       </section>
+
+      {/* Fase 1 v2.9: Uang Aman Hari Ini + Catat Cepat 1-Baris + Misi Perjalanan Level */}
+      {!isChildRole && (
+        <>
+          <SafeToSpendAndQuickEntry
+            monthKey={monthKey}
+            totalBudgetLimit={data.total_budget_limit}
+            monthIncome={data.total_income}
+            monthExpense={data.total_expense}
+            liquidBalance={(data.wallets || []).reduce((s, w) => s + w.current_balance, 0)}
+            wallets={data.wallets || []}
+            onTransactionSaved={() => void load()}
+          />
+          <JourneyQuestCard />
+        </>
+      )}
 
       {/* Mobile Compact Inbox Draft Banner (Stitch 1:1) */}
       {!isChildRole && pendingDraftsCount > 0 && (

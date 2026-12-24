@@ -29,6 +29,19 @@ import {
   supabase,
 } from '../lib/supabaseClient';
 import type { AppBootstrapData, ScopeFilter, UserProfile } from '../types/contract';
+import {
+  advanceLevelIfEligible,
+  createInitialJourneyState,
+  evaluateCompletedQuests,
+  isTabUnlockedForJourney,
+  loadUserJourney,
+  readCachedUserJourney,
+  saveUserJourney,
+  type ExperienceLevel,
+  type LifePhase,
+  type LiveProgressSignals,
+  type UserJourneyState,
+} from '../lib/journeyStore';
 
 export type ThemeMode = 'light' | 'dark';
 export type NavTab = 'dashboard' | 'transactions' | 'drafts' | 'wallets' | 'budgets' | 'goals' | 'calendar' | 'maintenance' | 'couple' | 'family' | 'storage' | 'settings';
@@ -80,6 +93,12 @@ interface AppContextValue {
   skipPinSetup: () => void;
   lockAppNow: () => void;
   refreshSupabaseProfile: () => Promise<void>;
+  journey: UserJourneyState | null;
+  journeyLoading: boolean;
+  completeJourneyOnboarding: (phase: LifePhase, level: ExperienceLevel) => Promise<void>;
+  updateLifePhase: (phase: LifePhase) => Promise<void>;
+  syncJourneySignals: (signals: Omit<LiveProgressSignals, 'visitedTabs'>) => void;
+  claimJourneyLevelUp: () => Promise<void>;
   toast: ToastMessage | null;
   showToast: (text: string, tone?: 'success' | 'error' | 'info') => void;
 }
@@ -93,7 +112,11 @@ const SIDEBAR_PREF_KEY = 'sakuruma_sidebar_collapsed';
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
+  const [activeTab, setActiveTabState] = useState<NavTab>('dashboard');
+  const [journey, setJourney] = useState<UserJourneyState | null>(null);
+  const [journeyLoading, setJourneyLoading] = useState<boolean>(false);
+  const visitedTabsRef = useRef<Set<NavTab>>(new Set(['dashboard']));
+  const lastSignalsRef = useRef<Omit<LiveProgressSignals, 'visitedTabs'> | null>(null);
   const [budgetsSubTab, setBudgetsSubTab] = useState<BudgetSubTab>('bujet');
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [monthKey, setMonthKey] = useState<string>(getCurrentMonthKey);
@@ -594,6 +617,124 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, [user, hasRegisteredPin]);
 
+  // Muat perjalanan fase hidup & level terakhir dari Supabase saat user login
+  useEffect(() => {
+    if (!user?.user_id) {
+      setJourney(null);
+      setJourneyLoading(false);
+      return;
+    }
+    let active = true;
+    const cached = readCachedUserJourney(user.user_id);
+    if (cached) {
+      setJourney(cached);
+      setJourneyLoading(false);
+    } else {
+      setJourneyLoading(true);
+    }
+    void loadUserJourney(user.user_id).then((remote) => {
+      if (!active) return;
+      if (remote) setJourney(remote);
+      setJourneyLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user?.user_id]);
+
+  const setActiveTab = useCallback(
+    (tab: NavTab) => {
+      const check = isTabUnlockedForJourney(tab, journey, user?.role === 'ADMIN');
+      if (!check.unlocked) {
+        if (check.hiddenByPhase) {
+          showToast('Menu ini disembunyikan pada mode Individu. Kamu bisa beralih ke Mode Serumah kapan saja.', 'info');
+        } else {
+          showToast(
+            `Menu ini terbuka di Level ${check.requiredLevel}. Selesaikan misi di Dasbor untuk naik level!`,
+            'info'
+          );
+        }
+        return;
+      }
+      visitedTabsRef.current.add(tab);
+      setActiveTabState(tab);
+      if (journey && user?.user_id && lastSignalsRef.current) {
+        const updatedQuests = evaluateCompletedQuests(journey, {
+          ...lastSignalsRef.current,
+          visitedTabs: Array.from(visitedTabsRef.current),
+        });
+        if (updatedQuests.length !== journey.completed_quests.length) {
+          const next = { ...journey, completed_quests: updatedQuests, updated_at: new Date().toISOString() };
+          setJourney(next);
+          void saveUserJourney(user.user_id, next);
+        }
+      }
+    },
+    [journey, user?.role, user?.user_id, showToast]
+  );
+
+  const completeJourneyOnboarding = useCallback(
+    async (phase: LifePhase, level: ExperienceLevel) => {
+      if (!user?.user_id) return;
+      const initial = createInitialJourneyState(phase, level);
+      setJourney(initial);
+      await saveUserJourney(user.user_id, initial);
+      showToast(`Perjalanan dimulai di Level ${level}! Selamat menikmati ruang tenang Sakuruma.`, 'success');
+    },
+    [user?.user_id, showToast]
+  );
+
+  const updateLifePhase = useCallback(
+    async (phase: LifePhase) => {
+      if (!user?.user_id || !journey) return;
+      const next: UserJourneyState = { ...journey, life_phase: phase, updated_at: new Date().toISOString() };
+      setJourney(next);
+      await saveUserJourney(user.user_id, next);
+      showToast('Fase hidup berhasil diperbarui.', 'success');
+    },
+    [user?.user_id, journey, showToast]
+  );
+
+  const syncJourneySignals = useCallback(
+    (signals: Omit<LiveProgressSignals, 'visitedTabs'>) => {
+      lastSignalsRef.current = signals;
+      if (!journey || !user?.user_id) return;
+      const updatedQuests = evaluateCompletedQuests(journey, {
+        ...signals,
+        visitedTabs: Array.from(visitedTabsRef.current),
+      });
+      const prevSet = new Set(journey.completed_quests || []);
+      const changed = updatedQuests.some((q) => !prevSet.has(q));
+      if (!changed) return;
+      const { nextState } = advanceLevelIfEligible(
+        { ...journey, current_level: journey.current_level },
+        updatedQuests
+      );
+      // Simpan progres misi tanpa auto-lompat level; user klik tombol "Naik Level!" untuk merayakan selebrasi
+      const synced: UserJourneyState = {
+        ...journey,
+        completed_quests: updatedQuests,
+        xp_points: nextState.xp_points,
+        updated_at: new Date().toISOString(),
+      };
+      setJourney(synced);
+      void saveUserJourney(user.user_id, synced);
+    },
+    [journey, user?.user_id]
+  );
+
+  const claimJourneyLevelUp = useCallback(async () => {
+    if (!journey || !user?.user_id) return;
+    const { nextState, leveledUp } = advanceLevelIfEligible(journey, journey.completed_quests || []);
+    if (!leveledUp) {
+      showToast('Selesaikan semua misi di level ini terlebih dahulu untuk naik level.', 'info');
+      return;
+    }
+    setJourney(nextState);
+    await saveUserJourney(user.user_id, nextState);
+    showToast(`MasyaAllah! Selamat naik ke Level ${nextState.current_level} — fitur baru kini terbuka!`, 'success');
+  }, [journey, user?.user_id, showToast]);
+
   return (
     <AppContext.Provider
       value={{
@@ -633,6 +774,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         skipPinSetup,
         lockAppNow,
         refreshSupabaseProfile,
+        journey,
+        journeyLoading,
+        completeJourneyOnboarding,
+        updateLifePhase,
+        syncJourneySignals,
+        claimJourneyLevelUp,
         toast,
         showToast,
       }}

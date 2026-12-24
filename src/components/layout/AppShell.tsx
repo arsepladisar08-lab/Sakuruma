@@ -1,3 +1,4 @@
+import { isTabUnlockedForJourney } from '../../lib/journeyStore';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { type NavTab, useApp } from '../../context/AppContext';
@@ -25,6 +26,7 @@ const SCOPE_OPTIONS: Array<{ value: ScopeFilter; label: string }> = [
 export function AppShell({ children }: AppShellProps) {
   const {
     user,
+    journey,
     activeTab,
     setActiveTab,
     setReportModalOpen,
@@ -123,9 +125,13 @@ export function AppShell({ children }: AppShellProps) {
     { id: 'settings', label: 'Pengaturan', icon: 'settings', adminOnly: true, hideForChild: true },
   ];
 
-  const visibleNav = navItems.filter(
-    (item) => (!item.adminOnly || user?.role === 'ADMIN') && (!item.hideForChild || !isChildRole)
-  );
+  const visibleNav = navItems.filter((item) => {
+    if (item.adminOnly && user?.role !== 'ADMIN') return false;
+    if (item.hideForChild && isChildRole) return false;
+    const jCheck = isTabUnlockedForJourney(item.id, journey, user?.role === 'ADMIN');
+    if (jCheck.hiddenByPhase) return false;
+    return true;
+  });
 
   const userDisplayName = (user?.display_name || user?.email || 'Anggota').trim();
   const userInitial = userDisplayName.charAt(0).toUpperCase() || 'A';
@@ -181,6 +187,8 @@ export function AppShell({ children }: AppShellProps) {
           <nav data-tour="nav-desktop" aria-label="Navigasi utama" className="flex flex-col gap-1">
             {visibleNav.map((item) => {
               const isActive = activeTab === item.id;
+              const jCheck = isTabUnlockedForJourney(item.id, journey, user?.role === 'ADMIN');
+              const isLocked = !jCheck.unlocked;
               return (
                 <button
                   key={item.id}
@@ -208,7 +216,20 @@ export function AppShell({ children }: AppShellProps) {
                   <span className="relative z-10 inline-flex items-center">
                     <MatIcon name={item.icon} size={20} filled={isActive} />
                   </span>
-                  {!sidebarCollapsed && <span className="relative z-10 truncate">{item.label}</span>}
+                  {!sidebarCollapsed && (
+                    <span className="relative z-10 flex min-w-0 flex-1 items-center justify-between gap-1.5">
+                      <span className={`truncate ${isLocked ? 'opacity-55' : ''}`}>{item.label}</span>
+                      {isLocked && (
+                        <span
+                          title={`Terbuka di Level ${jCheck.requiredLevel}`}
+                          className="inline-flex items-center gap-0.5 rounded-full bg-elevated px-1.5 py-0.5 text-[9px] font-bold text-muted"
+                        >
+                          <MatIcon name="lock" size={11} />
+                          <span>Lv.{jCheck.requiredLevel}</span>
+                        </span>
+                      )}
+                    </span>
+                  )}
                   {sidebarCollapsed && (
                     <span className="pointer-events-none absolute left-full z-40 ml-3 whitespace-nowrap rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-semibold text-ink opacity-0 shadow-md transition-opacity group-hover:opacity-100">
                       {item.label}

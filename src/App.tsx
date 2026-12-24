@@ -7,6 +7,7 @@ import { PinLockScreen } from './components/security/PinLockScreen';
 import { VersionUpdateBanner } from './components/pwa/VersionUpdateBanner';
 import { LoginPage } from './pages/LoginPage';
 import { OnboardingFamilyPage } from './pages/OnboardingFamilyPage';
+import { JourneyOnboardingPage } from './pages/JourneyOnboardingPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { EASE_PREMIUM } from './components/ui/MotionPrimitives';
 import { extractInviteCodeFromSearch, savePendingInviteCode } from './lib/inviteLink';
@@ -65,7 +66,7 @@ function TabFallback() {
 }
 
 function SakurumaRouter() {
-  const { user, authLoading, activeTab, pinLocked, pinSetupOpen, unlockWithPin, completePinSetup, skipPinSetup, logout } = useApp();
+  const { user, authLoading, activeTab, pinLocked, pinSetupOpen, unlockWithPin, completePinSetup, skipPinSetup, logout, journey, journeyLoading } = useApp();
   const [showLogin, setShowLogin] = useState<boolean>(() => shouldBypassLandingInitially());
 
   if (authLoading) {
@@ -112,6 +113,18 @@ function SakurumaRouter() {
 
   if (user.family_role === 'PENDING' && user.platform_role !== 'SUPER_ADMIN') {
     return <OnboardingFamilyPage />;
+  }
+
+  if (journeyLoading && user.family_role !== 'ANAK') {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-canvas text-sm font-semibold text-muted">
+        Menyiapkan perjalanan Sakuruma...
+      </div>
+    );
+  }
+
+  if (user.family_role !== 'ANAK' && (!journey || !journey.onboarding_completed_at)) {
+    return <JourneyOnboardingPage />;
   }
 
   const isChildRole = user.family_role === 'ANAK';
