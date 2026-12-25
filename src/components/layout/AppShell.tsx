@@ -1,5 +1,5 @@
-import { isTabUnlockedForJourney } from '../../lib/journeyStore';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { isTabHiddenByLifePhase, isTabUnlockedForJourney } from '../../lib/journeyStore';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { type NavTab, useApp } from '../../context/AppContext';
 import { formatMonthLabel, shiftMonthKey } from '../../lib/format';
@@ -10,9 +10,12 @@ import { SakurumaLogo } from '../ui/SakurumaLogo';
 import { OfflineIndicator, PWAInstallButton } from '../pwa/PwaControls';
 import { MatIcon } from '../ui/StitchGraphics';
 import { EASE_PREMIUM, SPRING_SNAPPY } from '../ui/MotionPrimitives';
-import { ProductTourOverlay } from '../tour/ProductTourOverlay';
 import { TOUR_CONFIG } from '../tour/tourConfig';
 import { OfflineQueueBanner } from './OfflineQueueBanner';
+
+const ProductTourOverlay = lazy(() =>
+  import('../tour/ProductTourOverlay').then((m) => ({ default: m.ProductTourOverlay }))
+);
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -153,8 +156,13 @@ export function AppShell({ children }: AppShellProps) {
     setMoreOpen(false);
   };
 
+  const activePhase = journey?.life_phase || 'NEWLYWED';
+  const isSinglePhase = activePhase === 'SINGLE';
+  const hideCoupleMobile = isChildRole || isTabHiddenByLifePhase('couple', activePhase);
+  const hideFamilyMobile = !isChildRole && isTabHiddenByLifePhase('family', activePhase);
+
   return (
-    <div className="pwa-safe-x min-h-[100dvh] bg-canvas text-ink">
+    <div className="pwa-safe-x min-h-[100dvh] overflow-x-clip bg-canvas text-ink">
       {/* Fixed 240px Desktop Left Sidebar (Stitch 1:1, with optional Ctrl+B rail collapse) */}
       <aside
         aria-label="Navigasi utama"
@@ -434,31 +442,31 @@ export function AppShell({ children }: AppShellProps) {
         </header>
 
         {/* Mobile Month + Sync Strip (Non-Dashboard tabs keep compact Privacy/Theme controls & Scope tabs) */}
-        <div data-tour="month-scope-mobile" className="flex flex-col gap-2.5 px-4 pt-3.5 md:hidden">
-          <div className="flex items-center justify-between gap-2">
-            <div className="inline-flex items-center gap-1 rounded-full border border-line bg-surface p-1 shadow-xs">
+        <div data-tour="month-scope-mobile" className="flex flex-col gap-2.5 px-3 pt-3.5 sm:px-4 md:hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex min-w-0 items-center gap-0.5 rounded-full border border-line bg-surface p-1 shadow-xs">
               <button
                 type="button"
                 onClick={() => setMonthKey(shiftMonthKey(monthKey, -1))}
                 aria-label="Bulan sebelumnya"
-                className="tactile flex h-8 w-8 items-center justify-center rounded-full text-muted hover:text-ink"
+                className="tactile flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted hover:text-ink"
               >
                 <MatIcon name="chevron_left" size={18} />
               </button>
-              <span className="px-1.5 text-xs font-semibold text-ink tabular-nums">
+              <span className="truncate px-1.5 text-xs font-semibold text-ink tabular-nums">
                 {formatMonthLabel(monthKey)}
               </span>
               <button
                 type="button"
                 onClick={() => setMonthKey(shiftMonthKey(monthKey, 1))}
                 aria-label="Bulan berikutnya"
-                className="tactile flex h-8 w-8 items-center justify-center rounded-full text-muted hover:text-ink"
+                className="tactile flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted hover:text-ink"
               >
                 <MatIcon name="chevron_right" size={18} />
               </button>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1.5">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-pastel-sage-line bg-pastel-sage px-2.5 py-1 text-[11px] font-medium text-pastel-sage-ink">
                 <span className="h-1.5 w-1.5 rounded-full bg-pastel-sage-ink" />
                 <span>Tersinkron</span>
@@ -550,7 +558,7 @@ export function AppShell({ children }: AppShellProps) {
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 44, opacity: 0 }}
               transition={SPRING_SNAPPY}
-              className="flex w-full flex-col gap-4 rounded-t-[26px] border-t border-line bg-surface p-4 pb-6 shadow-2xl"
+              className="flex max-h-[88dvh] w-full flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-[26px] border-t border-line bg-surface p-4 pb-6 shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="mx-auto h-1 w-10 rounded-full bg-line" aria-hidden="true" />
@@ -630,7 +638,7 @@ export function AppShell({ children }: AppShellProps) {
                   </button>
                 )}
 
-                {!isChildRole && (
+                {!hideCoupleMobile && (
                   <button
                     type="button"
                     onClick={() => navigateFromMore('couple')}
@@ -644,25 +652,36 @@ export function AppShell({ children }: AppShellProps) {
                       <MatIcon name="favorite" size={20} />
                     </span>
                     <span className="text-sm font-semibold text-ink">Berdua</span>
-                    <span className="text-xs text-muted">Check-in &amp; roulette</span>
+                    <span className="text-xs text-muted">Money Date &amp; roulette</span>
                   </button>
                 )}
 
-                <button
-                  type="button"
-                  onClick={() => navigateFromMore('family')}
-                  className={`tactile flex flex-col items-start gap-2 rounded-2xl border p-3.5 text-left ${
-                    activeTab === 'family'
-                      ? 'border-pastel-sage-line bg-pastel-sage'
-                      : 'border-pastel-sage-line/70 bg-pastel-sage/65'
-                  }`}
-                >
-                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-surface text-pastel-sage-ink shadow-sm">
-                    <MatIcon name="diversity_3" size={20} />
-                  </span>
-                  <span className="text-sm font-semibold text-ink">Keluarga</span>
-                  <span className="text-xs text-muted">Pertanyaan &amp; Ular Tangga</span>
-                </button>
+                {!hideFamilyMobile && (
+                  <button
+                    type="button"
+                    onClick={() => navigateFromMore('family')}
+                    className={`tactile flex flex-col items-start gap-2 rounded-2xl border p-3.5 text-left ${
+                      activeTab === 'family'
+                        ? 'border-pastel-sage-line bg-pastel-sage'
+                        : 'border-pastel-sage-line/70 bg-pastel-sage/65'
+                    }`}
+                  >
+                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-surface text-pastel-sage-ink shadow-sm">
+                      <MatIcon name="diversity_3" size={20} />
+                    </span>
+                    <span className="text-sm font-semibold text-ink">Keluarga</span>
+                    <span className="text-xs text-muted">Pertanyaan &amp; Ular Tangga</span>
+                  </button>
+                )}
+
+                {isSinglePhase && (
+                  <div className="col-span-2 rounded-2xl border border-line/70 bg-canvas/80 px-3.5 py-2.5 text-[11px] leading-relaxed text-muted">
+                    Menu <span className="font-semibold text-ink">Berdua</span> &amp;{' '}
+                    <span className="font-semibold text-ink">Keluarga</span> dilipat otomatis selama fase{' '}
+                    <span className="font-semibold text-ink">Mandiri</span>. Kapan pun siap menikah, ubah fase di
+                    Penyimpanan &amp; Keluarga — riwayat lamamu tetap utuh &amp; pribadi.
+                  </div>
+                )}
               </div>
 
               <button
@@ -766,37 +785,37 @@ export function AppShell({ children }: AppShellProps) {
         )}
       </AnimatePresence>
 
-      {/* Floating Blurred 5-Slot Mobile Bottom Nav Pill (Stitch 1:1) */}
+      {/* Floating Blurred 5-Slot Mobile Bottom Nav Pill (Stitch 1:1 — 360px safe) */}
       <nav
         data-tour="nav-mobile"
         aria-label="Navigasi bawah"
-        className="fixed inset-x-3 bottom-3 z-30 mb-[env(safe-area-inset-bottom,0px)] grid grid-cols-5 items-end gap-1 rounded-2xl border border-line/80 bg-surface/85 px-2 py-1.5 shadow-xl backdrop-blur-md md:hidden"
+        className="fixed inset-x-2.5 bottom-3 z-30 mb-[env(safe-area-inset-bottom,0px)] grid grid-cols-5 items-end gap-0.5 rounded-2xl border border-line/80 bg-surface/90 px-1.5 py-1.5 shadow-xl backdrop-blur-md sm:inset-x-3 sm:gap-1 sm:px-2 md:hidden"
       >
         <button
           type="button"
           onClick={() => setActiveTab('dashboard')}
           aria-current={activeTab === 'dashboard' ? 'page' : undefined}
-          className={`tactile flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl py-1 transition-colors ${
+          className={`tactile flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 transition-colors ${
             activeTab === 'dashboard' ? 'bg-accent-soft/75 text-accent' : 'text-muted hover:text-ink'
           }`}
         >
           <MatIcon name="grid_view" size={20} filled={activeTab === 'dashboard'} />
-          <span className="text-[10px] font-semibold">Ringkasan</span>
+          <span className="max-w-full truncate text-[10px] font-semibold">Ringkasan</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('transactions')}
           aria-current={activeTab === 'transactions' ? 'page' : undefined}
-          className={`tactile flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl py-1 transition-colors ${
+          className={`tactile flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 transition-colors ${
             activeTab === 'transactions' ? 'bg-accent-soft/75 text-accent' : 'text-muted hover:text-ink'
           }`}
         >
           <MatIcon name="receipt_long" size={20} filled={activeTab === 'transactions'} />
-          <span className="text-[10px] font-semibold">Transaksi</span>
+          <span className="max-w-full truncate text-[10px] font-semibold">Transaksi</span>
         </button>
 
-        <div className="flex flex-col items-center justify-end">
+        <div className="flex min-w-0 flex-col items-center justify-end">
           <button
             type="button"
             data-tour="quick-entry-mobile"
@@ -806,14 +825,14 @@ export function AppShell({ children }: AppShellProps) {
           >
             <MatIcon name="add" size={24} />
           </button>
-          <span className="mt-0.5 text-[10px] font-semibold text-accent">Catat</span>
+          <span className="mt-0.5 max-w-full truncate text-[10px] font-semibold text-accent">Catat</span>
         </div>
 
         <button
           type="button"
           onClick={() => setActiveTab(isChildRole ? 'wallets' : 'budgets')}
           aria-current={activeTab === (isChildRole ? 'wallets' : 'budgets') ? 'page' : undefined}
-          className={`tactile flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl py-1 transition-colors ${
+          className={`tactile flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 transition-colors ${
             activeTab === (isChildRole ? 'wallets' : 'budgets')
               ? 'bg-accent-soft/75 text-accent'
               : 'text-muted hover:text-ink'
@@ -824,7 +843,7 @@ export function AppShell({ children }: AppShellProps) {
             size={20}
             filled={activeTab === (isChildRole ? 'wallets' : 'budgets')}
           />
-          <span className="text-[10px] font-semibold">{isChildRole ? 'Dompet' : 'Anggaran'}</span>
+          <span className="max-w-full truncate text-[10px] font-semibold">{isChildRole ? 'Dompet' : 'Anggaran'}</span>
         </button>
 
         <button
@@ -832,24 +851,28 @@ export function AppShell({ children }: AppShellProps) {
           data-tour="more-mobile"
           onClick={() => setMoreOpen(true)}
           aria-expanded={moreOpen}
-          className={`tactile flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl py-1 transition-colors ${
+          className={`tactile flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 transition-colors ${
             isMoreActive || moreOpen ? 'bg-accent-soft/75 text-accent' : 'text-muted hover:text-ink'
           }`}
         >
           <MatIcon name="more_horiz" size={20} filled={isMoreActive || moreOpen} />
-          <span className="text-[10px] font-semibold">Lainnya</span>
+          <span className="max-w-full truncate text-[10px] font-semibold">Lainnya</span>
         </button>
       </nav>
 
       <OfflineIndicator />
 
-      <ProductTourOverlay
-        open={tourOpen}
-        onClose={handleCloseTour}
-        lifecycleHelpers={tourLifecycleHelpers}
-      />
+      {tourOpen && (
+        <Suspense fallback={null}>
+          <ProductTourOverlay
+            open={tourOpen}
+            onClose={handleCloseTour}
+            lifecycleHelpers={tourLifecycleHelpers}
+          />
+        </Suspense>
+      )}
 
-      {/* Toast Notification */}
+      {/* Toast Notification (TAHAP 9.2: amber/terracotta hangat untuk peringatan lembut) */}
       <AnimatePresence>
         {toast && (
           <motion.div
@@ -860,11 +883,11 @@ export function AppShell({ children }: AppShellProps) {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.96 }}
             transition={SPRING_SNAPPY}
-            className={`fixed bottom-20 right-4 z-50 max-w-sm rounded-2xl border px-4 py-3 text-xs font-semibold shadow-lg md:bottom-6 ${
+            className={`fixed bottom-20 left-3 right-3 z-50 mx-auto max-w-sm rounded-2xl border px-4 py-3 text-xs font-semibold shadow-lg sm:left-auto sm:right-4 md:bottom-6 ${
               toast.tone === 'error'
-                ? 'border-pastel-blush-line bg-pastel-blush text-pastel-blush-ink'
+                ? 'border-pastel-peach-line bg-pastel-peach text-pastel-peach-ink'
                 : toast.tone === 'info'
-                ? 'border-pastel-sky-line bg-pastel-sky text-pastel-sky-ink'
+                ? 'border-pastel-butter-line bg-pastel-butter text-pastel-butter-ink'
                 : 'border-pastel-sage-line bg-pastel-sage text-pastel-sage-ink'
             }`}
           >

@@ -1,7 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { EXPERIENCE_LEVELS, LIFE_PHASE_OPTIONS } from '../../lib/journeyStore';
-import { buildWhatsAppSyiarUrl } from '../../lib/lifetimeAndSyiar';
+import {
+  buildWhatsAppSyiarUrl,
+  fetchFamilyLicenseAndSyiar,
+} from '../../lib/lifetimeAndSyiar';
+import {
+  computeRealHabitSummary,
+  formatFamiliesHelpedSentence,
+  type HabitTransactionLike,
+} from '../../lib/habitAchievements';
 import {
   downloadDataUrl,
   renderSyiarAchievementCardDataUrl,
@@ -13,6 +21,7 @@ interface SyiarAchievementCardModalProps {
   onClose: () => void;
   monthLabel: string;
   txCountThisMonth: number;
+  transactions?: readonly HabitTransactionLike[];
   ritualCompleted: boolean;
   initialGratitudeQuote?: string;
 }
@@ -22,6 +31,7 @@ export function SyiarAchievementCardModal({
   onClose,
   monthLabel,
   txCountThisMonth,
+  transactions = [],
   ritualCompleted,
   initialGratitudeQuote = '',
 }: SyiarAchievementCardModalProps) {
@@ -31,6 +41,28 @@ export function SyiarAchievementCardModal({
       'Pelan-pelan, tercatat rapi di rumah sendiri—menjaga ketenangan hati dan keberkahan rezeki.'
   );
   const [includeRefCode, setIncludeRefCode] = useState(true);
+  const [familiesHelped, setFamiliesHelped] = useState<number>(0);
+
+  useEffect(() => {
+    if (!open || !user?.family_id) return;
+    let alive = true;
+    void fetchFamilyLicenseAndSyiar(user.family_id).then((info) => {
+      if (alive && info) {
+        setFamiliesHelped(Math.max(0, Number(info.total_signups_helped || 0)));
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [open, user?.family_id]);
+
+  const habitSummary = useMemo(
+    () => computeRealHabitSummary(transactions, ritualCompleted),
+    [transactions, ritualCompleted]
+  );
+
+  const effectiveTxCount =
+    transactions.length > 0 ? habitSummary.txCountThisMonth : txCountThisMonth;
 
   const phaseMeta = useMemo(
     () =>
@@ -54,25 +86,28 @@ export function SyiarAchievementCardModal({
       phaseTitle: phaseMeta.title,
       levelNumber: levelNum,
       levelBadge: levelMeta.badge,
-      txCountThisMonth,
+      txCountThisMonth: effectiveTxCount,
+      activeDaysThisMonth: habitSummary.activeDaysThisMonth,
+      longestStreakDays: habitSummary.longestStreakDays,
       xpPoints: journey?.xp_points || 0,
       ritualCompleted,
       gratitudeQuote: quote,
       referralCode: includeRefCode ? referralCode : null,
+      familiesHelpedCount: familiesHelped,
     });
     if (!dataUrl) {
       showToast('Browser tidak mendukung pembuatan gambar PNG.', 'error');
       return;
     }
     downloadDataUrl(dataUrl, `sakuruma-syiar-${monthLabel.toLowerCase().replace(/\s+/g, '-')}.png`);
-    showToast('Kartu Syiar PNG berhasil diunduh (100% tanpa nominal pribadi).', 'success');
+    showToast('Kartu Kebiasaan PNG berhasil diunduh (100% tanpa angka Rupiah).', 'success');
   };
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Buat Kartu Syiar Tanpa Nominal"
+      aria-label="Buat Kartu Pencapaian Kebiasaan Tanpa Rupiah"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
       onClick={onClose}
     >
@@ -86,11 +121,10 @@ export function SyiarAchievementCardModal({
               Syiar &amp; Jariyah · Privasi Aman
             </p>
             <h3 className="mt-0.5 text-lg font-bold tracking-tight text-ink">
-              Kartu Pencapaian Tanpa Nominal
+              Kartu Kebiasaan Tanpa Rupiah
             </h3>
             <p className="mt-1 text-xs text-muted">
-              Bagikan semangat mencatat rapi ke WhatsApp Status atau Story tanpa menampilkan satu
-              pun angka saldo atau gaji.
+              Dihitung dari catatan nyatamu bulan ini — aman dibagikan tanpa menampilkan satu pun angka saldo, pemasukan, atau Rupiah.
             </p>
           </div>
           <button
@@ -103,8 +137,11 @@ export function SyiarAchievementCardModal({
           </button>
         </div>
 
-        {/* Live Editorial Preview */}
-        <div className="mt-4 rounded-2xl border border-line bg-canvas p-5">
+        {/* Live Editorial Preview (Strict Zero-Rupiah Real Habit Card) */}
+        <div
+          data-testid="habit-achievement-card-preview"
+          className="mt-4 rounded-2xl border border-line bg-canvas p-5"
+        >
           <div className="flex items-center justify-between text-[10px] font-bold tracking-[0.14em] text-accent">
             <span>SAKURUMA</span>
             <span className="font-medium tracking-normal text-muted">{monthLabel}</span>
@@ -113,20 +150,24 @@ export function SyiarAchievementCardModal({
             Alhamdulillah, <span className="text-accent">rezeki tercatat rapi.</span>
           </p>
           <p className="mt-1 text-[11px] font-medium text-muted">
-            {phaseMeta.title} · Level {levelNum} ({levelMeta.badge})
+            {phaseMeta.title} · {habitSummary.habitStatusLabel} · Lv.{levelNum} ({levelMeta.badge})
           </p>
 
           <div className="mt-4 grid grid-cols-3 gap-2">
             <div className="rounded-xl border border-line/70 bg-surface p-2.5">
-              <div className="text-[9px] font-semibold uppercase text-muted">Catatan</div>
+              <div className="text-[9px] font-semibold uppercase text-muted">Hari Aktif</div>
               <div className="mt-0.5 text-base font-bold tabular-nums text-ink">
-                {txCountThisMonth}×
+                {habitSummary.activeDaysThisMonth} hr
               </div>
             </div>
             <div className="rounded-xl border border-line/70 bg-surface p-2.5">
-              <div className="text-[9px] font-semibold uppercase text-muted">Progres</div>
+              <div className="text-[9px] font-semibold uppercase text-muted">
+                {habitSummary.longestStreakDays >= 2 ? 'Beruntun' : 'Catatan'}
+              </div>
               <div className="mt-0.5 text-base font-bold tabular-nums text-ink">
-                {journey?.xp_points || 0} XP
+                {habitSummary.longestStreakDays >= 2
+                  ? `${habitSummary.longestStreakDays} hr`
+                  : `${effectiveTxCount}×`}
               </div>
             </div>
             <div className="rounded-xl border border-line/70 bg-surface p-2.5">
@@ -141,8 +182,15 @@ export function SyiarAchievementCardModal({
             &ldquo;{quote}&rdquo;
           </p>
 
+          <p
+            data-testid="syiar-modal-families-helped"
+            className="mt-3 rounded-xl bg-pastel-sage/55 px-2.5 py-1.5 text-[11px] font-semibold text-pastel-sage-ink"
+          >
+            {formatFamiliesHelpedSentence(familiesHelped)}
+          </p>
+
           {includeRefCode && (
-            <p className="mt-3 text-[10px] font-semibold text-accent">
+            <p className="mt-2.5 text-[10px] font-semibold text-accent">
               Kode Syiar: {referralCode}
             </p>
           )}

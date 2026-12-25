@@ -2,18 +2,29 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { AppProvider, useApp } from './context/AppContext';
 import { AppShell } from './components/layout/AppShell';
-import { PinLockScreen } from './components/security/PinLockScreen';
 import { VersionUpdateBanner } from './components/pwa/VersionUpdateBanner';
-import { LoginPage } from './pages/LoginPage';
-import { OnboardingFamilyPage } from './pages/OnboardingFamilyPage';
-import { JourneyOnboardingPage } from './pages/JourneyOnboardingPage';
-import { DashboardPage } from './pages/DashboardPage';
 import { EASE_PREMIUM } from './components/ui/MotionPrimitives';
 import { extractInviteCodeFromSearch, savePendingInviteCode } from './lib/inviteLink';
 import { captureReferralFromUrl } from './lib/lifetimeAndSyiar';
+import { isTabHiddenByLifePhase } from './lib/journeyStore';
 
-// cloudflare_prod: Lazy-load secondary tabs, TransactionDrawer, & public landing page for optimal bundle splitting
+// TAHAP 8A.1: Lazy-load halaman berat & modal sekunder agar bundel utama tetap ramping di seluler
 const LandingPage = lazy(() => import('./pages/LandingPage'));
+const LoginPage = lazy(() =>
+  import('./pages/LoginPage').then((m) => ({ default: m.LoginPage }))
+);
+const OnboardingFamilyPage = lazy(() =>
+  import('./pages/OnboardingFamilyPage').then((m) => ({ default: m.OnboardingFamilyPage }))
+);
+const JourneyOnboardingPage = lazy(() =>
+  import('./pages/JourneyOnboardingPage').then((m) => ({ default: m.JourneyOnboardingPage }))
+);
+const PinLockScreen = lazy(() =>
+  import('./components/security/PinLockScreen').then((m) => ({ default: m.PinLockScreen }))
+);
+const DashboardPage = lazy(() =>
+  import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage }))
+);
 const TransactionDrawer = lazy(() =>
   import('./components/tx/TransactionDrawer').then((m) => ({ default: m.TransactionDrawer }))
 );
@@ -62,9 +73,20 @@ function shouldBypassLandingInitially(): boolean {
 
 function TabFallback() {
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" aria-busy="true" aria-label="Memuat halaman">
       <div className="card-surface h-24 animate-pulse rounded-2xl bg-elevated/60" />
       <div className="card-surface h-52 animate-pulse rounded-2xl bg-elevated/60" />
+    </div>
+  );
+}
+
+function FullScreenFallback({ label = 'Memuat Sakuruma...' }: { label?: string }) {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-canvas px-4 text-sm font-semibold text-muted">
+      <div className="flex items-center gap-2.5">
+        <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-accent" aria-hidden="true" />
+        <span>{label}</span>
+      </div>
     </div>
   );
 }
@@ -81,65 +103,64 @@ function SakurumaRouter() {
   }, [drawerOpen, hasOpenedDrawer]);
 
   if (authLoading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-canvas text-sm font-semibold text-muted">
-        Memuat sesi Sakuruma...
-      </div>
-    );
+    return <FullScreenFallback label="Memuat sesi Sakuruma..." />;
   }
 
   if (!user) {
     if (!showLogin) {
       return (
-        <Suspense
-          fallback={
-            <div className="flex min-h-screen items-center justify-center bg-canvas text-sm font-semibold text-muted">
-              Memuat Sakuruma...
-            </div>
-          }
-        >
+        <Suspense fallback={<FullScreenFallback />}>
           <LandingPage onEnterApp={() => setShowLogin(true)} />
           <VersionUpdateBanner />
         </Suspense>
       );
     }
     return (
-      <>
+      <Suspense fallback={<FullScreenFallback label="Menyiapkan halaman masuk..." />}>
         <LoginPage />
         <VersionUpdateBanner />
-      </>
+      </Suspense>
     );
   }
 
   if (pinLocked) {
     return (
-      <PinLockScreen
-        mode="unlock"
-        user={user}
-        onSuccess={unlockWithPin}
-        onLogout={logout}
-      />
+      <Suspense fallback={<FullScreenFallback label="Menyiapkan kunci PIN..." />}>
+        <PinLockScreen
+          mode="unlock"
+          user={user}
+          onSuccess={unlockWithPin}
+          onLogout={logout}
+        />
+      </Suspense>
     );
   }
 
   if (user.family_role === 'PENDING' && user.platform_role !== 'SUPER_ADMIN') {
-    return <OnboardingFamilyPage />;
-  }
-
-  if (journeyLoading && user.family_role !== 'ANAK') {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-canvas text-sm font-semibold text-muted">
-        Menyiapkan perjalanan Sakuruma...
-      </div>
+      <Suspense fallback={<FullScreenFallback label="Menyiapkan ruang keluarga..." />}>
+        <OnboardingFamilyPage />
+      </Suspense>
     );
   }
 
+  if (journeyLoading && user.family_role !== 'ANAK') {
+    return <FullScreenFallback label="Menyiapkan perjalanan Sakuruma..." />;
+  }
+
   if (user.family_role !== 'ANAK' && (!journey || !journey.onboarding_completed_at)) {
-    return <JourneyOnboardingPage />;
+    return (
+      <Suspense fallback={<FullScreenFallback label="Menyiapkan pilihan fase hidup..." />}>
+        <JourneyOnboardingPage />
+      </Suspense>
+    );
   }
 
   const isChildRole = user.family_role === 'ANAK';
+  const hiddenByLifePhase =
+    !isChildRole && isTabHiddenByLifePhase(activeTab, journey?.life_phase || 'NEWLYWED');
   const safeTab =
+    hiddenByLifePhase ||
     (isChildRole && (activeTab === 'drafts' || activeTab === 'budgets' || activeTab === 'maintenance' || activeTab === 'couple' || activeTab === 'settings')) ||
     (activeTab === 'settings' && user.role !== 'ADMIN')
       ? 'dashboard'
@@ -178,13 +199,15 @@ function SakurumaRouter() {
       )}
       <VersionUpdateBanner />
       {pinSetupOpen && (
-        <PinLockScreen
-          mode="setup"
-          user={user}
-          onSuccess={completePinSetup}
-          onSkipSetup={skipPinSetup}
-          onLogout={logout}
-        />
+        <Suspense fallback={null}>
+          <PinLockScreen
+            mode="setup"
+            user={user}
+            onSuccess={completePinSetup}
+            onSkipSetup={skipPinSetup}
+            onLogout={logout}
+          />
+        </Suspense>
       )}
     </AppShell>
   );

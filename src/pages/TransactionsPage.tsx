@@ -1,20 +1,30 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { callGas, getCachedGas, isGasSuccess } from '../lib/gasClient';
 import { formatIdr, formatShortDate, newIdempotencyKey } from '../lib/format';
 import { getCategoryMeta, getToneClasses } from '../lib/stitchHelpers';
+import {
+  RECEIPT_LABEL_OPTIONS,
+  extractReceiptTags,
+  getReceiptLabelMeta,
+  matchesReceiptLabelFilter,
+  stripReceiptTagsForDisplay,
+} from '../lib/receiptLabels';
 import { buildCashflowAreaSeries } from '../lib/chartData';
 import type { AppConfigData, TransactionRecord, WalletRecord } from '../types/contract';
 import { MoneyText } from '../components/ui/MoneyText';
 import { ReceiptLinkButton } from '../components/tx/ReceiptLinkButton';
-import { ImportTransactionsModal } from '../components/tx/ImportTransactionsModal';
 import { WalletBrandBadge } from '../components/ui/WalletBrandVisuals';
 import { TransactionListSkeleton } from '../components/ui/SkeletonLoaders';
 import { PinStepUpModal } from '../components/security/PinStepUpModal';
 import { MatIcon, SectionHeaderBadge } from '../components/ui/StitchGraphics';
-import { CashflowAreaChart } from '../components/charts/FinanceCharts';
+import { CashflowAreaChart } from '../components/charts/LazyFinanceCharts';
 import { StaggerContainer, StaggerItem } from '../components/ui/MotionPrimitives';
 import { AnimatedMoneyText, MaskedSlideUpText, RiseSquiggle } from '../components/ui/TextEffects';
+
+const ImportTransactionsModal = lazy(() =>
+  import('../components/tx/ImportTransactionsModal').then((m) => ({ default: m.ImportTransactionsModal }))
+);
 
 export default function TransactionsPage() {
   const {
@@ -115,6 +125,12 @@ export default function TransactionsPage() {
       if (filterWallet !== 'ALL' && tx.wallet_id !== filterWallet) return false;
       if (filterChip === 'TYPE:INCOME' && tx.tx_type !== 'INCOME') return false;
       if (filterChip === 'TYPE:TRANSFER' && tx.tx_type !== 'TRANSFER') return false;
+      if (filterChip === 'TAG:GARANSI' && !matchesReceiptLabelFilter(tx.note, 'GARANSI')) {
+        return false;
+      }
+      if (filterChip === 'TAG:RESEP' && !matchesReceiptLabelFilter(tx.note, 'RESEP')) {
+        return false;
+      }
       if (filterChip.startsWith('CAT:')) {
         const key = filterChip.slice(4);
         if (tx.category_key !== key) return false;
@@ -124,7 +140,17 @@ export default function TransactionsPage() {
         const note = (tx.note || '').toLowerCase();
         const creator = (tx.created_by_name || tx.created_by || '').toLowerCase();
         const wName = (walletMap.get(tx.wallet_id)?.name || '').toLowerCase();
-        if (!catLabel.includes(q) && !note.includes(q) && !creator.includes(q) && !wName.includes(q)) {
+        const tagSearchHit =
+          (q.includes('garansi') && matchesReceiptLabelFilter(tx.note, 'GARANSI')) ||
+          ((q.includes('resep') || q.includes('medis') || q.includes('obat')) &&
+            matchesReceiptLabelFilter(tx.note, 'RESEP'));
+        if (
+          !catLabel.includes(q) &&
+          !note.includes(q) &&
+          !creator.includes(q) &&
+          !wName.includes(q) &&
+          !tagSearchHit
+        ) {
           return false;
         }
       }
@@ -279,8 +305,8 @@ export default function TransactionsPage() {
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari transaksi atau kategori..."
-              aria-label="Cari transaksi atau kategori"
+              placeholder="Cari transaksi, kategori, garansi, atau resep..."
+              aria-label="Cari transaksi, kategori, garansi, atau resep"
               className="min-h-[48px] w-full rounded-full border border-line bg-surface pl-11 pr-4 text-sm text-ink transition focus:border-accent"
             />
           </div>
@@ -367,6 +393,30 @@ export default function TransactionsPage() {
             />
             <span>Pemasukan</span>
           </button>
+
+          {RECEIPT_LABEL_OPTIONS.map((opt) => {
+            const chipId = `TAG:${opt.id}`;
+            const active = filterChip === chipId;
+            return (
+              <button
+                key={chipId}
+                type="button"
+                onClick={() => setFilterChip(active ? 'ALL' : chipId)}
+                className={`tactile inline-flex min-h-[42px] items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition-colors ${
+                  active
+                    ? 'bg-dark-surface text-dark-on-surface dark:bg-accent dark:text-accent-on'
+                    : 'border border-line bg-surface text-ink hover:bg-elevated'
+                }`}
+              >
+                <MatIcon
+                  name={opt.icon}
+                  size={16}
+                  className={active ? 'text-dark-primary' : 'text-accent'}
+                />
+                <span>{opt.label}</span>
+              </button>
+            );
+          })}
         </div>
       </section>
 
@@ -482,10 +532,22 @@ export default function TransactionsPage() {
                           </div>
 
                           <div className="flex min-w-0 flex-1 flex-col gap-1">
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <span className="truncate text-sm font-semibold leading-snug text-ink">
-                                {tx.note || catLabel}
+                                {stripReceiptTagsForDisplay(tx.note) || catLabel}
                               </span>
+                              {extractReceiptTags(tx.note).map((tag) => {
+                                const tagMeta = getReceiptLabelMeta(tag);
+                                return (
+                                  <span
+                                    key={tag}
+                                    className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-accent/25 bg-accent-soft px-2 py-0.5 text-[10px] font-bold text-accent"
+                                  >
+                                    <MatIcon name={tagMeta.icon} size={11} />
+                                    <span>{tagMeta.shortLabel}</span>
+                                  </span>
+                                );
+                              })}
                               {tx.is_archived && (
                                 <span className="shrink-0 rounded-full bg-elevated px-2 py-0.5 text-[10px] font-bold text-muted">
                                   ARSIP
@@ -584,16 +646,20 @@ export default function TransactionsPage() {
         onConfirm={handleConfirmArchive}
       />
 
-      <ImportTransactionsModal
-        open={importModalOpen}
-        wallets={wallets}
-        categories={config?.categories || []}
-        onClose={() => setImportModalOpen(false)}
-        onImported={() => {
-          triggerRefresh();
-          void load();
-        }}
-      />
+      {importModalOpen && (
+        <Suspense fallback={null}>
+          <ImportTransactionsModal
+            open={importModalOpen}
+            wallets={wallets}
+            categories={config?.categories || []}
+            onClose={() => setImportModalOpen(false)}
+            onImported={() => {
+              triggerRefresh();
+              void load();
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

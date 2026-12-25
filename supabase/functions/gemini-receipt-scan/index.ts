@@ -97,15 +97,18 @@ Deno.serve(async (req) => {
 
   const systemPrompt = [
     'Kamu adalah ekstraktor transaksi keuangan keluarga Indonesia untuk aplikasi Sakuruma (mata uang IDR, zona waktu Asia/Jakarta).',
-    'Tugasmu: baca struk belanja, tangkapan layar transfer/QRIS, atau teks notifikasi bank/e-wallet dan kembalikan JSON murni (tanpa markdown fence).',
+    'Tugasmu: baca struk belanja (termasuk foto yang miring, terbalik 90/180 derajat, kusut, atau pencahayaan redup/gelap), tangkapan layar transfer/QRIS, atau teks notifikasi bank/e-wallet dan kembalikan JSON murni (tanpa markdown fence).',
+    'Panduan khusus foto miring/gelap: luruskan bacaan secara mental sebelum membaca angka, perhatikan ribuan (titik/koma di Indonesia: 45.000 = 45000), dan utamakan angka TOTAL / GRAND TOTAL akhir yang dibayar.',
     'Skema JSON wajib:',
     '{',
     '  "tx_type": "EXPENSE" | "INCOME" | "TRANSFER",',
-    '  "amount": integer (nominal total dalam Rupiah tanpa titik/koma, misal 45000),',
+    '  "amount": integer (nominal total akhir dalam Rupiah tanpa titik/koma, misal 45000),',
     '  "occurred_at": ISO-8601 string dengan +07:00 (jika tanggal tidak terlihat, gunakan waktu sekarang: ' + nowWib + '),',
     '  "merchant_or_note": string singkat & rapi maksimal 80 karakter (nama toko/merchant/tujuan + ringkas barang utama jika ada),',
     '  "suggested_category_key": salah satu key kategori yang paling cocok dari daftar berikut: [' + (catList || 'belanja_bulanan, makan_minum, tagihan_rumah, transportasi, kesehatan, pendidikan_anak, hiburan, gaji_bulanan, spending_lainnya') + '],',
     '  "suggested_wallet_name": nama bank/e-wallet/dompet yang terdeteksi (utamakan cocokkan dengan: [' + (walList || 'Kas Bersama, Dompet Pribadi, BCA, Mandiri, GoPay, QRIS') + ']),',
+    '  "receipt_tag": "GARANSI" (jika struk elektronik/perabot/servis bergaransi) | "RESEP" (jika struk apotek/klinik/rumah sakit/obat resep) | null,',
+    '  "items": array opsional berisi rincian baris barang jika struk memiliki >= 2 barang berbeda (maksimal 15 item): [{ "name": string <= 60 char, "amount": integer IDR subtotal baris setelah diskon, "suggested_category_key": key kategori paling cocok dari daftar di atas }],',
     '  "confidence": "HIGH" | "MEDIUM" | "LOW"',
     '}',
   ].join('\n');
@@ -250,6 +253,24 @@ Deno.serve(async (req) => {
     const suggested_wallet_name = String(parsed.suggested_wallet_name || '').trim().slice(0, 60);
     const confRaw = String(parsed.confidence || 'MEDIUM').toUpperCase();
     const confidence = confRaw === 'HIGH' || confRaw === 'LOW' ? confRaw : 'MEDIUM';
+    const rawTag = String(parsed.receipt_tag || '').toUpperCase();
+    const receipt_tag = rawTag === 'GARANSI' || rawTag === 'RESEP' ? rawTag : null;
+    const rawItems = Array.isArray(parsed.items) ? parsed.items : [];
+    const items = rawItems
+      .slice(0, 15)
+      .map((entry) => {
+        if (!entry || typeof entry !== 'object') return null;
+        const row = entry as Record<string, unknown>;
+        const name = String(row.name || '').trim().slice(0, 65);
+        const itemAmount = Math.max(0, Math.round(Number(row.amount || 0)));
+        if (!name || itemAmount <= 0) return null;
+        return {
+          name,
+          amount: itemAmount,
+          suggested_category_key: String(row.suggested_category_key || suggested_category_key).trim(),
+        };
+      })
+      .filter((x): x is { name: string; amount: number; suggested_category_key: string } => Boolean(x));
 
     return jsonResp(
       {
@@ -262,6 +283,8 @@ Deno.serve(async (req) => {
           suggested_category_key,
           suggested_wallet_name,
           confidence,
+          receipt_tag,
+          items,
         },
         quota: {
           used: quota.used,

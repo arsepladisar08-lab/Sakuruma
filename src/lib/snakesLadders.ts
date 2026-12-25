@@ -164,13 +164,138 @@ export const SNL_CARDS: readonly SnlCardItem[] = [
   },
 ];
 
+export type SnlDeckMode = 'PASUTRI' | 'ANAK';
+
+export const SNL_KIDS_CARDS: readonly SnlCardItem[] = [
+  {
+    card_id: 'snl_kids_1',
+    type: 'Pertanyaan',
+    tone: 'sky',
+    prompt:
+      'Kalau kamu punya celengan yang sudah penuh, hal seru atau berguna apa yang paling ingin kamu beli atau wujudkan?',
+    hint: 'Ceritakan impianmu dengan semangat!',
+  },
+  {
+    card_id: 'snl_kids_2',
+    type: 'Tantangan',
+    tone: 'butter',
+    prompt:
+      'Berikan tos paling kompak dan sebutkan 2 hal baik yang kamu syukuri dari keluarga hari ini!',
+    hint: 'Boleh sambil senyum paling lebar!',
+  },
+  {
+    card_id: 'snl_kids_3',
+    type: 'Kebenaran',
+    tone: 'peach',
+    prompt:
+      'Jajanan apa yang paling sering bikin kamu tergoda, padahal sebenarnya bisa disimpan dulu untuk ditabung?',
+    hint: 'Jawab jujur sambil ketawa santai ya.',
+  },
+  {
+    card_id: 'snl_kids_4',
+    type: 'Guyonan',
+    tone: 'sage',
+    prompt:
+      'Tebak-tebakan seru: Benda apa di rumah yang makin sering diisi uang receh malah makin berat tapi bikin hati ringan?',
+    hint: 'Jawabannya mulai dari huruf C... Celengan!',
+  },
+  {
+    card_id: 'snl_kids_5',
+    type: 'Pernyataan',
+    tone: 'lavender',
+    prompt:
+      'Pilih salah satu: lebih suka membantu memasak di dapur bersama atau membantu merapikan ruang keluarga?',
+    hint: 'Sebutkan alasannya dengan ceria!',
+  },
+  {
+    card_id: 'snl_kids_6',
+    type: 'Tantangan',
+    tone: 'butter',
+    prompt:
+      'Sebutkan 3 cara hemat listrik atau air di rumah yang bisa kamu lakukan sendiri mulai hari ini!',
+    hint: 'Contoh: matikan lampu saat keluar kamar.',
+  },
+  {
+    card_id: 'snl_kids_7',
+    type: 'Pertanyaan',
+    tone: 'sky',
+    prompt:
+      'Kalau kamu boleh berbagi makanan atau mainan ke teman atau tetangga, apa yang ingin kamu bagikan?',
+    hint: 'Berbagi bikin hati hangat.',
+  },
+  {
+    card_id: 'snl_kids_8',
+    type: 'Guyonan',
+    tone: 'sage',
+    prompt:
+      'Tirukan gaya kasir minimarket selama 10 detik: "Selamat datang, total belanjaannya satu senyuman!"',
+    hint: 'Bikin semua pemain tertawa!',
+  },
+  {
+    card_id: 'snl_kids_9',
+    type: 'Kebenaran',
+    tone: 'peach',
+    prompt:
+      'Kegiatan keluarga apa minggu ini yang paling bikin kamu senang dan ingin diulang lagi?',
+    hint: 'Bisa jalan pagi, makan bareng, atau main bersama.',
+  },
+  {
+    card_id: 'snl_kids_10',
+    type: 'Pernyataan',
+    tone: 'lavender',
+    prompt:
+      'Menurutmu, lebih penting membeli buku/alat belajar dulu atau mainan baru dulu? Kenapa?',
+    hint: 'Belajar bedakan kebutuhan dan keinginan.',
+  },
+  {
+    card_id: 'snl_kids_11',
+    type: 'Tantangan',
+    tone: 'butter',
+    prompt:
+      'Ucapkan "Terima kasih ya!" kepada orang tua atau saudara di sebelahmu sambil menyebutkan satu kebaikannya hari ini.',
+    hint: 'Ucapan tulus membawa berkah.',
+  },
+  {
+    card_id: 'snl_kids_12',
+    type: 'Pertanyaan',
+    tone: 'sky',
+    prompt:
+      'Kalau akhir pekan nanti kita liburan hemat tanpa keluar banyak uang, aktivitas apa yang paling seru menurutmu?',
+    hint: 'Ide piknik teras atau main papan juga seru!',
+  },
+];
+
+export function getSnlDeckCards(
+  mode: SnlDeckMode,
+  customCards: readonly SnlCardItem[] = []
+): readonly SnlCardItem[] {
+  if (mode === 'ANAK') {
+    return SNL_KIDS_CARDS;
+  }
+  return [...customCards, ...SNL_CARDS];
+}
+
+export function getPlayerLabelForDeck(player: SnlPlayerKey, mode: SnlDeckMode): string {
+  if (mode === 'ANAK') {
+    return player === 'suami' ? 'Orang Tua' : 'Anak';
+  }
+  return player === 'suami' ? 'Suami' : 'Istri';
+}
+
+export function getPlayerBadgeLetterForDeck(player: SnlPlayerKey, mode: SnlDeckMode): string {
+  if (mode === 'ANAK') {
+    return player === 'suami' ? 'O' : 'A';
+  }
+  return player === 'suami' ? 'S' : 'I';
+}
+
 export function createInitialSnlState(): SnlGameState {
   return {
     positions: { suami: 1, istri: 1 },
     turn: 'suami',
     dice: 5,
     winner: null,
-    eventText: 'Lempar dadu untuk melangkah & buka kartu kejutan!',
+    eventText: 'Lempar dadu bergantian untuk melangkah & buka kartu kejutan!',
   };
 }
 

@@ -41,7 +41,7 @@ import {
   TypewriterText,
 } from '../components/ui/TextEffects';
 import { SwipeableCardStack } from '../components/ui/SwipeableCardStack';
-import { CashflowAreaChart, CategoryDonutChart } from '../components/charts/FinanceCharts';
+import { CashflowAreaChart, CategoryDonutChart } from '../components/charts/LazyFinanceCharts';
 import { SafeToSpendAndQuickEntry } from '../components/dashboard/SafeToSpendAndQuickEntry';
 import { DashboardSecondaryDrawer } from '../components/dashboard/DashboardSecondaryDrawer';
 import { JourneyQuestCard } from '../components/dashboard/JourneyQuestCard';
@@ -1351,6 +1351,22 @@ export function DashboardPage() {
                       const lvlObj =
                         EXPERIENCE_LEVELS.find((l) => l.level === (journey?.current_level || 1)) ||
                         EXPERIENCE_LEVELS[0];
+                      const sedekahTxs = allTransactions.filter((t) => {
+                        if (t.is_archived || t.tx_type !== 'EXPENSE') return false;
+                        const text = `${t.category_key || ''} ${t.note || ''}`.toLowerCase();
+                        return /(sedekah|zakat|infaq|infak|wakaf|berbagi|donasi|orang\s*tua|bakti)/i.test(
+                          text
+                        );
+                      });
+                      const sedekahTotalIdr = sedekahTxs.reduce((acc, t) => acc + t.amount, 0);
+                      const highlightMoments = allTransactions
+                        .filter((t) => !t.is_archived && Boolean(t.note && t.note.trim()))
+                        .slice(0, 2)
+                        .map((t) => ({
+                          title: (t.note || 'Catatan keluarga').trim(),
+                          dateLabel: t.occurred_at ? t.occurred_at.slice(0, 10) : undefined,
+                          caption: `Tercatat oleh ${t.created_by_name || 'anggota keluarga'}.`,
+                        }));
                       const res = openPrintableMonthlyReport(
                         {
                           familyName: user?.family_name || 'Rumah Sakuruma',
@@ -1367,6 +1383,9 @@ export function DashboardPage() {
                           wallets: data.wallets || [],
                           goals: data.goals || [],
                           ritualNote: readLocalRitualNote(user?.family_id || 'local', monthKey),
+                          sedekahTotalIdr,
+                          sedekahTxCount: sedekahTxs.length,
+                          moments: highlightMoments,
                         },
                         {
                           licenseTier: licenseInfo?.license_tier,
@@ -1445,6 +1464,7 @@ export function DashboardPage() {
         onClose={() => setSyiarCardOpen(false)}
         monthLabel={monthLabel}
         txCountThisMonth={allTransactions.length}
+        transactions={allTransactions}
         ritualCompleted={Boolean(
           readLocalRitualNote(user?.family_id || 'local', monthKey)?.gratitude_note ||
             readLocalRitualNote(user?.family_id || 'local', monthKey)?.next_focus_note

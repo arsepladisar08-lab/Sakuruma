@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useApp } from '../context/AppContext';
 import { callGas, getCachedGas, isGasSuccess } from '../lib/gasClient';
 import { formatShortDate, newIdempotencyKey } from '../lib/format';
-import type { CheckinRecord, RouletteRoundRecord } from '../types/contract';
+import type { CheckinRecord, DashboardSummaryData, RouletteRoundRecord } from '../types/contract';
 import { MoneyText } from '../components/ui/MoneyText';
 import {
   CoupleCalendarIllustration,
@@ -20,6 +20,10 @@ import {
   StaggerItem,
 } from '../components/ui/MotionPrimitives';
 import { AnimatedCounter, MaskedSlideUpText, RiseSquiggle } from '../components/ui/TextEffects';
+
+const MoneyDateModal = lazy(() =>
+  import('../components/couple/MoneyDateModal').then((m) => ({ default: m.MoneyDateModal }))
+);
 
 type SpaceSubTab = 'checkins' | 'roulette';
 
@@ -41,6 +45,11 @@ const DEFAULT_CANDIDATES = [
 export default function CoupleSpacePage() {
   const { user, monthKey, refreshTick, triggerRefresh, showToast, setActiveTab } = useApp();
   const [subTab, setSubTab] = useState<SpaceSubTab>('checkins');
+  const [moneyDateOpen, setMoneyDateOpen] = useState(false);
+  const cachedDash = getCachedGas<DashboardSummaryData>('dashboard.summary', {
+    month_key: monthKey,
+    scope: 'ALL',
+  });
 
   // Fase 2 — Weekly Money Check-In state
   const [checkins, setCheckins] = useState<CheckinRecord[]>(() => {
@@ -237,12 +246,21 @@ export default function CoupleSpacePage() {
           <CoupleCalendarIllustration className="hidden h-11 w-14 shrink-0 md:block" />
         </div>
 
-        <SegmentedTabs
-          value={subTab}
-          onChange={setSubTab}
-          layoutId="couple-subtab-pill"
-          ariaLabel="Menu Ruang Berdua"
-          className="w-full sm:w-auto"
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setMoneyDateOpen(true)}
+            className="tactile inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-pastel-blush-line bg-pastel-blush px-4 text-xs font-semibold text-pastel-blush-ink hover:opacity-95"
+          >
+            <MatIcon name="favorite" size={16} />
+            <span>Mulai Money Date (4 Langkah)</span>
+          </button>
+          <SegmentedTabs
+            value={subTab}
+            onChange={setSubTab}
+            layoutId="couple-subtab-pill"
+            ariaLabel="Menu Ruang Berdua"
+            className="w-full sm:w-auto"
           options={[
             {
               id: 'checkins',
@@ -255,7 +273,8 @@ export default function CoupleSpacePage() {
               icon: <MatIcon name="casino" size={18} />,
             },
           ]}
-        />
+          />
+        </div>
       </section>
 
       {(checkinMigrationNeeded || rouletteMigrationNeeded) && (
@@ -630,6 +649,21 @@ export default function CoupleSpacePage() {
           </motion.section>
         )}
       </AnimatePresence>
+
+      {moneyDateOpen && (
+        <Suspense fallback={null}>
+          <MoneyDateModal
+            open={moneyDateOpen}
+            monthIncomeIdr={cachedDash?.total_income || 0}
+            monthExpenseIdr={cachedDash?.total_expense || 0}
+            totalLiquidBalanceIdr={(cachedDash?.wallets || []).reduce(
+              (acc, w) => acc + Number(w.current_balance || 0),
+              0
+            )}
+            onClose={() => setMoneyDateOpen(false)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

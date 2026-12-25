@@ -4,10 +4,13 @@ export interface SyiarCardInput {
   levelNumber: number;
   levelBadge: string;
   txCountThisMonth: number;
+  activeDaysThisMonth?: number;
+  longestStreakDays?: number;
   xpPoints: number;
   ritualCompleted: boolean;
   gratitudeQuote: string;
   referralCode?: string | null;
+  familiesHelpedCount?: number;
 }
 
 function wrapCanvasText(
@@ -87,10 +90,18 @@ export function renderSyiarAchievementCardDataUrl(input: SyiarCardInput): string
   ctx.font = '600 26px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.fillText(`${input.phaseTitle}  ·  Level ${input.levelNumber} (${input.levelBadge})`, 110, 492);
 
-  // Three privacy-safe habit metric cards (zero Rupiah amounts!)
+  // Three privacy-safe real habit metric cards (zero Rupiah amounts!)
+  const activeDays = Math.max(0, Math.round(input.activeDaysThisMonth ?? 0));
+  const streakDays = Math.max(0, Math.round(input.longestStreakDays ?? 0));
   const metrics = [
-    { label: 'CATATAN RAPI', value: `${input.txCountThisMonth}×` },
-    { label: 'PROGRES LEVEL', value: `${input.xpPoints} XP` },
+    {
+      label: 'HARI AKTIF CATAT',
+      value: activeDays > 0 ? `${activeDays} hr` : `${input.txCountThisMonth}×`,
+    },
+    {
+      label: streakDays >= 2 ? 'REKOR BERUNTUN' : 'CATATAN RAPI',
+      value: streakDays >= 2 ? `${streakDays} hr` : `${input.txCountThisMonth}×`,
+    },
     { label: 'RITUAL BULANAN', value: input.ritualCompleted ? 'Selesai' : 'Berjalan' },
   ];
 
@@ -137,7 +148,12 @@ export function renderSyiarAchievementCardDataUrl(input: SyiarCardInput): string
   ctx.font = '500 22px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.fillText('Tanpa nominal pribadi · Data transaksi tersimpan di Google Drive sendiri', 110, 1184);
 
-  if (input.referralCode) {
+  const helpedCount = Math.max(0, Math.floor(input.familiesHelpedCount ?? 0));
+  if (helpedCount > 0) {
+    ctx.fillStyle = '#1E6F50';
+    ctx.font = '700 23px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.fillText(`Sudah ada ${helpedCount} keluarga terbantu lewat kamu`, 110, 1226);
+  } else if (input.referralCode) {
     ctx.fillStyle = '#AE421F';
     ctx.font = '700 24px "Plus Jakarta Sans", system-ui, sans-serif';
     ctx.fillText(`Mulai gratis selamanya · Kode Syiar: ${input.referralCode}`, 110, 1228);

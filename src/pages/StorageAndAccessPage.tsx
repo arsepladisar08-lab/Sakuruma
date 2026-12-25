@@ -18,6 +18,14 @@ import { SuperAdminLicensePanel } from '../components/security/SuperAdminLicense
 import { SmartIntegrationsCard } from '../components/integrations/SmartIntegrationsCard';
 import { LifePhaseAndLifetimePanel } from '../components/settings/LifePhaseAndLifetimePanel';
 import { DriveMemoryMigrationCard } from '../components/storage/DriveMemoryMigrationCard';
+import { DataLocationDiagramCard } from '../components/storage/DataLocationDiagramCard';
+import { PrivacyFeatureSwitchesCard } from '../components/storage/PrivacyFeatureSwitchesCard';
+import { KotakAmanahCard } from '../components/storage/KotakAmanahCard';
+import {
+  loadPrivacyFeatureToggles,
+  subscribePrivacyFeatureToggles,
+  type PrivacyFeatureToggles,
+} from '../lib/featureToggles';
 import { getCachedGas } from '../lib/gasClient';
 import type { AppConfigData } from '../types/contract';
 import {
@@ -38,12 +46,19 @@ const FAMILY_ROLE_LABEL: Record<string, string> = {
 };
 
 export default function StorageAndAccessPage() {
-  const { user, refreshSupabaseProfile, showToast, triggerRefresh } = useApp();
+  const { user, monthKey, refreshSupabaseProfile, showToast, triggerRefresh } = useApp();
   const isHead =
     user?.family_role === 'KEPALA_KELUARGA' || user?.platform_role === 'SUPER_ADMIN';
   const isSuperAdmin = user?.platform_role === 'SUPER_ADMIN';
   const storageMode = user?.storage_mode || 'TRIAL';
   const trialLimit = user?.trial_tx_limit || 100;
+
+  const [privacyToggles, setPrivacyToggles] = useState<PrivacyFeatureToggles>(() =>
+    loadPrivacyFeatureToggles()
+  );
+  useEffect(() => {
+    return subscribePrivacyFeatureToggles(setPrivacyToggles);
+  }, []);
 
   const [trialRows, setTrialRows] = useState<TrialTransactionRow[]>([]);
   const [loadingTrial, setLoadingTrial] = useState(false);
@@ -830,6 +845,26 @@ export default function StorageAndAccessPage() {
           </ul>
         )}
       </section>
+
+      {/* TAHAP 12.1: Diagram Transparansi "Data Disimpan di Mana" + Tombol Buka File di Drive */}
+      <DataLocationDiagramCard
+        storageMode={storageMode}
+        spreadsheetId={user?.spreadsheet_id || driveStatus?.spreadsheet_id}
+        aiEnabled={privacyToggles.aiReceiptScanEnabled}
+        gmailEnabled={privacyToggles.gmailAutoscanEnabled}
+      />
+
+      {/* TAHAP 12.2: Saklar Privasi Mematikan AI & Gmail (Fitur Inti Tetap Jalan) */}
+      <PrivacyFeatureSwitchesCard showToast={showToast} />
+
+      {/* TAHAP 12.3: Kotak Amanah Dilindungi PIN (Ekspor CSV / JSON / PDF A4) */}
+      <KotakAmanahCard
+        familyId={user?.family_id}
+        familyName={user?.family_name}
+        userKey={user?.user_id || user?.email || 'local_family'}
+        monthKey={monthKey}
+        showToast={showToast}
+      />
 
       {/* Fase 2 v3.0: Ganti Fase Hidup, Lisensi Lifetime, & Program Apresiasi Syiar */}
       <LifePhaseAndLifetimePanel />

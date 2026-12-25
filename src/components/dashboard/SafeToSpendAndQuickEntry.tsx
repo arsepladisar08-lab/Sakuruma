@@ -6,6 +6,7 @@ import { formatIdr, getTodayDateKey } from '../../lib/format';
 import { MoneyText } from '../ui/MoneyText';
 import { MatIcon } from '../ui/StitchGraphics';
 import { PostIncomeBerkahSheet } from '../tx/PostIncomeBerkahSheet';
+import { getSafeToSpendAlertStyle } from '../../lib/gentleAlertCopy';
 import type { ObligationRecord, WalletRecord } from '../../types/contract';
 
 interface SafeToSpendAndQuickEntryProps {
@@ -73,24 +74,12 @@ export function SafeToSpendAndQuickEntry({
     return activeWallets[0];
   }, [activeWallets, parsed?.walletHint]);
 
-  const toneStyles =
-    safe.tone === 'AMAN'
-      ? {
-          wrap: 'border-emerald-300/60 bg-pastel-sage/45 dark:border-emerald-700/40 dark:bg-emerald-950/25',
-          badge: 'bg-pastel-sage text-pastel-sage-ink',
-          badgeText: 'Ritme Tenang',
-        }
-      : safe.tone === 'WASPADA'
-        ? {
-            wrap: 'border-amber-300/60 bg-amber-50/60 dark:border-amber-700/40 dark:bg-amber-950/25',
-            badge: 'bg-amber-100 text-amber-900 dark:bg-amber-900/50 dark:text-amber-200',
-            badgeText: 'Mulai Hemat',
-          }
-        : {
-            wrap: 'border-rose-300/60 bg-pastel-rose/45 dark:border-rose-700/40 dark:bg-rose-950/25',
-            badge: 'bg-pastel-rose text-pastel-rose-ink',
-            badgeText: 'Mode Siaga',
-          };
+  const alertStyle = getSafeToSpendAlertStyle(safe.tone);
+  const toneStyles = {
+    wrap: alertStyle.wrapClass,
+    badge: alertStyle.badgeClass,
+    badgeText: alertStyle.badgeText,
+  };
 
   const handleQuickSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

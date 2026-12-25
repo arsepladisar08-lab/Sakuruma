@@ -12,7 +12,19 @@ import { WalletBrandBadge } from '../ui/WalletBrandVisuals';
 import { EASE_PREMIUM, SPRING_SNAPPY } from '../ui/MotionPrimitives';
 import { PostIncomeBerkahSheet } from './PostIncomeBerkahSheet';
 import { OneThumbNumpad } from './OneThumbNumpad';
+import { ReceiptItemSplitPanel } from './ReceiptItemSplitPanel';
 import { evaluateSafeAmountExpression, hasArithmeticOperator } from '../../lib/safeAmountCalc';
+import type { ScannedReceiptLineItem } from '../../lib/receiptEnhancer';
+import {
+  RECEIPT_LABEL_OPTIONS,
+  ensureReceiptTagInNote,
+  extractReceiptTags,
+  toggleReceiptTagInNote,
+} from '../../lib/receiptLabels';
+import {
+  isAiReceiptScanEnabled,
+  subscribePrivacyFeatureToggles,
+} from '../../lib/featureToggles';
 import type {
   AppConfigData,
   GoalRecord,
@@ -115,6 +127,14 @@ export function TransactionDrawer() {
   const [numpadOpen, setNumpadOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth < 640 : false
   );
+  const [scannedItems, setScannedItems] = useState<ScannedReceiptLineItem[]>([]);
+  const [aiScanEnabled, setAiScanEnabled] = useState<boolean>(() => isAiReceiptScanEnabled());
+
+  useEffect(() => {
+    return subscribePrivacyFeatureToggles((toggles) => {
+      setAiScanEnabled(toggles.aiReceiptScanEnabled);
+    });
+  }, []);
 
   const isGoalMode = txType === 'GOAL_CONTRIBUTION' || txType === 'GOAL_WITHDRAWAL';
 
@@ -127,6 +147,7 @@ export function TransactionDrawer() {
     setUploadState('idle');
     setUploadError(null);
     setUploadedReceipt(null);
+    setScannedItems([]);
     setRecoveryError(null);
     idemKeyRef.current = newIdempotencyKey();
     lastAttemptFingerprint.current = null;
@@ -380,7 +401,14 @@ export function TransactionDrawer() {
       if (r.tx_type === 'EXPENSE' || r.tx_type === 'INCOME' || r.tx_type === 'TRANSFER') {
         setTxType(r.tx_type);
       }
-      if (r.merchant_or_note) setNote(r.merchant_or_note);
+      if (r.merchant_or_note) {
+        const tagged = r.receipt_tag
+          ? ensureReceiptTagInNote(r.merchant_or_note, r.receipt_tag)
+          : r.merchant_or_note;
+        setNote(tagged);
+      } else if (r.receipt_tag) {
+        setNote((prev) => ensureReceiptTagInNote(prev, r.receipt_tag!));
+      }
       if (r.suggested_category_key && (config?.categories || []).some((c) => c.category_key === r.suggested_category_key)) {
         setCategoryKey(r.suggested_category_key);
       }
@@ -393,9 +421,82 @@ export function TransactionDrawer() {
         );
         if (matched) setWalletId(matched.wallet_id);
       }
+      if (r.items && r.items.length >= 2) {
+        setScannedItems(r.items);
+        showToast(
+          `Struk terbaca (${r.items.length} item). Kamu bisa pecah per kategori atau simpan sekaligus.`,
+          'success'
+        );
+      } else {
+        setScannedItems([]);
+        if (r.enhanced_for_ocr) {
+          showToast('Foto redup dicerahkan otomatis dan struk berhasil dibaca.', 'success');
+        }
+      }
     } finally {
       setScanningAi(false);
       if (aiScanInputRef.current) aiScanInputRef.current.value = '';
+    }
+  };
+
+  const handleSaveSplitScannedItems = async () => {
+    const validItems = scannedItems.filter((it) => it.amount > 0 && it.name.trim().length > 0);
+    if (validItems.length === 0) {
+      setRecoveryError('Minimal 1 item struk harus memiliki nama dan nominal > Rp 0.');
+      return;
+    }
+    if (!walletId) {
+      setRecoveryError('Pilih dompet terlebih dahulu.');
+      return;
+    }
+    setSaving(true);
+    setRecoveryError(null);
+    const activeTags = extractReceiptTags(note);
+    let savedCount = 0;
+    let queuedCount = 0;
+    let firstError: string | null = null;
+
+    for (const item of validItems) {
+      let itemNote = item.name.trim();
+      for (const tag of activeTags) {
+        itemNote = ensureReceiptTagInNote(itemNote, tag);
+      }
+      const res = await callGas(
+        'tx.create',
+        {
+          tx_type: 'EXPENSE',
+          wallet_id: walletId,
+          to_wallet_id: null,
+          goal_id: null,
+          category_key: item.suggested_category_key || categoryKey || 'spending_lainnya',
+          amount: Math.round(item.amount),
+          occurred_at: `${occurredDate}T12:00:00+07:00`,
+          month_key: occurredDate.slice(0, 7),
+          note: itemNote.slice(0, 140),
+          receipt_file_id: uploadedReceipt?.receipt_file_id || null,
+          receipt_url: uploadedReceipt?.receipt_url || null,
+        },
+        { idempotencyKey: newIdempotencyKey() }
+      );
+      if (isGasSuccess(res)) {
+        if (res.code === 'QUEUED_OFFLINE') queuedCount += 1;
+        else savedCount += 1;
+      } else if (!firstError) {
+        firstError = res.message || 'Sebagian item gagal disimpan.';
+      }
+    }
+
+    setSaving(false);
+    if (savedCount > 0 || queuedCount > 0) {
+      triggerRefresh();
+      const summaryMsg =
+        queuedCount > 0
+          ? `${savedCount + queuedCount} item struk disimpan (${queuedCount} masuk antrean offline).`
+          : `${savedCount} item struk berhasil dipecah ke masing-masing kategori.`;
+      showToast(summaryMsg, 'success');
+      closeQuickEntry();
+    } else {
+      setRecoveryError(firstError || 'Gagal menyimpan pecahan item struk.');
     }
   };
 
@@ -1244,16 +1345,18 @@ export function TransactionDrawer() {
                     onChange={handleAiReceiptScan}
                     className="hidden"
                   />
-                  <button
-                    type="button"
-                    disabled={scanningAi}
-                    onClick={() => aiScanInputRef.current?.click()}
-                    aria-label="Scan struk otomatis dengan Gemini AI"
-                    className="tactile inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-pastel-peach px-3 text-[11px] font-semibold text-accent transition-colors hover:opacity-90 disabled:opacity-60 sm:px-3.5"
-                  >
-                    <MatIcon name="auto_awesome" size={17} />
-                    <span>{scanningAi ? 'Scan...' : 'Scan AI'}</span>
-                  </button>
+                  {aiScanEnabled && (
+                    <button
+                      type="button"
+                      disabled={scanningAi}
+                      onClick={() => aiScanInputRef.current?.click()}
+                      aria-label="Scan struk otomatis dengan Gemini AI"
+                      className="tactile inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-pastel-peach px-3 text-[11px] font-semibold text-accent transition-colors hover:opacity-90 disabled:opacity-60 sm:px-3.5"
+                    >
+                      <MatIcon name="auto_awesome" size={17} />
+                      <span>{scanningAi ? 'Scan...' : 'Scan AI'}</span>
+                    </button>
+                  )}
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -1292,6 +1395,88 @@ export function TransactionDrawer() {
                     </span>
                   </button>
                 </div>
+
+                {/* Label Struk Cepat: Garansi / Resep Medis (TAHAP 11.2) + Pecah Item Manual (TAHAP 11.1) */}
+                {txType === 'EXPENSE' && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    {RECEIPT_LABEL_OPTIONS.map((opt) => {
+                      const active = extractReceiptTags(note).includes(opt.id);
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setNote((prev) => toggleReceiptTagInNote(prev, opt.id))}
+                          className={`tactile inline-flex min-h-[30px] items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold transition-colors ${
+                            active
+                              ? 'border-accent bg-accent-soft text-accent'
+                              : 'border-line bg-canvas text-muted hover:text-ink'
+                          }`}
+                        >
+                          <MatIcon name={opt.icon} size={13} />
+                          <span>{opt.label}</span>
+                        </button>
+                      );
+                    })}
+                    {scannedItems.length === 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setScannedItems([
+                            {
+                              id: 'manual-1',
+                              name: note.trim() || 'Item 1',
+                              amount: numericAmount > 0 ? Math.floor(numericAmount / 2) : 0,
+                              suggested_category_key:
+                                categoryKey || filteredCategories[0]?.category_key || 'belanja_dapur',
+                            },
+                            {
+                              id: 'manual-2',
+                              name: 'Item 2',
+                              amount: numericAmount > 0 ? numericAmount - Math.floor(numericAmount / 2) : 0,
+                              suggested_category_key:
+                                categoryKey || filteredCategories[0]?.category_key || 'belanja_dapur',
+                            },
+                          ])
+                        }
+                        className="tactile inline-flex min-h-[30px] items-center gap-1 rounded-full border border-dashed border-line bg-canvas px-2.5 text-[11px] font-semibold text-muted hover:border-accent/50 hover:text-ink"
+                      >
+                        <MatIcon name="call_split" size={13} />
+                        <span>Pecah per Item</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {scannedItems.length > 0 && txType === 'EXPENSE' && (
+                  <ReceiptItemSplitPanel
+                    items={scannedItems}
+                    categories={config?.categories || []}
+                    saving={saving}
+                    onUpdateItem={(id, patch) =>
+                      setScannedItems((prev) =>
+                        prev.map((it) => (it.id === id ? { ...it, ...patch } : it))
+                      )
+                    }
+                    onRemoveItem={(id) =>
+                      setScannedItems((prev) => prev.filter((it) => it.id !== id))
+                    }
+                    onAddItem={() =>
+                      setScannedItems((prev) => [
+                        ...prev,
+                        {
+                          id: `scan-extra-${Date.now()}`,
+                          name: '',
+                          amount: 0,
+                          suggested_category_key:
+                            categoryKey || filteredCategories[0]?.category_key || 'spending_lainnya',
+                        },
+                      ])
+                    }
+                    onDismiss={() => setScannedItems([])}
+                    onSaveSplitItems={() => void handleSaveSplitScannedItems()}
+                  />
+                )}
 
                 {uploadedReceipt && (
                   <p className="flex items-center gap-1 text-[11px] font-medium text-income">

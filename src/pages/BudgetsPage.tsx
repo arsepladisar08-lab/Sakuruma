@@ -26,7 +26,7 @@ import {
 } from '../lib/budgetPlanStore';
 import { MoneyText } from '../components/ui/MoneyText';
 import { MatIcon, SectionHeaderBadge } from '../components/ui/StitchGraphics';
-import { CategoryDonutChart } from '../components/charts/FinanceCharts';
+import { CategoryDonutChart } from '../components/charts/LazyFinanceCharts';
 import {
   EASE_PREMIUM,
   SPRING_SNAPPY,

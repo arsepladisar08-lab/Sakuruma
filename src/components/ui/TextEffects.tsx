@@ -175,7 +175,7 @@ export function AnimatedCounter({
 export function AnimatedMoneyText({
   amount,
   signed = false,
-  durationMs = 760,
+  durationMs = 640,
   className = '',
 }: {
   amount: number | null | undefined;
@@ -184,29 +184,86 @@ export function AnimatedMoneyText({
   className?: string;
 }) {
   const { maskAmounts } = useApp();
+  const prefersReduced = useReducedMotion();
+  const ref = useRef<HTMLSpanElement | null>(null);
+  const inView = useInView(ref, { once: false, amount: 'some' });
   const safe = typeof amount === 'number' && Number.isFinite(amount) ? amount : null;
+  const prevTargetRef = useRef<number>(safe ?? 0);
+  const [display, setDisplay] = useState<number>(safe ?? 0);
+
+  useEffect(() => {
+    if (safe === null) return;
+    if (prefersReduced || !inView) {
+      setDisplay(safe);
+      prevTargetRef.current = safe;
+      return;
+    }
+
+    const from = prevTargetRef.current;
+    const to = safe;
+    if (from === to) {
+      setDisplay(to);
+      return;
+    }
+
+    let rafId = 0;
+    const startTime = performance.now();
+    const step = (now: number) => {
+      const progress = Math.min(1, (now - startTime) / Math.max(180, durationMs));
+      const next = interpolateCount(from, to, progress, 0);
+      setDisplay(next);
+      if (progress < 1) {
+        rafId = window.requestAnimationFrame(step);
+      } else {
+        prevTargetRef.current = to;
+      }
+    };
+
+    rafId = window.requestAnimationFrame(step);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [safe, durationMs, inView, prefersReduced]);
+
   const formatted = formatIdr(safe, { signed });
   const masked = maskAmounts && formatted !== '—';
 
   if (masked) {
     return (
-      <span className={`inline-block tabular-nums tracking-wider opacity-85 ${className}`}>
-        Rp ••••••
+      <span
+        ref={ref}
+        className={`inline-flex items-baseline tabular-nums tracking-wider opacity-85 ${className}`}
+      >
+        <span className="mr-[0.22em] text-[0.78em] font-medium opacity-55">Rp</span>
+        <span>••••••</span>
       </span>
     );
   }
 
   if (safe === null) {
-    return <span className={`inline-block tabular-nums ${className}`}>-</span>;
+    return (
+      <span ref={ref} className={`inline-block tabular-nums ${className}`}>
+        -
+      </span>
+    );
   }
 
+  const liveFormatted = formatIdr(display, { signed });
+  const sign =
+    liveFormatted.startsWith('+') || liveFormatted.startsWith('-') ? liveFormatted[0] : '';
+  const withoutSign = sign ? liveFormatted.slice(1).trim() : liveFormatted;
+  const hasRp = withoutSign.startsWith('Rp');
+  const digits = hasRp ? withoutSign.slice(2).trim() : withoutSign;
+
   return (
-    <AnimatedCounter
-      value={safe}
-      durationMs={durationMs}
-      formatter={(v) => formatIdr(v, { signed })}
-      className={className}
-    />
+    <span
+      ref={ref}
+      className={`inline-flex items-baseline tabular-nums transition-opacity duration-300 ease-out motion-reduce:transition-none ${className}`}
+    >
+      {sign && <span className="mr-[0.06em]">{sign}</span>}
+      {hasRp && (
+        <span className="mr-[0.22em] text-[0.78em] font-medium opacity-55">Rp</span>
+      )}
+      <span>{digits}</span>
+    </span>
   );
 }
 

@@ -13,6 +13,11 @@ import { WalletBrandBadge } from '../components/ui/WalletBrandVisuals';
 import { GmailZeroCasaModal } from '../components/integrations/GmailZeroCasaModal';
 import { DraftSplitModal } from '../components/drafts/DraftSplitModal';
 import { scanReceiptImageWithGemini } from '../lib/geminiReceiptScanner';
+import {
+  loadPrivacyFeatureToggles,
+  subscribePrivacyFeatureToggles,
+  type PrivacyFeatureToggles,
+} from '../lib/featureToggles';
 import type {
   AppConfigData,
   DraftStatus,
@@ -70,6 +75,13 @@ export default function InboxDraftsPage() {
   const [gmailModalOpen, setGmailModalOpen] = useState(false);
   const [scanningAi, setScanningAi] = useState(false);
   const scanInputRef = useRef<HTMLInputElement | null>(null);
+  const [privacyToggles, setPrivacyToggles] = useState<PrivacyFeatureToggles>(() =>
+    loadPrivacyFeatureToggles()
+  );
+
+  useEffect(() => {
+    return subscribePrivacyFeatureToggles(setPrivacyToggles);
+  }, []);
 
   const [statusFilter, setStatusFilter] = useState<DraftStatus>('PENDING');
   const [viewMode, setViewMode] = useState<'swipe' | 'list'>('swipe');
@@ -313,23 +325,27 @@ export default function InboxDraftsPage() {
             onChange={(e) => void handleScanReceiptToDraft(e)}
             className="hidden"
           />
-          <button
-            type="button"
-            disabled={scanningAi}
-            onClick={() => scanInputRef.current?.click()}
-            className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-accent px-4 text-xs font-semibold text-white shadow-xs disabled:opacity-60"
-          >
-            <MatIcon name="document_scanner" size={17} />
-            <span>{scanningAi ? 'Memindai...' : 'Scan Struk AI'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setGmailModalOpen(true)}
-            className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-line bg-pastel-peach px-4 text-xs font-semibold text-accent shadow-xs"
-          >
-            <MatIcon name="mail" size={17} />
-            <span>Gmail Auto-Scan</span>
-          </button>
+          {privacyToggles.aiReceiptScanEnabled && (
+            <button
+              type="button"
+              disabled={scanningAi}
+              onClick={() => scanInputRef.current?.click()}
+              className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-accent px-4 text-xs font-semibold text-white shadow-xs disabled:opacity-60"
+            >
+              <MatIcon name="document_scanner" size={17} />
+              <span>{scanningAi ? 'Memindai...' : 'Scan Struk AI'}</span>
+            </button>
+          )}
+          {privacyToggles.gmailAutoscanEnabled && (
+            <button
+              type="button"
+              onClick={() => setGmailModalOpen(true)}
+              className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-line bg-pastel-peach px-4 text-xs font-semibold text-accent shadow-xs"
+            >
+              <MatIcon name="mail" size={17} />
+              <span>Gmail Auto-Scan</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => void loadAll(false)}
@@ -394,7 +410,7 @@ export default function InboxDraftsPage() {
         <InboxDraftSkeleton />
       ) : drafts.length === 0 ? (
         <div className="card-surface relative flex flex-col items-center justify-center gap-2 overflow-hidden rounded-2xl border border-line bg-surface px-6 py-12 text-center">
-          <MicroCelebrationBurst triggerKey={celebrateInboxZero} />
+          <MicroCelebrationBurst triggerKey={celebrateInboxZero} moment="INBOX_CLEARED" />
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-pastel-sage text-pastel-sage-ink">
             <MatIcon name={statusFilter === 'PENDING' ? 'task_alt' : 'inbox'} size={24} />
           </div>

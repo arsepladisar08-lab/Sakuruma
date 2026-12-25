@@ -19,7 +19,7 @@ import { SwipeableCardStack } from '../components/ui/SwipeableCardStack';
 import { WalletBrandBadge, WalletBrandCard } from '../components/ui/WalletBrandVisuals';
 import { WALLET_BRAND_QUICK_PRESETS, resolveWalletBrand } from '../lib/walletBrands';
 import { WalletPageSkeleton } from '../components/ui/SkeletonLoaders';
-import { CategoryDonutChart } from '../components/charts/FinanceCharts';
+import { CategoryDonutChart } from '../components/charts/LazyFinanceCharts';
 import {
   BidirectionalReveal,
   EASE_PREMIUM,

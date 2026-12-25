@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   BOARD_ORDER,
   LADDERS,
@@ -13,6 +13,7 @@ import {
 } from '../../lib/snakesLadders';
 import { MatIcon } from '../ui/StitchGraphics';
 import { EASE_PREMIUM, SPRING_PLAYFUL } from '../ui/MotionPrimitives';
+import { shouldTriggerConfetti } from '../../lib/celebrationConfetti';
 
 const SNAKE_COLORS: Record<
   SnakeGeometry['palette'],
@@ -41,36 +42,8 @@ const SNAKE_COLORS: Record<
   },
 };
 
-export type SnlAnimPhase =
-  | 'idle'
-  | 'hopping'
-  | 'ladder_charge'
-  | 'ladder_climb'
-  | 'snake_bite'
-  | 'snake_slide'
-  | 'win';
-
-export interface SnlAnimState {
-  actor: SnlPlayerKey | null;
-  phase: SnlAnimPhase;
-  hopTick: number;
-  trailTiles: number[];
-  activeLadder: { from: number; to: number } | null;
-  activeSnake: { from: number; to: number } | null;
-  overrideCoords: { cx: number; cy: number } | null;
-  bannerText: string | null;
-}
-
-export const INITIAL_SNL_ANIM: SnlAnimState = {
-  actor: null,
-  phase: 'idle',
-  hopTick: 0,
-  trailTiles: [],
-  activeLadder: null,
-  activeSnake: null,
-  overrideCoords: null,
-  bannerText: null,
-};
+import { INITIAL_SNL_ANIM, type SnlAnimPhase, type SnlAnimState } from '../../lib/snlAnimTypes';
+export { INITIAL_SNL_ANIM, type SnlAnimPhase, type SnlAnimState };
 
 // Deterministic premium particle burst geometry (zero Math.random)
 const LADDER_SPARKLES = Array.from({ length: 20 }, (_, i) => {
@@ -128,6 +101,7 @@ export function SnakesLaddersBoard({
   lastEventKind = null,
   anim = INITIAL_SNL_ANIM,
 }: SnakesLaddersBoardProps) {
+  const prefersReducedMotion = Boolean(useReducedMotion());
   const ladders = useMemo(() => getLadderRenderGeometry(100), []);
   const snakes = useMemo(() => getSnakeRenderGeometry(100), []);
 
@@ -708,7 +682,7 @@ export function SnakesLaddersBoard({
               )}
 
               {/* Crimson Snake Sparks */}
-              {isSnakeDrama && (
+              {isSnakeDrama && !prefersReducedMotion && (
                 <div
                   key="snake-particles"
                   style={{ left: burstAnchor.left, top: burstAnchor.top }}
@@ -736,8 +710,8 @@ export function SnakesLaddersBoard({
                 </div>
               )}
 
-              {/* Victory Confetti */}
-              {isWinDrama && (
+              {/* Victory Confetti (hanya momen menang & hormati prefers-reduced-motion) */}
+              {isWinDrama && shouldTriggerConfetti('GAME_VICTORY', prefersReducedMotion) && (
                 <div key="win-confetti" className="absolute left-1/2 top-1/3">
                   {WIN_CONFETTI.map((c) => (
                     <motion.span

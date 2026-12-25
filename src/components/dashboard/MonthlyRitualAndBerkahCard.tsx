@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { formatIdr, formatMonthLabel } from '../../lib/format';
 import {
@@ -13,6 +13,13 @@ import {
   saveMonthlyRitualNote,
 } from '../../lib/monthlyRitual';
 import { MatIcon } from '../ui/StitchGraphics';
+
+const MoneyDateModal = lazy(() =>
+  import('../couple/MoneyDateModal').then((m) => ({ default: m.MoneyDateModal }))
+);
+const PaydayAllocatorModal = lazy(() =>
+  import('../budgets/PaydayAllocatorModal').then((m) => ({ default: m.PaydayAllocatorModal }))
+);
 
 interface MonthlyRitualAndBerkahCardProps {
   monthIncomeIdr: number;
@@ -33,6 +40,8 @@ export function MonthlyRitualAndBerkahCard({
   const prompts = useMemo(() => getRitualPromptsForPhase(lifePhase), [lifePhase]);
 
   const [ritualOpen, setRitualOpen] = useState(false);
+  const [moneyDateOpen, setMoneyDateOpen] = useState(false);
+  const [paydayOpen, setPaydayOpen] = useState(false);
   const [berkahOpen, setBerkahOpen] = useState(false);
   const [berkahTab, setBerkahTab] = useState<'penghasilan' | 'maal' | 'darurat'>('penghasilan');
 
@@ -134,10 +143,10 @@ export function MonthlyRitualAndBerkahCard({
 
   return (
     <>
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <button
           type="button"
-          onClick={() => setRitualOpen(true)}
+          onClick={() => (lifePhase === 'SINGLE' ? setRitualOpen(true) : setMoneyDateOpen(true))}
           className="tactile group flex items-center justify-between gap-3 rounded-2xl border border-line/70 bg-surface/85 px-4 py-3.5 text-left transition-colors hover:border-accent/40 hover:bg-surface"
         >
           <div className="flex min-w-0 items-center gap-3">
@@ -145,17 +154,40 @@ export function MonthlyRitualAndBerkahCard({
               className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
                 hasRitualDone
                   ? 'bg-pastel-sage text-pastel-sage-ink'
-                  : 'bg-elevated text-accent'
+                  : 'bg-pastel-blush text-pastel-blush-ink'
               }`}
             >
-              <MatIcon name={hasRitualDone ? 'task_alt' : 'self_improvement'} size={19} />
+              <MatIcon name={hasRitualDone ? 'task_alt' : lifePhase === 'SINGLE' ? 'self_improvement' : 'favorite'} size={19} />
             </span>
             <div className="min-w-0">
-              <div className="truncate text-sm font-semibold text-ink">{prompts.title}</div>
+              <div className="truncate text-sm font-semibold text-ink">
+                {lifePhase === 'SINGLE' ? prompts.title : 'Money Date (4 Langkah)'}
+              </div>
               <p className="truncate text-xs text-muted">
                 {hasRitualDone
                   ? `Refleksi ${monthLabel} sudah tercatat`
-                  : `Refleksi syukur & fokus ${monthLabel}`}
+                  : lifePhase === 'SINGLE'
+                  ? `Refleksi syukur & fokus ${monthLabel}`
+                  : 'Syukur, ringkasan tenang, RAB, & 1 foto'}
+              </p>
+            </div>
+          </div>
+          <MatIcon name="chevron_right" size={18} className="shrink-0 text-muted group-hover:text-accent" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setPaydayOpen(true)}
+          className="tactile group flex items-center justify-between gap-3 rounded-2xl border border-line/70 bg-surface/85 px-4 py-3.5 text-left transition-colors hover:border-accent/40 hover:bg-surface"
+        >
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-pastel-sky/80 text-pastel-sky-ink">
+              <MatIcon name="pie_chart" size={19} />
+            </span>
+            <div className="min-w-0">
+              <div className="truncate text-sm font-semibold text-ink">Alokasi Gaji (1 Layar)</div>
+              <p className="truncate text-xs text-muted">
+                Zakat, tagihan, darurat, rumah, &amp; pribadi
               </p>
             </div>
           </div>
@@ -165,7 +197,7 @@ export function MonthlyRitualAndBerkahCard({
         <button
           type="button"
           onClick={() => setBerkahOpen(true)}
-          className="tactile group flex items-center justify-between gap-3 rounded-2xl border border-line/70 bg-surface/85 px-4 py-3.5 text-left transition-colors hover:border-accent/40 hover:bg-surface"
+          className="tactile group flex items-center justify-between gap-3 rounded-2xl border border-line/70 bg-surface/85 px-4 py-3.5 text-left transition-colors hover:border-accent/40 hover:bg-surface sm:col-span-2 lg:col-span-1"
         >
           <div className="flex min-w-0 items-center gap-3">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-pastel-sage/80 text-pastel-sage-ink">
@@ -183,6 +215,28 @@ export function MonthlyRitualAndBerkahCard({
           <MatIcon name="chevron_right" size={18} className="shrink-0 text-muted group-hover:text-accent" />
         </button>
       </section>
+
+      {moneyDateOpen && (
+        <Suspense fallback={null}>
+          <MoneyDateModal
+            open={moneyDateOpen}
+            monthIncomeIdr={monthIncomeIdr}
+            monthExpenseIdr={monthExpenseIdr}
+            totalLiquidBalanceIdr={totalLiquidBalanceIdr}
+            onClose={() => setMoneyDateOpen(false)}
+          />
+        </Suspense>
+      )}
+
+      {paydayOpen && (
+        <Suspense fallback={null}>
+          <PaydayAllocatorModal
+            open={paydayOpen}
+            defaultSalaryIdr={monthIncomeIdr}
+            onClose={() => setPaydayOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {/* Modal 1: Ritual 10 Menit Bulanan */}
       {ritualOpen && (

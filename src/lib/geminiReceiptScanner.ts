@@ -5,6 +5,12 @@
 import { IS_SUPABASE_ENABLED, SUPABASE_ANON_KEY, SUPABASE_URL, supabase } from './supabaseClient';
 import { parseIndonesianBankNotification } from './idBankEmailParser';
 import { prepareReceiptFile } from './receiptUpload';
+import { isAiReceiptScanEnabled } from './featureToggles';
+import {
+  normalizeScannedLineItems,
+  type ScannedReceiptLineItem,
+} from './receiptEnhancer';
+import { detectReceiptTagFromText, type ReceiptLabelTag } from './receiptLabels';
 
 export interface ReceiptScanQuotaInfo {
   used: number;
@@ -27,6 +33,12 @@ export interface GeminiScanResult {
   engine: 'GEMINI_AI' | 'LOCAL_REGEX';
   warning?: string;
   quota?: ReceiptScanQuotaInfo;
+  /** Rincian per item pada struk untuk fitur pecah transaksi per kategori (TAHAP 11.1). */
+  items?: ScannedReceiptLineItem[];
+  /** Penanda otomatis struk garansi / resep medis (TAHAP 11.2). */
+  receipt_tag?: ReceiptLabelTag | null;
+  /** Menandakan foto gelap/redup telah dicerahkan otomatis di perangkat sebelum dikirim. */
+  enhanced_for_ocr?: boolean;
 }
 
 export interface ScanContextHints {
@@ -41,6 +53,14 @@ async function invokeGeminiEdge(body: Record<string, unknown>): Promise<{
   code?: string;
   message?: string;
 }> {
+  if (!isAiReceiptScanEnabled()) {
+    return {
+      ok: false,
+      code: 'AI_DISABLED_BY_USER',
+      message:
+        'Scan Struk AI sedang dimatikan di Pengaturan Penyimpanan & Privasi. Aktifkan kembali saklar AI jika ingin memindai struk otomatis.',
+    };
+  }
   if (!IS_SUPABASE_ENABLED) {
     return { ok: false, code: 'NO_SUPABASE', message: 'Koneksi Supabase belum aktif.' };
   }
@@ -92,7 +112,16 @@ export async function scanReceiptImageWithGemini(
   file: File,
   hints: ScanContextHints
 ): Promise<{ ok: true; result: GeminiScanResult } | { ok: false; code: string; message: string }> {
-  const prepared = await prepareReceiptFile(file);
+  if (!isAiReceiptScanEnabled()) {
+    return {
+      ok: false,
+      code: 'AI_DISABLED_BY_USER',
+      message:
+        'Scan Struk AI sedang dimatikan. Pencatatan manual tetap berjalan normal — kamu bisa menyalakan AI kapan saja di menu Penyimpanan & Privasi.',
+    };
+  }
+
+  const prepared = await prepareReceiptFile(file, { enhanceForOcr: true });
   const res = await invokeGeminiEdge({
     mode: 'IMAGE',
     mime_type: prepared.mime_type,
@@ -115,10 +144,27 @@ export async function scanReceiptImageWithGemini(
     };
   }
 
+  const validCatKeys = hints.categories.map((c) => c.key);
+  const normalizedItems = normalizeScannedLineItems(
+    res.data.items,
+    res.data.amount,
+    res.data.suggested_category_key || 'spending_lainnya',
+    validCatKeys.length > 0 ? validCatKeys : undefined
+  );
+
+  const rawTag = String(res.data.receipt_tag || '').toUpperCase();
+  const receiptTag: ReceiptLabelTag | null =
+    rawTag === 'GARANSI' || rawTag === 'RESEP'
+      ? rawTag
+      : detectReceiptTagFromText(res.data.merchant_or_note);
+
   return {
     ok: true,
     result: {
       ...res.data,
+      items: normalizedItems.length > 0 ? normalizedItems : undefined,
+      receipt_tag: receiptTag,
+      enhanced_for_ocr: Boolean(prepared.enhanced_for_ocr),
       engine: 'GEMINI_AI',
       quota: res.quota,
     },
@@ -131,6 +177,22 @@ export async function scanBankTextSmart(
 ): Promise<GeminiScanResult> {
   const local = parseIndonesianBankNotification(rawText);
 
+  // Jika saklar AI dimatikan pengguna (TAHAP 12.2), langsung pakai parser lokal deterministik tanpa mengirim ke server AI
+  if (!isAiReceiptScanEnabled()) {
+    return {
+      tx_type: local.tx_type,
+      amount: local.amount,
+      occurred_at: local.occurred_at,
+      merchant_or_note: local.merchant_or_note,
+      suggested_category_key: local.suggested_category_key,
+      suggested_wallet_name: local.wallet_hint,
+      confidence: local.confidence,
+      receipt_tag: detectReceiptTagFromText(rawText),
+      engine: 'LOCAL_REGEX',
+      warning: 'Diproses lokal di perangkat (saklar AI sedang dimatikan).',
+    };
+  }
+
   // Coba Gemini AI dulu untuk teks yang kompleks; fallback mulus ke parser regex lokal jika key belum diset atau kuota habis
   const res = await invokeGeminiEdge({
     mode: 'TEXT',
@@ -142,6 +204,10 @@ export async function scanBankTextSmart(
   if (res.ok && res.data && res.data.amount > 0) {
     return {
       ...res.data,
+      receipt_tag:
+        res.data.receipt_tag === 'GARANSI' || res.data.receipt_tag === 'RESEP'
+          ? res.data.receipt_tag
+          : detectReceiptTagFromText(`${rawText} ${res.data.merchant_or_note}`),
       engine: 'GEMINI_AI',
       quota: res.quota,
     };
@@ -155,6 +221,7 @@ export async function scanBankTextSmart(
     suggested_category_key: local.suggested_category_key,
     suggested_wallet_name: local.wallet_hint,
     confidence: local.confidence,
+    receipt_tag: detectReceiptTagFromText(rawText),
     engine: 'LOCAL_REGEX',
     quota: res.quota,
     warning:

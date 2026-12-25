@@ -15,6 +15,10 @@ import {
   type PwaReminderPref,
 } from '../../lib/pwaNotifications';
 import { GmailZeroCasaModal } from './GmailZeroCasaModal';
+import {
+  isGmailAutoscanEnabled,
+  subscribePrivacyFeatureToggles,
+} from '../../lib/featureToggles';
 import type { CategoryConfig, WalletRecord } from '../../types/contract';
 
 interface SmartIntegrationsCardProps {
@@ -35,6 +39,13 @@ export function SmartIntegrationsCard({
   showToast,
 }: SmartIntegrationsCardProps) {
   const [gmailModalOpen, setGmailModalOpen] = useState(false);
+  const [gmailEnabled, setGmailEnabled] = useState<boolean>(() => isGmailAutoscanEnabled());
+
+  useEffect(() => {
+    return subscribePrivacyFeatureToggles((toggles) => {
+      setGmailEnabled(toggles.gmailAutoscanEnabled);
+    });
+  }, []);
 
   // PWA Notification state
   const [notifStatus, setNotifStatus] = useState<NotificationStatusInfo>({
@@ -158,11 +169,12 @@ export function SmartIntegrationsCard({
           </div>
           <button
             type="button"
+            disabled={!gmailEnabled}
             onClick={() => setGmailModalOpen(true)}
-            className="tactile inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl bg-accent px-3 text-xs font-semibold text-white"
+            className="tactile inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl bg-accent px-3 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <MatIcon name="code" size={16} />
-            <span>Atur Gmail Bridge</span>
+            <MatIcon name={gmailEnabled ? 'code' : 'block'} size={16} />
+            <span>{gmailEnabled ? 'Atur Gmail Bridge' : 'Dimatikan lewat Saklar Privasi'}</span>
           </button>
         </div>
 

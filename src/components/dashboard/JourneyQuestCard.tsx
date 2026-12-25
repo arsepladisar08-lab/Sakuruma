@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import {
   EXPERIENCE_LEVELS,
@@ -7,9 +7,12 @@ import {
   type ExperienceLevel,
 } from '../../lib/journeyStore';
 import { MatIcon } from '../ui/StitchGraphics';
+import { MicroCelebrationBurst } from '../ui/MicroCelebration';
+import { SinglePhaseMissionsCard } from './SinglePhaseMissionsCard';
 
 export function JourneyQuestCard() {
   const { journey, setActiveTab, claimJourneyLevelUp } = useApp();
+  const [levelUpBurst, setLevelUpBurst] = useState(0);
 
   const phaseMeta = useMemo(
     () => LIFE_PHASE_OPTIONS.find((p) => p.id === journey?.life_phase) || LIFE_PHASE_OPTIONS[1],
@@ -31,8 +34,14 @@ export function JourneyQuestCard() {
   const pct = isMaxLevel ? 100 : currentQuests.length > 0 ? Math.round((doneCount / currentQuests.length) * 100) : 0;
   const nextLevel = Math.min(4, journey.current_level + 1) as ExperienceLevel;
 
+  const handleClaimLevelUp = async () => {
+    setLevelUpBurst((c) => c + 1);
+    await claimJourneyLevelUp();
+  };
+
   return (
-    <section className="card-surface rounded-3xl border border-line bg-surface p-4 sm:p-5">
+    <section className="card-surface relative overflow-hidden rounded-3xl border border-line bg-surface p-4 sm:p-5">
+      <MicroCelebrationBurst triggerKey={levelUpBurst} moment="LEVEL_UP" />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-pastel-sky text-pastel-sky-ink">
@@ -57,7 +66,7 @@ export function JourneyQuestCard() {
         {!isMaxLevel && allCurrentDone && (
           <button
             type="button"
-            onClick={() => void claimJourneyLevelUp()}
+            onClick={() => void handleClaimLevelUp()}
             className="tactile inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-income px-4 text-xs font-bold text-white shadow-sm hover:opacity-95"
           >
             <MatIcon name="auto_awesome" size={16} />
@@ -109,6 +118,9 @@ export function JourneyQuestCard() {
           })}
         </div>
       )}
+
+      {/* TAHAP 10.1: Misi khusus fase Individu / Mandiri */}
+      {journey.life_phase === 'SINGLE' && <SinglePhaseMissionsCard />}
     </section>
   );
 }

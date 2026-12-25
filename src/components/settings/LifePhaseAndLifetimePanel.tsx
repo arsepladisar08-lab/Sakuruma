@@ -21,8 +21,16 @@ import {
   LIFETIME_DAILY_SCAN_LIMIT,
   LIFETIME_GRACE_PERIOD_DAYS,
 } from '../../lib/lifetimeGate';
-import { getSessionToken, isDevSandboxToken } from '../../lib/gasClient';
+import { callGas, getSessionToken, isDevSandboxToken } from '../../lib/gasClient';
+import {
+  isSingleToMarriedTransition,
+  type SingleToMarriedPreservationPlan,
+} from '../../lib/lifePhaseTransition';
+import { SingleToMarriedTransitionModal } from './SingleToMarriedTransitionModal';
+import { MicroCelebrationBurst } from '../ui/MicroCelebration';
 import { SyiarPayoutPanel } from './SyiarPayoutPanel';
+import { StarterKitShareCard } from '../syiar/StarterKitShareCard';
+import { formatFamiliesHelpedSentence } from '../../lib/habitAchievements';
 import { MatIcon } from '../ui/StitchGraphics';
 
 export function LifePhaseAndLifetimePanel() {
@@ -33,6 +41,8 @@ export function LifePhaseAndLifetimePanel() {
   const [licenseInput, setLicenseInput] = useState('');
   const [redeeming, setRedeeming] = useState(false);
   const [copiedSyiar, setCopiedSyiar] = useState(false);
+  const [pendingMarriedPhase, setPendingMarriedPhase] = useState<LifePhase | null>(null);
+  const [marriedBurst, setMarriedBurst] = useState(0);
 
   const familyId = user?.family_id || '';
   const currentPhase = journey?.life_phase || 'NEWLYWED';
@@ -52,9 +62,37 @@ export function LifePhaseAndLifetimePanel() {
 
   const handlePhaseChange = async (phase: LifePhase) => {
     if (phase === currentPhase || updatingPhase) return;
+    if (isSingleToMarriedTransition(currentPhase, phase)) {
+      setPendingMarriedPhase(phase);
+      return;
+    }
     setUpdatingPhase(true);
     try {
       await updateLifePhase(phase);
+    } finally {
+      setUpdatingPhase(false);
+    }
+  };
+
+  const handleConfirmMarriedTransition = async (plan: SingleToMarriedPreservationPlan) => {
+    if (!pendingMarriedPhase) return;
+    setUpdatingPhase(true);
+    try {
+      // Pastikan seluruh dompet lama sebelum menikah ditandai PERSONAL agar riwayat lama tetap utuh & pribadi
+      for (const wallet of plan.walletsToMarkPersonal) {
+        await callGas('wallet.update_meta', {
+          wallet_id: wallet.wallet_id,
+          visibility: 'PERSONAL',
+          ownership_type: 'PERSONAL',
+        });
+      }
+      await updateLifePhase(pendingMarriedPhase);
+      setPendingMarriedPhase(null);
+      setMarriedBurst((c) => c + 1);
+      showToast(
+        'Selamat menempuh babak baru! Seluruh riwayat lamamu tetap utuh & terjaga sebagai Pribadi (PERSONAL).',
+        'success'
+      );
     } finally {
       setUpdatingPhase(false);
     }
@@ -99,7 +137,16 @@ export function LifePhaseAndLifetimePanel() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="relative space-y-6">
+      <MicroCelebrationBurst triggerKey={marriedBurst} moment="MARRIED_MILESTONE" />
+      <SingleToMarriedTransitionModal
+        open={Boolean(pendingMarriedPhase)}
+        targetPhase={pendingMarriedPhase}
+        currentUserId={user?.user_id}
+        storageMode={user?.storage_mode}
+        onCancel={() => setPendingMarriedPhase(null)}
+        onConfirm={handleConfirmMarriedTransition}
+      />
       {/* 1. Lintas Fase Hidup & Progres Level */}
       <section className="card-surface rounded-3xl p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -281,6 +328,15 @@ export function LifePhaseAndLifetimePanel() {
           </span>
         </div>
 
+        {/* TAHAP 13.3: Kalimat dampak nyata dari data Supabase (tanpa angka fiktif) */}
+        <div
+          data-testid="families-helped-banner"
+          className="mt-4 flex items-center gap-2.5 rounded-2xl border border-pastel-sage-line bg-pastel-sage/45 px-4 py-3 text-xs font-semibold text-pastel-sage-ink"
+        >
+          <MatIcon name="volunteer_activism" size={18} className="shrink-0" />
+          <span>{formatFamiliesHelpedSentence(info?.total_signups_helped ?? 0)}</span>
+        </div>
+
         <div className="mt-4 grid grid-cols-3 gap-2.5">
           <div className="rounded-2xl bg-canvas p-3.5">
             <div className="text-[11px] text-muted">Keluarga Terbantu</div>
@@ -323,6 +379,13 @@ export function LifePhaseAndLifetimePanel() {
             <span>Bagikan via WhatsApp</span>
           </a>
         </div>
+
+        {/* TAHAP 13.1: Starter Kit Tanpa Nominal (Pasutri Baru, Dana Pendidikan, Single) + Link Undangan */}
+        <StarterKitShareCard
+          inviteUrl={shareUrl}
+          senderName={user?.display_name}
+          showToast={showToast}
+        />
 
         {/* TAHAP 5.2: Alur klaim & status pencairan apresiasi Syiar */}
         {familyId && (

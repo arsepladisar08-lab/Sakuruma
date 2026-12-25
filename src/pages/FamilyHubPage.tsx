@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useApp } from '../context/AppContext';
 import { callGas, getCachedGas, isGasSuccess } from '../lib/gasClient';
@@ -13,22 +13,24 @@ import {
   DICE_PIP_LAYOUTS,
   LADDERS,
   SNAKES,
-  SNL_CARDS,
   type SnlCardItem,
+  type SnlDeckMode,
   type SnlGameState,
   type SnlPlayerKey,
   createInitialSnlState,
-  getPlayerLabel,
+  getPlayerBadgeLetterForDeck,
+  getPlayerLabelForDeck,
+  getSnlDeckCards,
   pickTurnCard,
   resolveSnakesLaddersTurn,
   sampleLadderLinePoints,
   sampleSnakeCurvePoints,
 } from '../lib/snakesLadders';
-import {
-  INITIAL_SNL_ANIM,
-  SnakesLaddersBoard,
-  type SnlAnimState,
-} from '../components/family/SnakesLaddersBoard';
+import { INITIAL_SNL_ANIM, type SnlAnimState } from '../lib/snlAnimTypes';
+
+const SnakesLaddersBoard = lazy(() =>
+  import('../components/family/SnakesLaddersBoard').then((m) => ({ default: m.SnakesLaddersBoard }))
+);
 import {
   fetchFamilyGameTopics,
   topicRecordToSnlCard,
@@ -36,6 +38,14 @@ import {
 } from '../lib/gameTopicsService';
 import { FamilyTopicManagerModal } from '../components/family/FamilyTopicManagerModal';
 import { ChildModeHonestBoundaryBanner } from '../components/family/ChildModeHonestBoundaryBanner';
+import { SnlDeckAndLockBar } from '../components/family/SnlDeckAndLockBar';
+import { PinStepUpModal } from '../components/security/PinStepUpModal';
+import {
+  HONEST_PIN_BOUNDARY_NOTE,
+  hasQuickPin,
+  registerQuickPin,
+  verifyQuickPin,
+} from '../lib/appPinLock';
 import {
   playDiceRattle,
   playLadderFanfare,
@@ -169,10 +179,21 @@ export default function FamilyHubPage() {
     void loadFamilyTopics();
   }, [loadFamilyTopics]);
 
+  const [snlDeckMode, setSnlDeckMode] = useState<SnlDeckMode>(() =>
+    user?.family_role === 'ANAK' ? 'ANAK' : 'PASUTRI'
+  );
+  const [gameModeLocked, setGameModeLocked] = useState<boolean>(false);
+  const [pinModalMode, setPinModalMode] = useState<'EXIT_GAME' | 'SETUP_AND_LOCK' | null>(null);
+  const [pinBusy, setPinBusy] = useState<boolean>(false);
+  const [pinError, setPinError] = useState<string | null>(null);
+
+  const pinUserKey = user?.user_id || user?.email || 'local_family';
+  const hasPinConfigured = hasQuickPin(pinUserKey);
+
   const allPlayCards = useMemo<readonly SnlCardItem[]>(() => {
     const customCards = familyTopics.map(topicRecordToSnlCard);
-    return [...customCards, ...SNL_CARDS];
-  }, [familyTopics]);
+    return getSnlDeckCards(snlDeckMode, customCards);
+  }, [familyTopics, snlDeckMode]);
 
   // --- Bagian B: Ular Tangga Mini 6x6 (Animasi Langkah demi Langkah Premium) ---
   const [snlStarted, setSnlStarted] = useState<boolean>(false);
@@ -202,6 +223,51 @@ export default function FamilyHubPage() {
       animRunIdRef.current += 1;
     };
   }, []);
+
+  const handleToggleGameLock = () => {
+    setPinError(null);
+    if (gameModeLocked) {
+      setPinModalMode('EXIT_GAME');
+      return;
+    }
+    if (!hasQuickPin(pinUserKey)) {
+      setPinModalMode('SETUP_AND_LOCK');
+      return;
+    }
+    setGameModeLocked(true);
+    if (!snlStarted) handleStartSnl();
+    showToast(
+      'Mode Permainan terkunci. Untuk kembali ke menu keuangan, masukkan PIN 6 digit.',
+      'info'
+    );
+  };
+
+  const handleConfirmGamePin = async (pin: string) => {
+    setPinBusy(true);
+    setPinError(null);
+    try {
+      if (pinModalMode === 'SETUP_AND_LOCK') {
+        await registerQuickPin(pinUserKey, pin);
+        setPinModalMode(null);
+        setGameModeLocked(true);
+        if (!snlStarted) handleStartSnl();
+        showToast('PIN disimpan & Mode Permainan dikunci di dalam aplikasi.', 'success');
+        return;
+      }
+      const ok = await verifyQuickPin(pinUserKey, pin);
+      if (!ok) {
+        setPinError('PIN belum sesuai. Coba lagi dengan tenang ya.');
+        return;
+      }
+      setGameModeLocked(false);
+      setPinModalMode(null);
+      showToast('Kunci Mode Permainan dibuka.', 'success');
+    } catch (err) {
+      setPinError(err instanceof Error ? err.message : 'Gagal memverifikasi PIN.');
+    } finally {
+      setPinBusy(false);
+    }
+  };
 
   const [favoriteIds, setFavoriteIds] = useState<string[]>(() => loadLocalFavorites());
 
@@ -474,7 +540,7 @@ export default function FamilyHubPage() {
     if (!isAlive()) return;
     setActiveSnlTurn({
       card: pickedCard,
-      actorLabel: resolution.actorLabel,
+      actorLabel: getPlayerLabelForDeck(resolution.actor, snlDeckMode),
       finalTile: resolution.finalTile,
       eventKind: resolution.eventKind,
     });
@@ -661,7 +727,7 @@ export default function FamilyHubPage() {
               <>
                 {/* Kartu Pertanyaan Hari Ini + Streak */}
                 <article className="relative flex flex-col gap-4 overflow-hidden rounded-[20px] border border-pastel-peach-line bg-pastel-peach/25 p-6">
-                  <MicroCelebrationBurst triggerKey={celebrateDaily} />
+                  <MicroCelebrationBurst triggerKey={celebrateDaily} moment="DAILY_CHECKIN" />
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="inline-flex items-center gap-2">
                       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-pastel-peach text-pastel-peach-ink">
@@ -988,117 +1054,161 @@ export default function FamilyHubPage() {
             transition={{ duration: 0.24, ease: EASE_PREMIUM }}
             className="mx-auto flex w-full max-w-[640px] flex-col gap-4"
           >
-            {/* Playful Start Banner OR Active Dice & Turn Controls — Positioned ABOVE the Mini Board */}
-            <AnimatePresence mode="wait" initial={false}>
-              {!snlStarted ? (
-                <motion.div
-                  key="snl-start-card"
-                  initial={{ opacity: 0, y: -8, scale: 0.98 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -10, scale: 0.97 }}
-                  transition={SPRING_PLAYFUL}
-                  className="card-surface relative overflow-hidden rounded-[24px] border-pastel-peach-line/90 bg-gradient-to-br from-pastel-peach/45 via-surface to-pastel-butter/40 p-5 sm:p-6"
-                >
-                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex items-start gap-3.5">
-                      <motion.span
-                        animate={{ rotate: [0, -8, 8, 0] }}
-                        transition={{ duration: 2.8, repeat: Infinity, repeatDelay: 2, ease: 'easeInOut' }}
-                        className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-pastel-peach-line bg-surface text-accent shadow-sm"
-                      >
-                        <MatIcon name="casino" size={26} />
-                      </motion.span>
-                      <div className="flex flex-col gap-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h2 className="text-base font-extrabold tracking-tight text-ink sm:text-lg">
-                            Ular Tangga Keluarga
-                          </h2>
-                          <span className="inline-flex items-center gap-1 rounded-full bg-surface/90 px-2.5 py-0.5 text-[11px] font-bold text-pastel-peach-ink shadow-xs">
-                            <span>S vs I</span>
+            <div
+              className={
+                gameModeLocked
+                  ? 'fixed inset-0 z-40 overflow-y-auto bg-canvas px-4 py-5 sm:px-6'
+                  : 'flex flex-col gap-4'
+              }
+            >
+              <div className={gameModeLocked ? 'mx-auto flex w-full max-w-3xl flex-col gap-4' : 'flex flex-col gap-4'}>
+                {/* Bar Pilihan Dek Pasutri / Anak, Mute, & Kunci Mode Permainan (TAHAP 11.3 & 11.4) */}
+                <SnlDeckAndLockBar
+                  deckMode={snlDeckMode}
+                  muted={snlMuted}
+                  gameModeLocked={gameModeLocked}
+                  hasPinConfigured={hasPinConfigured}
+                  onChangeDeckMode={(nextMode) => {
+                    setSnlDeckMode(nextMode);
+                    setLastSnlCardId(null);
+                    showToast(
+                      nextMode === 'ANAK'
+                        ? 'Dek Anak aktif — kartu ramah anak tentang menabung, syukur, dan keluarga.'
+                        : 'Dek Pasutri aktif — kartu obrolan hangat untuk pasangan.',
+                      'info'
+                    );
+                  }}
+                  onToggleMute={() => setSnlMuted((m) => !m)}
+                  onToggleGameLock={handleToggleGameLock}
+                />
+
+                {gameModeLocked && (
+                  <div
+                    data-testid="snl-game-locked-banner"
+                    className="flex items-start gap-2 rounded-2xl border border-accent/25 bg-accent-soft/60 px-3.5 py-2.5 text-xs text-ink"
+                  >
+                    <MatIcon name="shield" size={16} className="mt-0.5 shrink-0 text-accent" />
+                    <p className="leading-relaxed">
+                      <strong>Mode Permainan Terkunci.</strong> Menu keuangan disembunyikan sampai PIN 6 digit dimasukkan.{' '}
+                      <span className="text-muted">{HONEST_PIN_BOUNDARY_NOTE}</span>
+                    </p>
+                  </div>
+                )}
+
+                {/* Playful Start Banner OR Active Dice & Turn Controls — Positioned ABOVE the Mini Board */}
+                <AnimatePresence mode="wait" initial={false}>
+                  {!snlStarted ? (
+                    <motion.div
+                      key="snl-start-card"
+                      initial={{ opacity: 0, y: -8, scale: 0.98 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -10, scale: 0.97 }}
+                      transition={SPRING_PLAYFUL}
+                      className="card-surface relative overflow-hidden rounded-[24px] border-pastel-peach-line/90 bg-gradient-to-br from-pastel-peach/45 via-surface to-pastel-butter/40 p-5 sm:p-6"
+                    >
+                      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex items-start gap-3.5">
+                          <motion.span
+                            animate={{ rotate: [0, -8, 8, 0] }}
+                            transition={{ duration: 2.8, repeat: Infinity, repeatDelay: 2, ease: 'easeInOut' }}
+                            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-pastel-peach-line bg-surface text-accent shadow-sm"
+                          >
+                            <MatIcon name="casino" size={26} />
+                          </motion.span>
+                          <div className="flex flex-col gap-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h2 className="text-base font-extrabold tracking-tight text-ink sm:text-lg">
+                                {snlDeckMode === 'ANAK'
+                                  ? 'Ular Tangga Anak & Keluarga'
+                                  : 'Ular Tangga Pasutri'}
+                              </h2>
+                              <span className="inline-flex items-center gap-1 rounded-full bg-surface/90 px-2.5 py-0.5 text-[11px] font-bold text-pastel-peach-ink shadow-xs">
+                                <span>{snlDeckMode === 'ANAK' ? 'Orang Tua vs Anak' : 'Suami vs Istri'}</span>
+                              </span>
+                            </div>
+                            <p className="text-xs leading-relaxed text-muted">
+                              {snlDeckMode === 'ANAK'
+                                ? 'Main bergantian di satu layar! Lempar dadu, panjat tangga, dan jawab kartu seru tentang menabung, berbagi, dan syukur.'
+                                : 'Main bergantian di satu layar! Lempar dadu, panjat tangga, hindari ular, dan buka kartu obrolan seru setiap giliran.'}
+                            </p>
+                          </div>
+                        </div>
+
+                        <motion.button
+                          type="button"
+                          data-testid="snl-start-btn"
+                          whileHover={{ y: -2, scale: 1.02 }}
+                          whileTap={{ scale: 0.96 }}
+                          transition={SPRING_SNAPPY}
+                          onClick={handleStartSnl}
+                          className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-full bg-accent px-6 text-sm font-bold text-accent-on shadow-md hover:opacity-95"
+                        >
+                          <MatIcon name="play_arrow" size={22} filled />
+                          <span>Mulai Permainan</span>
+                        </motion.button>
+                      </div>
+                    </motion.div>
+                  ) : (
+                    <motion.div
+                      key="snl-active-controls"
+                      data-testid="snl-controls-panel"
+                      initial={{ opacity: 0, y: -12, scale: 0.97 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -8, scale: 0.97 }}
+                      transition={SPRING_PLAYFUL}
+                      className="card-surface flex flex-col gap-3.5 rounded-[24px] border-pastel-peach-line/80 bg-gradient-to-br from-surface via-surface to-pastel-butter/25 p-4 shadow-md sm:p-5"
+                    >
+                      {/* Top Row: Turn Status & Compact Player Progress Pills */}
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <motion.span
+                          key={snlState.winner ? `win-${snlState.winner}` : `turn-${snlState.turn}`}
+                          initial={{ scale: 0.92, opacity: 0.7 }}
+                          animate={{ scale: 1, opacity: 1 }}
+                          transition={SPRING_PLAYFUL}
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-extrabold ${
+                            snlState.winner
+                              ? 'border-pastel-peach-line bg-pastel-peach text-pastel-peach-ink'
+                              : snlState.turn === 'suami'
+                              ? 'border-accent/30 bg-accent-soft text-accent'
+                              : 'border-pastel-lavender-line bg-pastel-lavender text-pastel-lavender-ink'
+                          }`}
+                        >
+                          <MatIcon name={snlState.winner ? 'emoji_events' : 'stars'} size={15} filled />
+                          <span>
+                            {snlState.winner
+                              ? `Pemenang: ${getPlayerLabelForDeck(snlState.winner, snlDeckMode)}!`
+                              : `Giliran ${getPlayerLabelForDeck(snlState.turn, snlDeckMode)}`}
+                          </span>
+                        </motion.span>
+
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold transition-all ${
+                              !snlState.winner && snlState.turn === 'suami'
+                                ? 'border-accent bg-pastel-peach text-pastel-peach-ink shadow-xs'
+                                : 'border-line bg-canvas text-muted'
+                            }`}
+                          >
+                            <span className="flex h-4 w-4 items-center justify-center rounded-full bg-accent text-[9px] font-extrabold text-accent-on">
+                              {getPlayerBadgeLetterForDeck('suami', snlDeckMode)}
+                            </span>
+                            <span className="tabular-nums">{snlState.positions.suami}/36</span>
+                          </span>
+
+                          <span
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold transition-all ${
+                              !snlState.winner && snlState.turn === 'istri'
+                                ? 'border-pastel-lavender-ink bg-pastel-lavender text-pastel-lavender-ink shadow-xs'
+                                : 'border-line bg-canvas text-muted'
+                            }`}
+                          >
+                            <span className="flex h-4 w-4 items-center justify-center rounded-full bg-pastel-lavender-ink text-[9px] font-extrabold text-white">
+                              {getPlayerBadgeLetterForDeck('istri', snlDeckMode)}
+                            </span>
+                            <span className="tabular-nums">{snlState.positions.istri}/36</span>
                           </span>
                         </div>
-                        <p className="text-xs leading-relaxed text-muted">
-                          Main berdua di satu layar! Lempar dadu, panjat tangga, hindari ular, dan
-                          buka kartu obrolan seru setiap giliran.
-                        </p>
                       </div>
-                    </div>
-
-                    <motion.button
-                      type="button"
-                      data-testid="snl-start-btn"
-                      whileHover={{ y: -2, scale: 1.02 }}
-                      whileTap={{ scale: 0.96 }}
-                      transition={SPRING_SNAPPY}
-                      onClick={handleStartSnl}
-                      className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-full bg-accent px-6 text-sm font-bold text-accent-on shadow-md hover:opacity-95"
-                    >
-                      <MatIcon name="play_arrow" size={22} filled />
-                      <span>Mulai Permainan</span>
-                    </motion.button>
-                  </div>
-                </motion.div>
-              ) : (
-                <motion.div
-                  key="snl-active-controls"
-                  data-testid="snl-controls-panel"
-                  initial={{ opacity: 0, y: -12, scale: 0.97 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -8, scale: 0.97 }}
-                  transition={SPRING_PLAYFUL}
-                  className="card-surface flex flex-col gap-3.5 rounded-[24px] border-pastel-peach-line/80 bg-gradient-to-br from-surface via-surface to-pastel-butter/25 p-4 shadow-md sm:p-5"
-                >
-                  {/* Top Row: Turn Status & Compact Player Progress Pills */}
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <motion.span
-                      key={snlState.winner ? `win-${snlState.winner}` : `turn-${snlState.turn}`}
-                      initial={{ scale: 0.92, opacity: 0.7 }}
-                      animate={{ scale: 1, opacity: 1 }}
-                      transition={SPRING_PLAYFUL}
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-extrabold ${
-                        snlState.winner
-                          ? 'border-pastel-peach-line bg-pastel-peach text-pastel-peach-ink'
-                          : snlState.turn === 'suami'
-                          ? 'border-accent/30 bg-accent-soft text-accent'
-                          : 'border-pastel-lavender-line bg-pastel-lavender text-pastel-lavender-ink'
-                      }`}
-                    >
-                      <MatIcon name={snlState.winner ? 'emoji_events' : 'stars'} size={15} filled />
-                      <span>
-                        {snlState.winner
-                          ? `Pemenang: ${getPlayerLabel(snlState.winner)}!`
-                          : `Giliran ${getPlayerLabel(snlState.turn)}`}
-                      </span>
-                    </motion.span>
-
-                    <div className="flex items-center gap-1.5">
-                      <span
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold transition-all ${
-                          !snlState.winner && snlState.turn === 'suami'
-                            ? 'border-accent bg-pastel-peach text-pastel-peach-ink shadow-xs'
-                            : 'border-line bg-canvas text-muted'
-                        }`}
-                      >
-                        <span className="flex h-4 w-4 items-center justify-center rounded-full bg-accent text-[9px] font-extrabold text-accent-on">
-                          S
-                        </span>
-                        <span className="tabular-nums">{snlState.positions.suami}/36</span>
-                      </span>
-
-                      <span
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold transition-all ${
-                          !snlState.winner && snlState.turn === 'istri'
-                            ? 'border-pastel-lavender-ink bg-pastel-lavender text-pastel-lavender-ink shadow-xs'
-                            : 'border-line bg-canvas text-muted'
-                        }`}
-                      >
-                        <span className="flex h-4 w-4 items-center justify-center rounded-full bg-pastel-lavender-ink text-[9px] font-extrabold text-white">
-                          I
-                        </span>
-                        <span className="tabular-nums">{snlState.positions.istri}/36</span>
-                      </span>
-                    </div>
-                  </div>
 
                   {/* Middle Row: Interactive 3D-Feel Pip Dice + Playful Event Feed + Roll Action */}
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -1218,13 +1328,26 @@ export default function FamilyHubPage() {
 
             {/* Playful 6x6 Mini Snakes & Ladders Board with SVG Ladders & Snakes */}
             <div className="card-surface rounded-[26px] p-3.5 sm:p-5">
-              <SnakesLaddersBoard
-                state={snlState}
-                displayPositions={displayPositions}
-                started={snlStarted}
-                lastEventKind={lastEventKind}
-                anim={snlAnim}
-              />
+              <Suspense
+                fallback={
+                  <div
+                    aria-busy="true"
+                    className="flex aspect-square w-full animate-pulse items-center justify-center rounded-2xl bg-elevated/60 text-xs font-medium text-muted"
+                  >
+                    Menyiapkan papan Ular Tangga...
+                  </div>
+                }
+              >
+                <SnakesLaddersBoard
+                  state={snlState}
+                  displayPositions={displayPositions}
+                  started={snlStarted}
+                  lastEventKind={lastEventKind}
+                  anim={snlAnim}
+                />
+              </Suspense>
+            </div>
+              </div>
             </div>
           </motion.section>
         )}
@@ -1346,6 +1469,27 @@ export default function FamilyHubPage() {
         topics={familyTopics}
         onClose={() => setTopicModalOpen(false)}
         onChanged={() => void loadFamilyTopics()}
+      />
+
+      <PinStepUpModal
+        open={pinModalMode !== null}
+        title={
+          pinModalMode === 'SETUP_AND_LOCK'
+            ? 'Buat PIN 6 Digit untuk Mode Permainan'
+            : 'Keluar dari Mode Permainan'
+        }
+        impactSummary={
+          pinModalMode === 'SETUP_AND_LOCK'
+            ? 'PIN ini dipakai untuk keluar dari layar permainan kembali ke menu keuangan keluarga di dalam aplikasi.'
+            : 'Masukkan PIN 6 digit untuk membuka kembali seluruh menu keuangan Sakuruma.'
+        }
+        busy={pinBusy}
+        errorMessage={pinError}
+        onClose={() => {
+          setPinModalMode(null);
+          setPinError(null);
+        }}
+        onConfirm={handleConfirmGamePin}
       />
     </div>
   );

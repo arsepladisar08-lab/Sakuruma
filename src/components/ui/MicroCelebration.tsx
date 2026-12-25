@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { shouldTriggerConfetti, type CelebrationMoment } from '../../lib/celebrationConfetti';
 
 interface ParticleSpec {
   id: number;
@@ -27,27 +28,34 @@ const PARTICLES: readonly ParticleSpec[] = [
 ];
 
 interface MicroCelebrationBurstProps {
-  /** Ubah angka ini (mis. counter++) setiap kali ingin memicu perayaan singkat. */
+  /** Ubah angka ini (mis. counter++) setiap kali ingin memicu perayaan momen besar. */
   triggerKey: number;
+  /** Confetti hanya aktif pada momen besar (mis. GOAL_COMPLETED, LEVEL_UP, MARRIED_MILESTONE). */
+  moment?: CelebrationMoment;
   className?: string;
 }
 
 /**
- * Animasi micro-celebration deterministik ringan (tanpa Math.random, tanpa library berat).
- * Otomatis nonaktif saat prefers-reduced-motion aktif.
+ * Animasi confetti deterministik ringan (tanpa Math.random, tanpa library berat).
+ * TAHAP 9.3: Hanya muncul pada momen besar & otomatis nonaktif saat prefers-reduced-motion aktif.
  */
-export function MicroCelebrationBurst({ triggerKey, className = '' }: MicroCelebrationBurstProps) {
+export function MicroCelebrationBurst({
+  triggerKey,
+  moment = 'GOAL_COMPLETED',
+  className = '',
+}: MicroCelebrationBurstProps) {
   const reducedMotion = Boolean(useReducedMotion());
+  const allowed = shouldTriggerConfetti(moment, reducedMotion);
   const [visibleKey, setVisibleKey] = useState<number>(0);
 
   useEffect(() => {
-    if (triggerKey <= 0 || reducedMotion) return;
+    if (triggerKey <= 0 || !allowed) return;
     setVisibleKey(triggerKey);
     const timer = window.setTimeout(() => setVisibleKey(0), 1150);
     return () => window.clearTimeout(timer);
-  }, [triggerKey, reducedMotion]);
+  }, [triggerKey, allowed]);
 
-  if (reducedMotion) return null;
+  if (!allowed) return null;
 
   return (
     <AnimatePresence>
