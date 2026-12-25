@@ -7,6 +7,8 @@ import { sanitizeSheetCell } from '../_shared/crypto.ts';
 export interface SheetIoDeps {
   accessToken: string;
   spreadsheetId: string;
+  isChild?: boolean;
+  familyRole?: string;
   readSheet: (accessToken: string, spreadsheetId: string, range: string, bypassCache?: boolean) => Promise<Record<string, string>[]>;
   appendRow: (accessToken: string, spreadsheetId: string, range: string, row: unknown[]) => Promise<void>;
   updateRange: (accessToken: string, spreadsheetId: string, range: string, values: unknown[][]) => Promise<void>;
@@ -116,6 +118,21 @@ export async function handleDriveObligationAction(
     action !== 'obligation.delete'
   ) {
     return null;
+  }
+
+  const actorIsChild =
+    Boolean(deps.isChild) || String(deps.familyRole || '').trim().toUpperCase() === 'ANAK';
+  if (
+    actorIsChild &&
+    (action === 'obligation.upsert' ||
+      action === 'obligation.toggle_paid' ||
+      action === 'obligation.delete')
+  ) {
+    return deps.errEnv(
+      'FORBIDDEN',
+      'Akun Mode Anak tidak dapat menambah, mengubah, atau menghapus tagihan & kewajiban keluarga.',
+      403
+    );
   }
 
   const rawRows = await readOrInitObligations(deps);

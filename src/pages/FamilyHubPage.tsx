@@ -47,6 +47,11 @@ import {
   verifyQuickPin,
 } from '../lib/appPinLock';
 import {
+  readGameModeLockState,
+  unlockGameModeWithPin,
+  updateLockedGameDeckMode,
+} from '../lib/gameModeLock';
+import {
   playDiceRattle,
   playLadderFanfare,
   playSnakeSlide,
@@ -126,7 +131,18 @@ function saveLocalFavorites(ids: string[]): void {
 }
 
 export default function FamilyHubPage() {
-  const { user, hasRegisteredPin, lockAppNow, openPinSetup, refreshTick, triggerRefresh, showToast } = useApp();
+  const {
+    user,
+    hasRegisteredPin,
+    lockAppNow,
+    openPinSetup,
+    refreshTick,
+    triggerRefresh,
+    showToast,
+    gameModeLocked,
+    lockGameMode,
+    unlockGameMode,
+  } = useApp();
   // todayKey harus ikut berganti saat PWA dibiarkan terbuka melewati tengah malam;
   // jika beku, jawaban & streak masuk ke tanggal kemarin.
   const [todayKey, setTodayKey] = useState<string>(() => getLocalDateKey());
@@ -147,7 +163,12 @@ export default function FamilyHubPage() {
   }, []);
   const todayPrompt = useMemo(() => pickDailyPromptByDate(todayKey), [todayKey]);
 
-  const [hubTab, setHubTab] = useState<HubTab>('daily');
+  const pinUserKey = user?.user_id || user?.email || 'local_family';
+  const persistedLock = readGameModeLockState(pinUserKey);
+
+  const [hubTab, setHubTab] = useState<HubTab>(() =>
+    gameModeLocked || persistedLock ? 'board' : 'daily'
+  );
 
   // --- Bagian A: Pertanyaan Harian ---
   const [dailyState, setDailyState] = useState<FamilyDailyStateData | null>(() =>
@@ -180,15 +201,19 @@ export default function FamilyHubPage() {
   }, [loadFamilyTopics]);
 
   const [snlDeckMode, setSnlDeckMode] = useState<SnlDeckMode>(() =>
-    user?.family_role === 'ANAK' ? 'ANAK' : 'PASUTRI'
+    persistedLock?.deckMode || (user?.family_role === 'ANAK' ? 'ANAK' : 'PASUTRI')
   );
-  const [gameModeLocked, setGameModeLocked] = useState<boolean>(false);
   const [pinModalMode, setPinModalMode] = useState<'EXIT_GAME' | 'SETUP_AND_LOCK' | null>(null);
   const [pinBusy, setPinBusy] = useState<boolean>(false);
   const [pinError, setPinError] = useState<string | null>(null);
 
-  const pinUserKey = user?.user_id || user?.email || 'local_family';
   const hasPinConfigured = hasQuickPin(pinUserKey);
+
+  useEffect(() => {
+    if (gameModeLocked) {
+      setHubTab('board');
+    }
+  }, [gameModeLocked]);
 
   const allPlayCards = useMemo<readonly SnlCardItem[]>(() => {
     const customCards = familyTopics.map(topicRecordToSnlCard);
@@ -234,10 +259,10 @@ export default function FamilyHubPage() {
       setPinModalMode('SETUP_AND_LOCK');
       return;
     }
-    setGameModeLocked(true);
+    lockGameMode(snlDeckMode);
     if (!snlStarted) handleStartSnl();
     showToast(
-      'Mode Permainan terkunci. Untuk kembali ke menu keuangan, masukkan PIN 6 digit.',
+      'Mode Permainan terkunci (tetap aktif walau halaman dimuat ulang). Masukkan PIN 6 digit untuk keluar.',
       'info'
     );
   };
@@ -249,17 +274,17 @@ export default function FamilyHubPage() {
       if (pinModalMode === 'SETUP_AND_LOCK') {
         await registerQuickPin(pinUserKey, pin);
         setPinModalMode(null);
-        setGameModeLocked(true);
+        lockGameMode(snlDeckMode);
         if (!snlStarted) handleStartSnl();
         showToast('PIN disimpan & Mode Permainan dikunci di dalam aplikasi.', 'success');
         return;
       }
-      const ok = await verifyQuickPin(pinUserKey, pin);
+      const ok = await unlockGameModeWithPin(pinUserKey, pin, verifyQuickPin);
       if (!ok) {
         setPinError('PIN belum sesuai. Coba lagi dengan tenang ya.');
         return;
       }
-      setGameModeLocked(false);
+      unlockGameMode();
       setPinModalMode(null);
       showToast('Kunci Mode Permainan dibuka.', 'success');
     } catch (err) {
@@ -1070,6 +1095,7 @@ export default function FamilyHubPage() {
                   hasPinConfigured={hasPinConfigured}
                   onChangeDeckMode={(nextMode) => {
                     setSnlDeckMode(nextMode);
+                    if (gameModeLocked) updateLockedGameDeckMode(pinUserKey, nextMode);
                     setLastSnlCardId(null);
                     showToast(
                       nextMode === 'ANAK'

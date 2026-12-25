@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { flushPendingOfflineTransactions } from '../../lib/gasClient';
 import {
-  readOfflineTxQueue,
+  readOfflineTxQueueForUser,
   removeOfflineQueuedTransaction,
   subscribeOfflineTxQueue,
   type OfflineQueuedTransaction,
@@ -10,8 +10,11 @@ import {
 import { MatIcon } from '../ui/StitchGraphics';
 
 export function OfflineQueueBanner() {
-  const { showToast, triggerRefresh } = useApp();
-  const [items, setItems] = useState<OfflineQueuedTransaction[]>(() => readOfflineTxQueue());
+  const { user, showToast, triggerRefresh } = useApp();
+  const activeUserId = user?.user_id || null;
+  const [items, setItems] = useState<OfflineQueuedTransaction[]>(() =>
+    readOfflineTxQueueForUser(activeUserId)
+  );
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine
   );
@@ -19,12 +22,12 @@ export function OfflineQueueBanner() {
 
   const runFlush = useCallback(
     async (silent = false) => {
-      if (flushing) return;
-      const pending = readOfflineTxQueue().filter((x) => x.status === 'PENDING');
+      if (flushing || !activeUserId) return;
+      const pending = readOfflineTxQueueForUser(activeUserId).filter((x) => x.status === 'PENDING');
       if (pending.length === 0) return;
       setFlushing(true);
       try {
-        const res = await flushPendingOfflineTransactions();
+        const res = await flushPendingOfflineTransactions(activeUserId);
         const delivered = res.sent + res.replayed;
         if (delivered > 0) {
           triggerRefresh();
@@ -44,11 +47,12 @@ export function OfflineQueueBanner() {
         setFlushing(false);
       }
     },
-    [flushing, showToast, triggerRefresh]
+    [activeUserId, flushing, showToast, triggerRefresh]
   );
 
   useEffect(() => {
-    const unsub = subscribeOfflineTxQueue(() => setItems(readOfflineTxQueue()));
+    setItems(readOfflineTxQueueForUser(activeUserId));
+    const unsub = subscribeOfflineTxQueue(() => setItems(readOfflineTxQueueForUser(activeUserId)));
     const onOnline = () => {
       setIsOnline(true);
       void runFlush(true);
@@ -61,7 +65,7 @@ export function OfflineQueueBanner() {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
     };
-  }, [runFlush]);
+  }, [activeUserId, runFlush]);
 
   const pendingItems = items.filter((i) => i.status === 'PENDING');
   const failedItems = items.filter((i) => i.status === 'FAILED');

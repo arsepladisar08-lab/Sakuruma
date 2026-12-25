@@ -10,8 +10,14 @@ import type {
   WalletVisibility,
 } from '../types/contract';
 import { getWalletVisibilityMeta, normalizeWalletVisibility } from '../lib/walletVisibility';
+import {
+  findLegacyPersonalSharedWallets,
+  markLegacyWalletVisibilityResolved,
+  readResolvedLegacyWalletIds,
+} from '../lib/legacyWalletVisibilityPrompt';
 import { WalletVisibilitySelector } from '../components/wallets/WalletVisibilitySelector';
 import { PartnerPersonalAllocationCard } from '../components/wallets/PartnerPersonalAllocationCard';
+import { LegacyWalletVisibilityPrompt } from '../components/wallets/LegacyWalletVisibilityPrompt';
 import { MoneyText } from '../components/ui/MoneyText';
 import { PinStepUpModal } from '../components/security/PinStepUpModal';
 import { MatIcon, PocketWalletIllustration, SectionHeaderBadge } from '../components/ui/StitchGraphics';
@@ -57,10 +63,17 @@ export default function WalletsPage() {
   const [archiveTarget, setArchiveTarget] = useState<WalletRecord | null>(null);
   const [pinBusy, setPinBusy] = useState(false);
   const [pinError, setPinError] = useState<string | null>(null);
+  const [resolvedLegacyIds, setResolvedLegacyIds] = useState<Set<string>>(() =>
+    readResolvedLegacyWalletIds(user?.user_id)
+  );
 
   const isChildRole = user?.family_role === 'ANAK';
   const isSheetsMode =
     user?.storage_mode === 'BYO_OAUTH_DRIVE' || user?.storage_mode === 'BYO_SHEETS';
+
+  useEffect(() => {
+    setResolvedLegacyIds(readResolvedLegacyWalletIds(user?.user_id));
+  }, [user?.user_id]);
 
   const load = async () => {
     const cached = getCachedGas<{
@@ -118,6 +131,9 @@ export default function WalletsPage() {
     }
   };
 
+  const isEditingOwnedWallet =
+    !editing || !editing.owner_user_id || editing.owner_user_id === user?.user_id;
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
@@ -128,7 +144,7 @@ export default function WalletsPage() {
           wallet_id: editing.wallet_id,
           name: name.trim(),
           ownership_type: ownership,
-          visibility: effectiveVisibility,
+          ...(isEditingOwnedWallet ? { visibility: effectiveVisibility } : {}),
         })
       : await callGas('wallet.create', {
           name: name.trim(),
@@ -138,12 +154,45 @@ export default function WalletsPage() {
         });
     setSaving(false);
     if (isGasSuccess(res)) {
+      if (editing && user?.user_id && editing.ownership_type === 'PERSONAL' && isEditingOwnedWallet) {
+        setResolvedLegacyIds(markLegacyWalletVisibilityResolved(user.user_id, editing.wallet_id));
+      }
       showToast(editing ? 'Info dompet diperbarui.' : 'Dompet baru berhasil ditambahkan.', 'success');
       setModalOpen(false);
       triggerRefresh();
     } else {
       showToast(res.message || 'Gagal menyimpan dompet.', 'error');
     }
+  };
+
+  const legacyPromptWallets = useMemo(
+    () => findLegacyPersonalSharedWallets(wallets, user?.user_id, resolvedLegacyIds),
+    [resolvedLegacyIds, user?.user_id, wallets]
+  );
+
+  const handleChooseLegacyVisibility = async (
+    wallet: WalletRecord,
+    nextVisibility: WalletVisibility
+  ) => {
+    if (!user?.user_id) return;
+    if (nextVisibility !== 'SHARED') {
+      const res = await callGas('wallet.update_meta', {
+        wallet_id: wallet.wallet_id,
+        name: wallet.name,
+        ownership_type: wallet.ownership_type,
+        visibility: nextVisibility,
+      });
+      if (!isGasSuccess(res)) {
+        showToast(res.message || 'Gagal memperbarui visibilitas dompet.', 'error');
+        return;
+      }
+    }
+    setResolvedLegacyIds(markLegacyWalletVisibilityResolved(user.user_id, wallet.wallet_id));
+    showToast(
+      `Pilihan visibilitas untuk "${wallet.name}" disimpan (${getWalletVisibilityMeta(nextVisibility).badgeLabel}).`,
+      'success'
+    );
+    triggerRefresh();
   };
 
   const handleConfirmArchive = async (pin: string) => {
@@ -284,6 +333,11 @@ export default function WalletsPage() {
         <WalletPageSkeleton />
       ) : (
         <>
+          <LegacyWalletVisibilityPrompt
+            wallets={legacyPromptWallets}
+            isSheetsMode={isSheetsMode}
+            onChooseVisibility={handleChooseLegacyVisibility}
+          />
           {/* Top Row: Dark-Surface Total Saldo Card + Interactive 3-Layer Stacked Dompet Deck */}
           <section className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12 lg:gap-6">
             {/* Dark-Surface Hero Total Saldo Card */}
@@ -603,12 +657,18 @@ export default function WalletsPage() {
                   </div>
                 </div>
 
-                <WalletVisibilitySelector
-                  value={visibility}
-                  onChange={handleVisibilityChange}
-                  isChildRole={isChildRole}
-                  isSheetsMode={isSheetsMode}
-                />
+                {isEditingOwnedWallet ? (
+                  <WalletVisibilitySelector
+                    value={visibility}
+                    onChange={handleVisibilityChange}
+                    isChildRole={isChildRole}
+                    isSheetsMode={isSheetsMode}
+                  />
+                ) : (
+                  <div className="rounded-xl border border-line bg-elevated/70 px-3.5 py-2.5 text-xs leading-relaxed text-muted">
+                    Visibilitas dompet bersama ini hanya dapat diubah oleh pemilik dompetnya. Anda tetap dapat memperbarui nama dompet.
+                  </div>
+                )}
 
                 {!editing && (
                   <div>

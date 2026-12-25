@@ -71,9 +71,23 @@ export async function handleTrialObligationAction<TData = unknown>(
   familyId: string,
   userId: string,
   action: GasAction,
-  payload: Record<string, unknown> = {}
+  payload: Record<string, unknown> = {},
+  familyRole?: string | null
 ): Promise<GasResponseEnvelope<TData>> {
   const localScope = `trial_${familyId}`;
+  const isChild = String(familyRole || '').trim().toUpperCase() === 'ANAK';
+
+  if (
+    isChild &&
+    (action === 'obligation.upsert' ||
+      action === 'obligation.toggle_paid' ||
+      action === 'obligation.delete')
+  ) {
+    return err(
+      'FORBIDDEN',
+      'Akun Mode Anak tidak dapat menambah, mengubah, atau menghapus tagihan & kewajiban keluarga.'
+    );
+  }
 
   if (action === 'obligation.list') {
     const monthKey = String(payload.month_key || getCurrentMonthKey());

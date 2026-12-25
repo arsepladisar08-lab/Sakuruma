@@ -42,6 +42,7 @@ describe('TAHAP 5.1 — Fair Lifetime Gate & 30-Day Grace Period', () => {
     const evalGrace = evaluateLifetimeAccess({
       licenseTier: 'FREE',
       familyCreatedAt: createdTenDaysAgo,
+      restrictionStartAt: '2026-12-01T00:00:00.000Z',
       now,
     });
 
@@ -56,10 +57,12 @@ describe('TAHAP 5.1 — Fair Lifetime Gate & 30-Day Grace Period', () => {
   it('falls back fairly to Sakuruma Dasar (5 scans/day, A4 locked) after grace period expires', () => {
     const now = new Date('2026-12-25T10:00:00.000Z');
     const createdSixtyDaysAgo = '2026-10-25T10:00:00.000Z';
+    const restrictionStartAt = '2026-11-01T00:00:00.000Z';
 
     const evalFree = evaluateLifetimeAccess({
       licenseTier: 'FREE',
       familyCreatedAt: createdSixtyDaysAgo,
+      restrictionStartAt,
       now,
     });
 
@@ -73,6 +76,7 @@ describe('TAHAP 5.1 — Fair Lifetime Gate & 30-Day Grace Period', () => {
     const printCheck = checkPrintableMonthlyReportAccess({
       licenseTier: 'FREE',
       familyCreatedAt: createdSixtyDaysAgo,
+      restrictionStartAt,
       now,
     });
     assert.equal(printCheck.allowed, false);

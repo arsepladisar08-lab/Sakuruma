@@ -611,6 +611,10 @@ export async function callTrialSupabase<TData = unknown>(
       if (payload.visibility !== undefined) {
         const nextVis: WalletVisibility =
           user.family_role === 'ANAK' ? 'PERSONAL' : normalizeWalletVisibility(payload.visibility);
+        const currentVis = targetWallet ? normalizeWalletVisibility(targetWallet.visibility) : nextVis;
+        if (targetWallet && nextVis !== currentVis && targetWallet.owner_user_id !== user.user_id) {
+          return err('FORBIDDEN', 'Hanya pemilik dompet yang dapat mengubah visibilitas dompet.');
+        }
         // Hanya pemilik dompet yang boleh mengubah tingkat visibilitas dompetnya
         if (!targetWallet || targetWallet.owner_user_id === user.user_id) {
           updatePatch.visibility = nextVis;
@@ -931,7 +935,13 @@ export async function callTrialSupabase<TData = unknown>(
     case 'obligation.upsert':
     case 'obligation.toggle_paid':
     case 'obligation.delete': {
-      return handleTrialObligationAction<TData>(familyId, user.user_id, action, payload);
+      return handleTrialObligationAction<TData>(
+        familyId,
+        user.user_id,
+        action,
+        payload,
+        user.family_role
+      );
     }
 
     case 'draft.list':

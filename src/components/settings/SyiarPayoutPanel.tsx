@@ -131,12 +131,16 @@ export function SyiarPayoutPanel({ familyId, isSandbox, showToast }: SyiarPayout
                     <p className="mt-0.5 text-[11px] text-muted">
                       Kode {ev.referral_code} · Tercatat {formatDateTimeId(ev.created_at)}
                     </p>
-                    {ev.payout_destination && (
+                    {ev.payout_destination ? (
                       <p className="mt-0.5 text-[11px] text-ink">
                         Tujuan: <strong>{ev.payout_channel}</strong> · {ev.payout_destination} (a.n.{' '}
                         {ev.payout_account_name})
                       </p>
-                    )}
+                    ) : ev.has_hidden_payout_account ? (
+                      <p className="mt-0.5 text-[11px] text-muted">
+                        Data rekening tujuan tersimpan terpisah dan hanya ditampilkan kepada pemohon dan pengelola.
+                      </p>
+                    ) : null}
                     {ev.reward_status === 'REJECTED' && ev.payout_reject_reason && (
                       <p className="mt-1 rounded-lg bg-expense-soft px-2.5 py-1 text-[11px] font-medium text-expense">
                         Catatan verifikasi: {ev.payout_reject_reason}

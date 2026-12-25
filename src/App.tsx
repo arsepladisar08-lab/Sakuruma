@@ -92,7 +92,7 @@ function FullScreenFallback({ label = 'Memuat Sakuruma...' }: { label?: string }
 }
 
 function SakurumaRouter() {
-  const { user, authLoading, activeTab, drawerOpen, pinLocked, pinSetupOpen, unlockWithPin, completePinSetup, skipPinSetup, logout, journey, journeyLoading } = useApp();
+  const { user, authLoading, activeTab, drawerOpen, pinLocked, pinSetupOpen, gameModeLocked, unlockWithPin, completePinSetup, skipPinSetup, logout, journey, journeyLoading } = useApp();
   const [showLogin, setShowLogin] = useState<boolean>(() => shouldBypassLandingInitially());
   const [hasOpenedDrawer, setHasOpenedDrawer] = useState<boolean>(false);
 
@@ -159,12 +159,13 @@ function SakurumaRouter() {
   const isChildRole = user.family_role === 'ANAK';
   const hiddenByLifePhase =
     !isChildRole && isTabHiddenByLifePhase(activeTab, journey?.life_phase || 'NEWLYWED');
-  const safeTab =
-    hiddenByLifePhase ||
-    (isChildRole && (activeTab === 'drafts' || activeTab === 'budgets' || activeTab === 'maintenance' || activeTab === 'couple' || activeTab === 'settings')) ||
-    (activeTab === 'settings' && user.role !== 'ADMIN')
-      ? 'dashboard'
-      : activeTab;
+  const safeTab = gameModeLocked
+    ? 'family'
+    : hiddenByLifePhase ||
+      (isChildRole && (activeTab === 'drafts' || activeTab === 'budgets' || activeTab === 'maintenance' || activeTab === 'couple' || activeTab === 'settings')) ||
+      (activeTab === 'settings' && user.role !== 'ADMIN')
+    ? 'dashboard'
+    : activeTab;
 
   return (
     <AppShell>

@@ -17,28 +17,24 @@ Simpan `schema.sql` di tempat aman (di luar repo publik) sebagai titik pemulihan
 
 ---
 
-## 2. Urutan Eksekusi Migrasi SQL Supabase (Idempoten)
+## 2. Urutan Eksekusi Migrasi SQL Supabase (v3.1.x Saja — Idempoten)
 
-Semua file di folder `supabase/` bersifat **idempoten** (aman dijalankan ulang tanpa menghapus data lama). Jalankan secara berurutan dari atas ke bawah di **Supabase SQL Editor** (jika migrasi v2.3–v3.0 sudah pernah dijalankan di produksi, lanjutkan mulai dari **v3.1.1**):
+> **PERINGATAN WAJIB (LARANGAN):** **JANGAN PERNAH menjalankan ulang file migrasi lama `v2.x` (`v2_3` s.d. `v2_9`) maupun `v3.0`** pada database produksi yang sudah berjalan! Menjalankan ulang skrip lama berisiko menimpa ulang aturan `REVOKE`/`GRANT` terbatas dan pengamanan RLS/trigger yang sudah diperketat pada seri `v3.1.x`.
 
-1. `supabase/sakuruma_supabase_migration_v2_3_game_topics.sql` *(dasar lama)*
-2. `supabase/sakuruma_supabase_migration_v2_4_push_subscriptions.sql` *(dasar lama)*
-3. `supabase/sakuruma_supabase_migration_v2_7_fix_trial_rls.sql` *(dasar lama)*
-4. `supabase/sakuruma_supabase_migration_v2_8_auth_invite_and_berdua.sql` *(dasar lama)*
-5. `supabase/sakuruma_supabase_migration_v2_8_2_owasp_hardening.sql` *(dasar lama)*
-6. `supabase/sakuruma_supabase_migration_v2_9_journey_and_lifetime.sql` *(dasar lama)*
-7. `supabase/sakuruma_supabase_migration_v3_0_lifetime_referral_syiar.sql` *(dasar lama)*
-8. **`supabase/sakuruma_supabase_migration_v3_1_1_profiles_families_hardening.sql`** — *(TAHAP 1.1: REVOKE/GRANT terbatas `profiles`/`families` + perbaikan permanen trigger `protect_profile_sensitive_columns`)*
-9. **`supabase/sakuruma_supabase_migration_v3_1_2_quotas_hardening.sql`** — *(TAHAP 1.2: kuota scan struk harian sisi server + penguncian kuota 100 transaksi trial sisi server)*
-10. **`supabase/sakuruma_supabase_migration_v3_1_3_obligations_and_sinking_funds.sql`** — *(TAHAP 2.1–2.3: tabel `trial_obligations` & `trial_sinking_funds` beserta RLS)*
-11. **`supabase/sakuruma_supabase_migration_v3_1_4_wallet_visibility.sql`** — *(TAHAP 4.1: visibilitas dompet `SHARED | TRANSPARENT | PERSONAL` + RLS & RPC aman)*
-12. **`supabase/sakuruma_supabase_migration_v3_1_5_lifetime_syiar_and_drive_sync.sql`** — *(TAHAP 5.1–5.2 & 7.x: kuota scan Lifetime/Gratis + masa transisi, migrasi CHECK `reward_status` Syiar `PENDING -> REQUESTED -> PAID / REJECTED`, serta RPC pengajuan & verifikasi Super Admin)*
+Untuk produksi yang sudah berada di dasar `v3.0`, jalankan **HANYA** migrasi seri **`v3.1.x`** berikut secara berurutan di **Supabase SQL Editor** (semua file `v3.1.x` bersifat idempoten dan tidak menghapus data transaksi lama):
+
+1. **`supabase/sakuruma_supabase_migration_v3_1_1_profiles_families_hardening.sql`** — *(TAHAP 1.1: REVOKE/GRANT terbatas `profiles`/`families` + perbaikan permanen trigger `protect_profile_sensitive_columns`)*
+2. **`supabase/sakuruma_supabase_migration_v3_1_2_quotas_hardening.sql`** — *(TAHAP 1.2: kuota scan struk harian sisi server + penguncian kuota 100 transaksi trial sisi server)*
+3. **`supabase/sakuruma_supabase_migration_v3_1_3_obligations_and_sinking_funds.sql`** — *(TAHAP 2.1–2.3: tabel `trial_obligations` beserta dukungan kolom sinking fund & RLS)*
+4. **`supabase/sakuruma_supabase_migration_v3_1_4_wallet_visibility.sql`** — *(TAHAP 4.1: visibilitas dompet `SHARED | TRANSPARENT | PERSONAL` + RLS & RPC agregat aman)*
+5. **`supabase/sakuruma_supabase_migration_v3_1_5_lifetime_syiar_and_drive_sync.sql`** — *(TAHAP 5.1–5.2 & 7.2: kuota scan Lifetime/Gratis, migrasi CHECK `reward_status` Syiar `PENDING -> REQUESTED -> PAID / REJECTED`, serta pelacakan migrasi Drive 2-langkah)*
+6. **`supabase/sakuruma_supabase_migration_v3_1_6_audit_hardening.sql`** — *(Audit v3.1.6: cegah ubah `owner_user_id` & non-pemilik ubah `visibility` di `trial_wallets`, blokir peran `ANAK` ubah `trial_obligations`, selaraskan masa transisi dari tanggal terbaru antara `families.created_at` dan `lifetime_restriction_start_at`, serta pisahkan data rekening pencairan Syiar ke tabel `syiar_payout_accounts` yang hanya terbaca pemohon & Super Admin)*
 
 ---
 
 ## 3. Deploy Ulang Supabase Edge Functions
 
-Setelah seluruh migrasi SQL selesai, deploy ulang Edge Functions berikut:
+Setelah seluruh migrasi SQL `v3.1.1` s.d. `v3.1.6` selesai, deploy ulang Edge Functions berikut:
 
 ```bash
 npx supabase functions deploy gemini-receipt-scan --project-ref dvapvoyxlloxottpuyya
@@ -46,7 +42,13 @@ npx supabase functions deploy google-drive-proxy --project-ref dvapvoyxlloxottpu
 npx supabase functions deploy google-drive-connect --project-ref dvapvoyxlloxottpuyya
 ```
 
-Pastikan secret environment (`GEMINI_API_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `DRIVE_TOKEN_ENCRYPTION_KEY`, `SUPABASE_SERVICE_ROLE_KEY`) tetap terpasang di Dashboard Supabase -> Edge Functions -> Secrets.
+Pastikan secret environment berikut terpasang dengan nama yang tepat di **Dashboard Supabase -> Edge Functions -> Secrets**:
+- `GEMINI_API_KEY`
+- `GOOGLE_OAUTH_CLIENT_ID`
+- `GOOGLE_OAUTH_CLIENT_SECRET`
+- `GOOGLE_TOKEN_ENCRYPTION_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY`
+- *(Opsional untuk menyelaraskan tanggal mulai pembatasan masa transisi)* `LIFETIME_RESTRICTION_START_AT` (format ISO-8601, samakan dengan nilai `lifetime_restriction_start_at` di `app_runtime_settings` & `VITE_LIFETIME_RESTRICTION_START_AT`)
 
 ---
 

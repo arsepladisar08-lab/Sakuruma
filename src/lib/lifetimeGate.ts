@@ -1,17 +1,40 @@
 import type { LicenseTier } from './lifetimeAndSyiar.ts';
 
 /**
- * Konfigurasi adil gerbang fitur Sakuruma Serumah Lifetime + Masa Transisi (TAHAP 5.1).
+ * Konfigurasi adil gerbang fitur Sakuruma Serumah Lifetime + Masa Transisi (TAHAP 5.1 & Audit Fix #5).
  * Fitur inti (pencatatan transaksi, dompet, anggaran, Uang Aman) tetap GRATIS selamanya.
+ *
+ * Tanggal jangkar masa transisi dihitung dari tanggal TERBARU antara `families.created_at`
+ * dan `LIFETIME_RESTRICTION_START_AT` (identik dengan sisi server PostgreSQL & Edge Function)
+ * agar pengguna lama tetap menerima masa transisi penuh sejak pembatasan mulai berlaku.
  */
 export const FREE_DAILY_SCAN_LIMIT = 5;
 export const LIFETIME_DAILY_SCAN_LIMIT = 30;
 export const LIFETIME_GRACE_PERIOD_DAYS = 30;
+export const DEFAULT_LIFETIME_RESTRICTION_START_AT = '2026-12-25T00:00:00+07:00';
+
+export function resolveLifetimeRestrictionStartAt(override?: string | null): string {
+  const explicit = String(override || '').trim();
+  if (explicit && Number.isFinite(Date.parse(explicit))) {
+    return explicit;
+  }
+  const envVal = (
+    (typeof import.meta !== 'undefined' &&
+    typeof import.meta.env !== 'undefined'
+      ? (import.meta.env as Record<string, string | undefined>).VITE_LIFETIME_RESTRICTION_START_AT
+      : '') || ''
+  ).trim();
+  if (envVal && Number.isFinite(Date.parse(envVal))) {
+    return envVal;
+  }
+  return DEFAULT_LIFETIME_RESTRICTION_START_AT;
+}
 
 export interface LifetimeAccessEvaluationInput {
   licenseTier?: LicenseTier | string | null;
   accountCreatedAt?: string | null;
   familyCreatedAt?: string | null;
+  restrictionStartAt?: string | null;
   now?: Date;
   graceDays?: number;
   freeScanLimit?: number;
@@ -24,6 +47,8 @@ export interface LifetimeAccessEvaluation {
   inGracePeriod: boolean;
   graceDaysRemaining: number;
   graceEndsAt: string | null;
+  graceAnchorAt: string | null;
+  restrictionStartAt: string;
   dailyScanLimit: number;
   canPrintA4Report: boolean;
   effectiveTier: 'LIFETIME' | 'GRACE_PERIOD' | 'FREE';
@@ -41,6 +66,10 @@ export function normalizeLicenseTier(raw: unknown): LicenseTier {
 /**
  * Mengevaluasi hak akses fitur berbiaya/premium (kuota scan AI lebih tinggi &
  * Cetak Laporan Bulanan A4) secara transparan dan ramah masa transisi.
+ *
+ * Rumus jangkar masa transisi (identik dengan RPC `resolve_and_consume_receipt_scan_quota`):
+ *   anchor = max(families.created_at || accountCreatedAt || now, restrictionStartAt)
+ *   graceEndsAt = anchor + graceDays
  */
 export function evaluateLifetimeAccess(
   input: LifetimeAccessEvaluationInput
@@ -54,6 +83,8 @@ export function evaluateLifetimeAccess(
     freeScanLimit,
     Math.round(input.lifetimeScanLimit ?? LIFETIME_DAILY_SCAN_LIMIT)
   );
+  const restrictionStartAt = resolveLifetimeRestrictionStartAt(input.restrictionStartAt);
+  const restrictionStartMs = Date.parse(restrictionStartAt);
 
   if (isLifetime) {
     return {
@@ -62,6 +93,8 @@ export function evaluateLifetimeAccess(
       inGracePeriod: false,
       graceDaysRemaining: 0,
       graceEndsAt: null,
+      graceAnchorAt: null,
+      restrictionStartAt,
       dailyScanLimit: lifetimeScanLimit,
       canPrintA4Report: true,
       effectiveTier: 'LIFETIME',
@@ -70,15 +103,21 @@ export function evaluateLifetimeAccess(
     };
   }
 
-  // Hitung masa transisi dari tanggal pendaftaran keluarga/akun (fallback: now agar pengguna baru tetap mendapat masa transisi)
-  const anchorRaw = input.familyCreatedAt || input.accountCreatedAt || null;
-  const anchorMs = anchorRaw ? Date.parse(anchorRaw) : Number.NaN;
-  const effectiveAnchorMs = Number.isFinite(anchorMs) ? anchorMs : now.getTime();
+  // Hitung masa transisi dari tanggal TERBARU antara families.created_at (fallback account/now)
+  // dan tanggal mulai pembatasan (restrictionStartAt) agar selaras dengan server.
+  const createdRaw = input.familyCreatedAt || input.accountCreatedAt || null;
+  const createdMs = createdRaw ? Date.parse(createdRaw) : Number.NaN;
+  const effectiveCreatedMs = Number.isFinite(createdMs) ? createdMs : now.getTime();
+  const effectiveAnchorMs = Number.isFinite(restrictionStartMs)
+    ? Math.max(effectiveCreatedMs, restrictionStartMs)
+    : effectiveCreatedMs;
+
   const graceEndsMs = effectiveAnchorMs + graceDays * 24 * 60 * 60 * 1000;
   const diffMs = graceEndsMs - now.getTime();
   const inGracePeriod = graceDays > 0 && diffMs > 0;
   const graceDaysRemaining = inGracePeriod ? Math.max(1, Math.ceil(diffMs / (24 * 60 * 60 * 1000))) : 0;
   const graceEndsAt = graceDays > 0 ? new Date(graceEndsMs).toISOString() : null;
+  const graceAnchorAt = new Date(effectiveAnchorMs).toISOString();
 
   if (inGracePeriod) {
     return {
@@ -87,6 +126,8 @@ export function evaluateLifetimeAccess(
       inGracePeriod: true,
       graceDaysRemaining,
       graceEndsAt,
+      graceAnchorAt,
+      restrictionStartAt,
       dailyScanLimit: lifetimeScanLimit,
       canPrintA4Report: true,
       effectiveTier: 'GRACE_PERIOD',
@@ -101,6 +142,8 @@ export function evaluateLifetimeAccess(
     inGracePeriod: false,
     graceDaysRemaining: 0,
     graceEndsAt,
+    graceAnchorAt,
+    restrictionStartAt,
     dailyScanLimit: freeScanLimit,
     canPrintA4Report: false,
     effectiveTier: 'FREE',

@@ -351,12 +351,19 @@ export function isGasSuccess<T>(
   );
 }
 
+function getActiveOfflineQueueUserId(): string | null {
+  const cachedMe = getCachedGas<{ user?: { user_id?: string } }>('auth.me');
+  const uid = cachedMe?.user?.user_id;
+  return typeof uid === 'string' && uid.trim().length > 0 ? uid.trim() : null;
+}
+
 function buildQueuedOfflineResponse<TData>(
   payloadObj: Record<string, unknown>,
   idempotencyKey?: string | null
 ): GasResponseEnvelope<TData> {
   const item = enqueueOfflineTransaction({
     idempotencyKey,
+    userId: getActiveOfflineQueueUserId(),
     payload: payloadObj,
   });
   return {
@@ -373,14 +380,26 @@ function buildQueuedOfflineResponse<TData>(
 
 let flushInFlightPromise: Promise<OfflineFlushSummary> | null = null;
 
-export async function flushPendingOfflineTransactions(): Promise<OfflineFlushSummary> {
+export async function flushPendingOfflineTransactions(
+  explicitUserId?: string | null
+): Promise<OfflineFlushSummary> {
+  const activeUserId =
+    explicitUserId && explicitUserId.trim().length > 0
+      ? explicitUserId.trim()
+      : getActiveOfflineQueueUserId();
+  if (!activeUserId) {
+    return { sent: 0, replayed: 0, stillPending: 0, failedPermanent: 0 };
+  }
   if (flushInFlightPromise) return flushInFlightPromise;
-  flushInFlightPromise = flushOfflineTxQueue(async (payload, idempotencyKey) => {
-    return callGas('tx.create', payload, {
-      idempotencyKey,
-      skipOfflineQueue: true,
-    });
-  })
+  flushInFlightPromise = flushOfflineTxQueue(
+    async (payload, idempotencyKey) => {
+      return callGas('tx.create', payload, {
+        idempotencyKey,
+        skipOfflineQueue: true,
+      });
+    },
+    { userId: activeUserId }
+  )
     .then((result) => {
       if (result.sent + result.replayed > 0) invalidateGasCache();
       return result;
@@ -393,8 +412,10 @@ export async function flushPendingOfflineTransactions(): Promise<OfflineFlushSum
 
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
   window.addEventListener('online', () => {
-    if (readOfflineTxQueue().length > 0) {
-      void flushPendingOfflineTransactions();
+    const activeUserId = getActiveOfflineQueueUserId();
+    if (!activeUserId) return;
+    if (readOfflineTxQueue().some((item) => item.userId === activeUserId && item.status === 'PENDING')) {
+      void flushPendingOfflineTransactions(activeUserId);
     }
   });
 }

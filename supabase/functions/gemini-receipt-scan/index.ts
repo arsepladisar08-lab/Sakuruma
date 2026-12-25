@@ -29,6 +29,9 @@ const LIFETIME_GRACE_PERIOD_DAYS = Math.max(
   0,
   Number(Deno.env.get('LIFETIME_GRACE_PERIOD_DAYS') || '30') || 30
 );
+const LIFETIME_RESTRICTION_START_AT =
+  (Deno.env.get('LIFETIME_RESTRICTION_START_AT') || '2026-12-25T00:00:00+07:00').trim() ||
+  '2026-12-25T00:00:00+07:00';
 
 interface ScanQuotaInfo {
   allowed: boolean;
@@ -141,15 +144,24 @@ Deno.serve(async (req) => {
 
   // Tegakkan kuota harian berbasis lisensi & masa transisi di sisi server (fail-closed, atomik WIB):
   // - Sakuruma Dasar (FREE): 5 scan/hari
-  // - Sakuruma Serumah Lifetime & Masa Transisi (30 hari): 30 scan/hari
+  // - Sakuruma Serumah Lifetime & Masa Transisi (30 hari dari max(families.created_at, LIFETIME_RESTRICTION_START_AT)): 30 scan/hari
   let quotaRes = await admin.rpc('resolve_and_consume_receipt_scan_quota', {
     p_user_id: userRes.user.id,
     p_free_limit: FREE_DAILY_SCAN_LIMIT,
     p_lifetime_limit: LIFETIME_DAILY_SCAN_LIMIT,
     p_grace_days: LIFETIME_GRACE_PERIOD_DAYS,
+    p_restriction_start_at: LIFETIME_RESTRICTION_START_AT,
   });
 
-  // Fallback kompatibel sementara jika SQL v3.1.5 belum sempat dijalankan (tetap fail-closed lewat v3.1.2)
+  // Fallback kompatibel sementara jika SQL v3.1.6 belum sempat dijalankan
+  if (quotaRes.error && /resolve_and_consume_receipt_scan_quota/i.test(quotaRes.error.message || '')) {
+    quotaRes = await admin.rpc('resolve_and_consume_receipt_scan_quota', {
+      p_user_id: userRes.user.id,
+      p_free_limit: FREE_DAILY_SCAN_LIMIT,
+      p_lifetime_limit: LIFETIME_DAILY_SCAN_LIMIT,
+      p_grace_days: LIFETIME_GRACE_PERIOD_DAYS,
+    });
+  }
   if (quotaRes.error && /resolve_and_consume_receipt_scan_quota/i.test(quotaRes.error.message || '')) {
     quotaRes = await admin.rpc('consume_receipt_scan_quota', {
       p_user_id: userRes.user.id,

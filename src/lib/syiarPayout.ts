@@ -20,10 +20,53 @@ export interface SyiarPayoutEventRecord {
   payout_destination: string | null;
   payout_account_name: string | null;
   payout_notes: string | null;
+  payout_requested_by?: string | null;
   payout_requested_at: string | null;
   payout_verified_at: string | null;
   payout_reject_reason: string | null;
+  has_hidden_payout_account?: boolean;
   created_at: string;
+}
+
+export interface SyiarPayoutAccountRow {
+  event_id: string;
+  payout_channel: string;
+  payout_destination: string;
+  payout_account_name: string;
+  payout_notes: string | null;
+}
+
+export function mergeSyiarEventsWithPayoutAccounts(
+  events: Array<
+    Omit<
+      SyiarPayoutEventRecord,
+      'payout_channel' | 'payout_destination' | 'payout_account_name' | 'payout_notes' | 'has_hidden_payout_account'
+    >
+  >,
+  accounts: SyiarPayoutAccountRow[]
+): SyiarPayoutEventRecord[] {
+  const byEventId = new Map<string, SyiarPayoutAccountRow>();
+  for (const acc of accounts) {
+    if (acc?.event_id) byEventId.set(acc.event_id, acc);
+  }
+  return events.map((ev) => {
+    const acc = byEventId.get(ev.id);
+    const hasSubmittedAccount = Boolean(
+      ev.payout_requested_by ||
+        ev.payout_requested_at ||
+        ev.reward_status === 'REQUESTED' ||
+        ev.reward_status === 'PAID' ||
+        ev.reward_status === 'REJECTED'
+    );
+    return {
+      ...ev,
+      payout_channel: acc?.payout_channel ?? null,
+      payout_destination: acc?.payout_destination ?? null,
+      payout_account_name: acc?.payout_account_name ?? null,
+      payout_notes: acc?.payout_notes ?? null,
+      has_hidden_payout_account: Boolean(!acc && hasSubmittedAccount),
+    };
+  });
 }
 
 export interface SyiarPayoutSettings {
@@ -176,14 +219,30 @@ export async function fetchFamilySyiarPayoutEvents(
     const { data, error } = await supabase
       .from('referral_syiar_events')
       .select(
-        'id, referrer_family_id, referral_code, event_type, reward_status, reward_amount_idr, payout_channel, payout_destination, payout_account_name, payout_notes, payout_requested_at, payout_verified_at, payout_reject_reason, created_at'
+        'id, referrer_family_id, referral_code, event_type, reward_status, reward_amount_idr, payout_requested_by, payout_requested_at, payout_verified_at, payout_reject_reason, created_at'
       )
       .eq('referrer_family_id', familyId)
       .eq('event_type', 'LIFETIME_UPGRADE')
       .order('created_at', { ascending: false });
 
     if (error || !Array.isArray(data)) return [];
-    return data as SyiarPayoutEventRecord[];
+    const baseEvents = data as Array<
+      Omit<
+        SyiarPayoutEventRecord,
+        'payout_channel' | 'payout_destination' | 'payout_account_name' | 'payout_notes' | 'has_hidden_payout_account'
+      >
+    >;
+    if (baseEvents.length === 0) return [];
+
+    // Rekening pencairan dipisahkan ke tabel syiar_payout_accounts (RLS: hanya pemohon & Super Admin).
+    const eventIds = baseEvents.map((ev) => ev.id);
+    const { data: accData } = await supabase
+      .from('syiar_payout_accounts')
+      .select('event_id, payout_channel, payout_destination, payout_account_name, payout_notes')
+      .in('event_id', eventIds);
+
+    const accounts = Array.isArray(accData) ? (accData as SyiarPayoutAccountRow[]) : [];
+    return mergeSyiarEventsWithPayoutAccounts(baseEvents, accounts);
   } catch {
     return [];
   }
@@ -253,7 +312,7 @@ export async function requestSyiarPayout(params: {
     if (error) {
       return {
         ok: false,
-        message: 'Layanan pengajuan pencairan belum aktif. Pastikan migrasi SQL v3.1.5 sudah dijalankan.',
+        message: 'Layanan pengajuan pencairan belum aktif. Pastikan migrasi SQL v3.1.6 sudah dijalankan.',
       };
     }
     const res = data as { ok?: boolean; message?: string; reward_status?: SyiarRewardStatus };

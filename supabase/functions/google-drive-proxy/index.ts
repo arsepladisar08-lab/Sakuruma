@@ -696,7 +696,8 @@ Deno.serve(async (req) => {
       if (idx < 0) return errEnv('ERR_NOT_FOUND', 'Dompet tidak ditemukan.');
       const target = rawWallets[idx];
       const currentVisibility = normalizeDriveVisibility(target.visibility);
-      const targetOwner = target.owner_user_id || uid;
+      const rawOwner = String(target.owner_user_id || '').trim();
+      const targetOwner = rawOwner || uid;
       if (
         !canDriveActorWriteWallet(
           { owner_user_id: targetOwner, visibility: currentVisibility },
@@ -704,18 +705,30 @@ Deno.serve(async (req) => {
           isChild
         )
       ) {
-        return errEnv('FORBIDDEN', 'Dompet ini berstatus hanya-lihat dan hanya dapat diubah oleh pemiliknya.');
+        return errEnv('FORBIDDEN', 'Dompet ini berstatus hanya-lihat dan hanya dapat diubah oleh pemiliknya.', 403);
+      }
+      const requestedVisibility =
+        action === 'wallet.update_meta' && payload.visibility !== undefined
+          ? (isChild ? 'PERSONAL' : normalizeDriveVisibility(payload.visibility))
+          : currentVisibility;
+      if (
+        action === 'wallet.update_meta' &&
+        payload.visibility !== undefined &&
+        requestedVisibility !== currentVisibility &&
+        rawOwner !== uid
+      ) {
+        return errEnv('FORBIDDEN', 'Hanya pemilik dompet yang dapat mengubah visibilitas dompet.', 403);
       }
       const nowIso = new Date().toISOString();
       const nextName = action === 'wallet.update_meta' ? String(payload.name || '').trim() || target.name : target.name;
       const nextStatus = action === 'wallet.archive' ? 'ARCHIVED' : target.status || 'ACTIVE';
       const nextVisibility =
-        action === 'wallet.update_meta' && payload.visibility !== undefined && targetOwner === uid
-          ? (isChild ? 'PERSONAL' : normalizeDriveVisibility(payload.visibility))
+        action === 'wallet.update_meta' && payload.visibility !== undefined && rawOwner === uid
+          ? requestedVisibility
           : currentVisibility;
       await updateRange(accessToken, ssId, 'WALLETS!K1:K1', [['visibility']]);
       await updateRange(accessToken, ssId, `WALLETS!A${idx + 2}:K${idx + 2}`, [[
-        target.wallet_id, nextName, target.ownership_type || 'SHARED', targetOwner,
+        target.wallet_id, nextName, target.ownership_type || 'SHARED', rawOwner,
         target.currency || 'IDR', parseSheetNumber(target.initial_balance), parseSheetNumber(target.current_balance),
         nextStatus, target.created_at || nowIso, nowIso, nextVisibility,
       ]]);
@@ -725,7 +738,7 @@ Deno.serve(async (req) => {
           ownership_type: target.ownership_type === 'PERSONAL' ? 'PERSONAL' : 'SHARED',
           visibility: nextVisibility,
           is_read_only: false,
-          owner_user_id: targetOwner, currency: 'IDR',
+          owner_user_id: rawOwner, currency: 'IDR',
           initial_balance: parseSheetNumber(target.initial_balance),
           current_balance: parseSheetNumber(target.current_balance),
           status: nextStatus, created_at: target.created_at || nowIso, updated_at: nowIso,
@@ -1606,6 +1619,8 @@ Deno.serve(async (req) => {
     const obligationResp = await handleDriveObligationAction(action, payload, {
       accessToken,
       spreadsheetId: ssId,
+      isChild,
+      familyRole: String(prof.family_role || ''),
       readSheet,
       appendRow,
       updateRange,

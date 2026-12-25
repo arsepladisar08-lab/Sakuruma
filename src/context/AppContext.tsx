@@ -25,6 +25,12 @@ import {
   shouldAutoRelockOnReturn,
 } from '../lib/appPinLock';
 import {
+  clearGameModeLock,
+  isGameModeLocked,
+  persistGameModeLock,
+} from '../lib/gameModeLock';
+import type { SnlDeckMode } from '../lib/snakesLadders';
+import {
   fetchMySupabaseProfile,
   getSupabaseSession,
   signOutSupabase,
@@ -95,6 +101,9 @@ interface AppContextValue {
   completePinSetup: () => void;
   skipPinSetup: () => void;
   lockAppNow: () => void;
+  gameModeLocked: boolean;
+  lockGameMode: (deckMode?: SnlDeckMode) => void;
+  unlockGameMode: () => void;
   refreshSupabaseProfile: () => Promise<void>;
   journey: UserJourneyState | null;
   journeyLoading: boolean;
@@ -129,6 +138,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [pinLocked, setPinLocked] = useState(false);
   const [pinSetupOpen, setPinSetupOpen] = useState(false);
   const [hasRegisteredPin, setHasRegisteredPin] = useState(false);
+  const [gameModeLocked, setGameModeLocked] = useState(false);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerPresetGoalId, setDrawerPresetGoalId] = useState<string | null>(null);
@@ -300,9 +310,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setHasRegisteredPin(registered);
       setPinLocked(false);
       const isDevSandbox = token.startsWith('sim_tok_');
+      const persistedGameLock = isGameModeLocked(profile.user_id);
       setPinSetupOpen(!isDevSandbox && !registered && !isQuickPinPromptDismissed(profile.user_id));
+      setGameModeLocked(persistedGameLock);
       setUser(profile);
-      setActiveTab('dashboard');
+      setActiveTabState(persistedGameLock ? 'family' : 'dashboard');
       // Hanya panggil GAS bootstrap jika memakai token HMAC GAS (bukan Supabase JWT 3-segmen)
       const isSbJwt = token.split('.').length === 3;
       if (!isSbJwt) {
@@ -362,6 +374,36 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     lockSessionNow(user.user_id);
     setPinLocked(true);
   }, [user]);
+
+  const lockGameMode = useCallback(
+    (deckMode: SnlDeckMode = 'PASUTRI') => {
+      const uid = user?.user_id || user?.email || 'local_family';
+      persistGameModeLock(uid, deckMode);
+      setGameModeLocked(true);
+      setActiveTabState('family');
+    },
+    [user?.email, user?.user_id]
+  );
+
+  const unlockGameMode = useCallback(() => {
+    const uid = user?.user_id || user?.email || 'local_family';
+    clearGameModeLock(uid);
+    setGameModeLocked(false);
+  }, [user?.email, user?.user_id]);
+
+  // Pulihkan kunci mode permainan secara persisten setelah reload
+  useEffect(() => {
+    if (!user?.user_id) {
+      setGameModeLocked(false);
+      return;
+    }
+    const uid = user.user_id || user.email || 'local_family';
+    const locked = isGameModeLocked(uid);
+    setGameModeLocked(locked);
+    if (locked) {
+      setActiveTabState('family');
+    }
+  }, [user?.email, user?.user_id]);
 
   useEffect(() => {
     registerSessionExpiredHandler(() => {
@@ -653,6 +695,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const setActiveTab = useCallback(
     (tab: NavTab) => {
+      if (gameModeLocked && tab !== 'family') {
+        showToast('Mode Permainan sedang terkunci. Masukkan PIN 6 digit untuk kembali ke menu keuangan.', 'info');
+        return;
+      }
       if (isChildRestrictedTab(tab, user?.family_role)) {
         showToast('Menu ini khusus ruang orang tua di dalam aplikasi Sakuruma.', 'info');
         return;
@@ -683,7 +729,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       }
     },
-    [journey, user?.family_role, user?.role, user?.user_id, showToast]
+    [gameModeLocked, journey, user?.family_role, user?.role, user?.user_id, showToast]
   );
 
   const completeJourneyOnboarding = useCallback(
@@ -786,6 +832,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         completePinSetup,
         skipPinSetup,
         lockAppNow,
+        gameModeLocked,
+        lockGameMode,
+        unlockGameMode,
         refreshSupabaseProfile,
         journey,
         journeyLoading,

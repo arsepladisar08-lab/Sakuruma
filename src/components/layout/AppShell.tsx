@@ -3,7 +3,8 @@ import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from
 import { AnimatePresence, motion } from 'framer-motion';
 import { type NavTab, useApp } from '../../context/AppContext';
 import { formatMonthLabel, shiftMonthKey } from '../../lib/format';
-import { IS_SIMULATION_MODE } from '../../lib/gasClient';
+import { IS_SIMULATION_MODE, flushPendingOfflineTransactions } from '../../lib/gasClient';
+import { countPendingOfflineTxForUser } from '../../lib/offlineTxQueue';
 import { getLastTrialQuota, refreshTrialQuota, subscribeTrialQuota, type TrialQuotaState } from '../../lib/trialAdapter';
 import type { ScopeFilter } from '../../types/contract';
 import { SakurumaLogo } from '../ui/SakurumaLogo';
@@ -12,6 +13,7 @@ import { MatIcon } from '../ui/StitchGraphics';
 import { EASE_PREMIUM, SPRING_SNAPPY } from '../ui/MotionPrimitives';
 import { TOUR_CONFIG } from '../tour/tourConfig';
 import { OfflineQueueBanner } from './OfflineQueueBanner';
+import { LogoutPendingQueueModal } from './LogoutPendingQueueModal';
 
 const ProductTourOverlay = lazy(() =>
   import('../tour/ProductTourOverlay').then((m) => ({ default: m.ProductTourOverlay }))
@@ -49,12 +51,48 @@ export function AppShell({ children }: AppShellProps) {
     lockAppNow,
     openPinSetup,
     logout,
+    triggerRefresh,
+    showToast,
     toast,
   } = useApp();
 
   const [moreOpen, setMoreOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
   const [trialQuota, setTrialQuota] = useState<TrialQuotaState>(() => getLastTrialQuota());
+  const [logoutWarnPendingCount, setLogoutWarnPendingCount] = useState(0);
+  const [logoutFlushing, setLogoutFlushing] = useState(false);
+
+  const handleRequestLogout = useCallback(() => {
+    const pendingCount = countPendingOfflineTxForUser(user?.user_id);
+    if (pendingCount > 0) {
+      setLogoutWarnPendingCount(pendingCount);
+      return;
+    }
+    void logout();
+  }, [logout, user?.user_id]);
+
+  const handleFlushBeforeLogout = useCallback(async () => {
+    if (!user?.user_id || logoutFlushing) return;
+    setLogoutFlushing(true);
+    try {
+      const res = await flushPendingOfflineTransactions(user.user_id);
+      const delivered = res.sent + res.replayed;
+      if (delivered > 0) {
+        triggerRefresh();
+        showToast(`${delivered} transaksi offline berhasil dikirim sebelum keluar.`, 'success');
+      }
+      const remaining = countPendingOfflineTxForUser(user.user_id);
+      if (remaining === 0) {
+        setLogoutWarnPendingCount(0);
+        await logout();
+      } else {
+        setLogoutWarnPendingCount(remaining);
+        showToast(`Masih ada ${remaining} transaksi belum terkirim di antrean offline.`, 'info');
+      }
+    } finally {
+      setLogoutFlushing(false);
+    }
+  }, [logout, logoutFlushing, showToast, triggerRefresh, user?.user_id]);
 
   useEffect(() => {
     if (user?.storage_mode !== 'TRIAL') return;
@@ -294,7 +332,7 @@ export function AppShell({ children }: AppShellProps) {
             </button>
             <button
               type="button"
-              onClick={logout}
+              onClick={handleRequestLogout}
               aria-label="Keluar dari Sakuruma"
               title="Keluar"
               className="tactile inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl px-3 text-muted transition-colors hover:bg-expense-soft hover:text-expense"
@@ -773,7 +811,7 @@ export function AppShell({ children }: AppShellProps) {
                 type="button"
                 onClick={() => {
                   setMoreOpen(false);
-                  void logout();
+                  handleRequestLogout();
                 }}
                 className="tactile flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-line bg-canvas px-4 text-xs font-semibold text-expense hover:bg-expense-soft"
               >
@@ -871,6 +909,19 @@ export function AppShell({ children }: AppShellProps) {
           />
         </Suspense>
       )}
+
+      <LogoutPendingQueueModal
+        open={logoutWarnPendingCount > 0}
+        pendingCount={logoutWarnPendingCount}
+        isOnline={typeof navigator === 'undefined' ? true : navigator.onLine}
+        flushing={logoutFlushing}
+        onCancel={() => setLogoutWarnPendingCount(0)}
+        onFlushFirst={() => void handleFlushBeforeLogout()}
+        onConfirmLogout={() => {
+          setLogoutWarnPendingCount(0);
+          void logout();
+        }}
+      />
 
       {/* Toast Notification (TAHAP 9.2: amber/terracotta hangat untuk peringatan lembut) */}
       <AnimatePresence>
