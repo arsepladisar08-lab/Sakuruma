@@ -4,7 +4,18 @@ import { callGas, getCachedGas, isGasSuccess } from '../lib/gasClient';
 import { formatIdr, formatMonthLabel, shiftMonthKey } from '../lib/format';
 import { buildGoogleCalendarUrl, downloadIcsReminder } from '../lib/calendarReminder';
 import { extractMaintenanceCalendarEvents, loadMaintenanceAssets } from '../lib/maintenanceStore';
-import { MatIcon } from '../components/ui/StitchGraphics';
+import {
+  CoupleCalendarIllustration,
+  MatIcon,
+  SectionHeaderBadge,
+} from '../components/ui/StitchGraphics';
+import { StaggerContainer, StaggerItem } from '../components/ui/MotionPrimitives';
+import {
+  AnimatedCounter,
+  AnimatedMoneyText,
+  MarkerHighlight,
+  MaskedSlideUpText,
+} from '../components/ui/TextEffects';
 import type { CheckinRecord, TransactionRecord } from '../types/contract';
 
 type CalendarEventKind = 'TX_EXPENSE' | 'TX_INCOME' | 'MAINTENANCE' | 'DATE_NIGHT' | 'CHECKIN';
@@ -164,7 +175,7 @@ export default function CalendarHubPage() {
   const handleSyncToGoogleCal = (item: UnifiedCalendarItem) => {
     const dayNum = Math.min(28, Math.max(1, Number(item.dateIso.slice(8, 10)) || 15));
     const url = buildGoogleCalendarUrl({
-      title: `Sakuruma — ${item.title}`,
+      title: `Sakuruma: ${item.title}`,
       description: `${item.subtitle}${item.amount ? ` (${formatIdr(item.amount)})` : ''}`,
       dayOfMonth: dayNum,
       hourWib: item.kind === 'DATE_NIGHT' ? 19 : 9,
@@ -179,7 +190,7 @@ export default function CalendarHubPage() {
   const handleExportMonthlyMoneyDate = () => {
     downloadIcsReminder(
       {
-        title: 'Sakuruma — Rekap & Family Money Date Bulanan',
+        title: 'Sakuruma: Rekap & Family Money Date Bulanan',
         description: 'Waktunya meninjau Kalender Keluarga, arus kas bulanan, dan jadwal perawatan aset di Sakuruma.',
         dayOfMonth: 28,
         hourWib: 20,
@@ -209,11 +220,19 @@ export default function CalendarHubPage() {
     <div className="space-y-6">
       {/* Header & Month Controls */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-ink">Kalender Keluarga</h1>
-          <p className="mt-0.5 text-xs text-muted">
-            Rekap terpadu arus kas harian, jadwal perawatan aset &amp; STNK, Date Night, hingga pengingat Google Calendar.
-          </p>
+        <div className="flex items-start gap-3.5">
+          <SectionHeaderBadge icon="calendar_month" tone="sky" size={22} />
+          <div>
+            <h1 className="text-2xl font-extrabold tracking-tight text-ink">
+              <MaskedSlideUpText>
+                Kalender <MarkerHighlight tone="sky">Keluarga</MarkerHighlight>
+              </MaskedSlideUpText>
+            </h1>
+            <p className="mt-0.5 text-xs text-muted">
+              Rekap terpadu arus kas harian, jadwal perawatan aset &amp; STNK, Date Night, hingga pengingat Google Calendar.
+            </p>
+          </div>
+          <CoupleCalendarIllustration className="hidden h-12 w-14 shrink-0 xl:block" />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -250,33 +269,57 @@ export default function CalendarHubPage() {
         </div>
       </div>
 
-      {/* 4 Mini Summary Pills */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-2xl border border-line bg-surface p-3.5">
-          <div className="text-[11px] font-medium text-muted">Pemasukan Bulan Ini</div>
-          <div className="mt-1 text-sm font-extrabold text-income tabular-nums">{formatIdr(monthlyStats.income)}</div>
-        </div>
-        <div className="rounded-2xl border border-line bg-surface p-3.5">
-          <div className="text-[11px] font-medium text-muted">Pengeluaran Bulan Ini</div>
-          <div className="mt-1 text-sm font-extrabold text-ink tabular-nums">{formatIdr(monthlyStats.expense)}</div>
-        </div>
-        <button
-          type="button"
-          onClick={() => setActiveTab('maintenance')}
-          className="rounded-2xl border border-line bg-surface p-3.5 text-left transition-colors hover:border-accent"
-        >
-          <div className="text-[11px] font-medium text-muted">Jadwal Servis &amp; Aset</div>
-          <div className="mt-1 text-sm font-extrabold text-[#B45309]">{monthlyStats.maintenanceCount} agenda</div>
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('couple')}
-          className="rounded-2xl border border-line bg-surface p-3.5 text-left transition-colors hover:border-accent"
-        >
-          <div className="text-[11px] font-medium text-muted">Momen Berdua</div>
-          <div className="mt-1 text-sm font-extrabold text-[#8E4F57]">{monthlyStats.coupleCount} aktivitas</div>
-        </button>
-      </div>
+      {/* 4 Mini Summary Cards with Bidirectional Stagger */}
+      <StaggerContainer className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <StaggerItem className="rounded-2xl border border-pastel-sage-line bg-pastel-sage/35 p-3.5">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-pastel-sage-ink">
+            <MatIcon name="south_west" size={14} />
+            <span>Pemasukan Bulan Ini</span>
+          </div>
+          <div className="mt-1 text-sm font-extrabold text-income tabular-nums">
+            <AnimatedMoneyText amount={monthlyStats.income} />
+          </div>
+        </StaggerItem>
+        <StaggerItem className="rounded-2xl border border-pastel-peach-line bg-pastel-peach/35 p-3.5">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-pastel-peach-ink">
+            <MatIcon name="north_east" size={14} />
+            <span>Pengeluaran Bulan Ini</span>
+          </div>
+          <div className="mt-1 text-sm font-extrabold text-ink tabular-nums">
+            <AnimatedMoneyText amount={monthlyStats.expense} />
+          </div>
+        </StaggerItem>
+        <StaggerItem>
+          <button
+            type="button"
+            onClick={() => setActiveTab('maintenance')}
+            className="flex h-full w-full flex-col rounded-2xl border border-pastel-butter-line bg-pastel-butter/40 p-3.5 text-left transition-colors hover:border-accent"
+          >
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-pastel-butter-ink">
+              <MatIcon name="build" size={14} />
+              <span>Jadwal Servis &amp; Aset</span>
+            </div>
+            <div className="mt-1 text-sm font-extrabold text-pastel-butter-ink tabular-nums">
+              <AnimatedCounter value={monthlyStats.maintenanceCount} suffix=" agenda" />
+            </div>
+          </button>
+        </StaggerItem>
+        <StaggerItem>
+          <button
+            type="button"
+            onClick={() => setActiveTab('couple')}
+            className="flex h-full w-full flex-col rounded-2xl border border-pastel-blush-line bg-pastel-blush/40 p-3.5 text-left transition-colors hover:border-accent"
+          >
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-pastel-blush-ink">
+              <MatIcon name="favorite" size={14} />
+              <span>Momen Berdua</span>
+            </div>
+            <div className="mt-1 text-sm font-extrabold text-pastel-blush-ink tabular-nums">
+              <AnimatedCounter value={monthlyStats.coupleCount} suffix=" aktivitas" />
+            </div>
+          </button>
+        </StaggerItem>
+      </StaggerContainer>
 
       {/* Main Split: Calendar Grid (7 cols) + Selected Day Recap (5 cols) */}
       <div className="grid gap-5 lg:grid-cols-12">

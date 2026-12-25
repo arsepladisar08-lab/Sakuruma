@@ -6,18 +6,20 @@ import { buildWalletShareSegments } from '../lib/chartData';
 import type { OwnershipType, WalletRecord } from '../types/contract';
 import { MoneyText } from '../components/ui/MoneyText';
 import { PinStepUpModal } from '../components/security/PinStepUpModal';
-import { MatIcon, PocketWalletIllustration } from '../components/ui/StitchGraphics';
+import { MatIcon, PocketWalletIllustration, SectionHeaderBadge } from '../components/ui/StitchGraphics';
 import { SwipeableCardStack } from '../components/ui/SwipeableCardStack';
 import { WalletBrandBadge, WalletBrandCard } from '../components/ui/WalletBrandVisuals';
 import { WALLET_BRAND_QUICK_PRESETS, resolveWalletBrand } from '../lib/walletBrands';
 import { WalletPageSkeleton } from '../components/ui/SkeletonLoaders';
 import { CategoryDonutChart } from '../components/charts/FinanceCharts';
 import {
+  BidirectionalReveal,
   EASE_PREMIUM,
   SPRING_SNAPPY,
   StaggerContainer,
   StaggerItem,
 } from '../components/ui/MotionPrimitives';
+import { AnimatedMoneyText, MarkerHighlight, MaskedSlideUpText } from '../components/ui/TextEffects';
 
 export default function WalletsPage() {
   const {
@@ -193,16 +195,20 @@ export default function WalletsPage() {
     <div className="animate-page-enter flex flex-col gap-5 md:gap-6">
       {/* Editorial Header */}
       <section className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-accent">
-            Saldo &amp; Rekening
-          </span>
-          <h1 className="text-[28px] font-bold leading-[34px] tracking-tight text-ink">
-            Dompet kita
-          </h1>
-          <p className="text-xs text-muted sm:text-sm">
-            Saldo diperbarui otomatis lewat transaksi &amp; transfer (anti-bentrok saat dipakai berdua bersamaan).
-          </p>
+        <div className="flex items-start gap-3">
+          <SectionHeaderBadge icon="account_balance_wallet" tone="sky" size={22} className="mt-0.5 hidden sm:inline-flex" />
+          <div className="flex flex-col gap-1">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-accent">
+              Saldo &amp; Rekening
+            </span>
+            <h1 className="text-[28px] font-bold leading-[36px] tracking-tight text-ink">
+              <MaskedSlideUpText>Dompet</MaskedSlideUpText>{' '}
+              <MarkerHighlight tone="sky">kita</MarkerHighlight>
+            </h1>
+            <p className="text-xs text-muted sm:text-sm">
+              Saldo diperbarui otomatis lewat transaksi &amp; transfer (anti-bentrok saat dipakai berdua bersamaan).
+            </p>
+          </div>
         </div>
 
         <button
@@ -239,7 +245,7 @@ export default function WalletsPage() {
               <div className="relative z-10 flex items-center justify-between gap-4">
                 <div className="flex min-w-0 flex-col gap-1">
                   <span className="text-[28px] font-bold leading-[36px] text-dark-on-surface tabular-nums sm:text-[40px] sm:leading-[48px]">
-                    <MoneyText amount={totalBalance} />
+                    <AnimatedMoneyText amount={totalBalance} />
                   </span>
                   <span className="text-xs text-dark-on-surface-variant">
                     Tersinkron otomatis untuk transaksi berdua
@@ -255,7 +261,7 @@ export default function WalletsPage() {
                     <span>Dompet Bersama</span>
                   </span>
                   <span className="text-base font-semibold text-dark-income tabular-nums sm:text-lg">
-                    <MoneyText amount={sharedTotal} />
+                    <AnimatedMoneyText amount={sharedTotal} />
                   </span>
                 </div>
                 <div className="flex flex-col gap-0.5">
@@ -356,7 +362,7 @@ export default function WalletsPage() {
 
           {/* Concise Composition Row: Wallet Share Donut Chart + Contextual Scope Split */}
           {visible.length > 0 && (
-            <section className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12 lg:gap-6">
+            <BidirectionalReveal className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12 lg:gap-6">
               <div className="lg:col-span-7">
                 <CategoryDonutChart
                   segments={walletSegments}
@@ -387,7 +393,7 @@ export default function WalletsPage() {
                       </div>
                     </div>
                     <span className="text-sm font-bold text-ink tabular-nums">
-                      <MoneyText amount={sharedTotal} />
+                      <AnimatedMoneyText amount={sharedTotal} />
                     </span>
                   </div>
 
@@ -402,12 +408,12 @@ export default function WalletsPage() {
                       </div>
                     </div>
                     <span className="text-sm font-bold text-ink tabular-nums">
-                      <MoneyText amount={personalTotal} />
+                      <AnimatedMoneyText amount={personalTotal} />
                     </span>
                   </div>
                 </div>
               </div>
-            </section>
+            </BidirectionalReveal>
           )}
 
           {/* Dompet Bersama (3 cols) */}

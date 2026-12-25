@@ -17,8 +17,18 @@ import {
   type MaintenanceLogEntry,
 } from '../lib/maintenanceStore';
 import { MoneyText } from '../components/ui/MoneyText';
-import { MatIcon } from '../components/ui/StitchGraphics';
-import { EASE_PREMIUM, SegmentedTabs } from '../components/ui/MotionPrimitives';
+import {
+  AssetCareIllustration,
+  MatIcon,
+  SectionHeaderBadge,
+} from '../components/ui/StitchGraphics';
+import {
+  EASE_PREMIUM,
+  SegmentedTabs,
+  StaggerContainer,
+  StaggerItem,
+} from '../components/ui/MotionPrimitives';
+import { AnimatedMoneyText, MaskedSlideUpText, RiseSquiggle } from '../components/ui/TextEffects';
 import type { WalletRecord } from '../types/contract';
 
 type HealthFilter = 'ALL' | 'AMAN' | 'PERHATIAN' | 'BELUM_ADA_DATA';
@@ -448,7 +458,7 @@ export default function MaintenancePage() {
   const handleAddReminderToGoogleCal = (title: string, dateIso: string | null, estCost?: number) => {
     const targetDay = dateIso ? Math.min(28, Math.max(1, Number(dateIso.slice(8, 10)) || 15)) : 15;
     const url = buildGoogleCalendarUrl({
-      title: `Sakuruma Perawatan — ${title}`,
+      title: `Sakuruma Perawatan: ${title}`,
       description: `Pengingat perawatan aset ${currentAsset.name}.${
         estCost ? ` Estimasi biaya: ${formatIdr(estCost)}.` : ''
       } Buka Sakuruma untuk mencatat biaya servis 1-klik.`,
@@ -473,14 +483,22 @@ export default function MaintenancePage() {
     <div className="mx-auto max-w-3xl space-y-5 pb-6">
       {/* Top Header */}
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-accent">
-            Aset &amp; Hunian Keluarga
-          </span>
-          <h1 className="text-2xl font-extrabold tracking-tight text-ink">Perawatan Aset</h1>
-          <p className="mt-0.5 text-xs text-muted">
-            Pantau servis kendaraan, rumah &amp; elektronik, lengkap dengan riwayat biaya yang tersambung ke kas keluarga.
-          </p>
+        <div className="flex items-start gap-3.5">
+          <SectionHeaderBadge icon="handyman" tone="butter" size={22} />
+          <div>
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-accent">
+              Aset &amp; Hunian Keluarga
+            </span>
+            <h1 className="text-2xl font-extrabold tracking-tight text-ink">
+              <MaskedSlideUpText>
+                Perawatan <RiseSquiggle strokeClassName="text-pastel-butter-ink">Aset</RiseSquiggle>
+              </MaskedSlideUpText>
+            </h1>
+            <p className="mt-0.5 text-xs text-muted">
+              Pantau servis kendaraan, rumah &amp; elektronik, lengkap dengan riwayat biaya yang tersambung ke kas keluarga.
+            </p>
+          </div>
+          <AssetCareIllustration className="hidden h-12 w-14 shrink-0 sm:block" />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -503,28 +521,37 @@ export default function MaintenancePage() {
       </div>
 
       {/* Global Maintenance Health & Cost KPI Strip */}
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="flex flex-col gap-0.5 rounded-2xl border border-pastel-sage-line bg-pastel-sage/65 p-3.5">
-          <span className="text-[11px] font-semibold text-pastel-sage-ink">Total Biaya Tercatat</span>
-          <span className="text-base font-extrabold text-ink tabular-nums">
-            <MoneyText amount={globalStats.totalLoggedCost} />
+      <StaggerContainer className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <StaggerItem className="flex flex-col gap-0.5 rounded-2xl border border-pastel-sage-line bg-pastel-sage/65 p-3.5">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-pastel-sage-ink">
+            <MatIcon name="receipt_long" size={14} />
+            <span>Total Biaya Tercatat</span>
           </span>
-        </div>
-        <div className="flex flex-col gap-0.5 rounded-2xl border border-pastel-butter-line bg-pastel-butter/65 p-3.5">
-          <span className="text-[11px] font-semibold text-pastel-butter-ink">Estimasi Servis Mendatang</span>
           <span className="text-base font-extrabold text-ink tabular-nums">
-            <MoneyText amount={globalStats.upcomingEstimatedCost} />
+            <AnimatedMoneyText amount={globalStats.totalLoggedCost} />
           </span>
-        </div>
-        <div className="flex flex-col gap-0.5 rounded-2xl border border-pastel-sky-line bg-pastel-sky/65 p-3.5">
-          <span className="text-[11px] font-semibold text-pastel-sky-ink">Status Seluruh Aset</span>
+        </StaggerItem>
+        <StaggerItem className="flex flex-col gap-0.5 rounded-2xl border border-pastel-butter-line bg-pastel-butter/65 p-3.5">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-pastel-butter-ink">
+            <MatIcon name="event_upcoming" size={14} />
+            <span>Estimasi Servis Mendatang</span>
+          </span>
+          <span className="text-base font-extrabold text-ink tabular-nums">
+            <AnimatedMoneyText amount={globalStats.upcomingEstimatedCost} />
+          </span>
+        </StaggerItem>
+        <StaggerItem className="flex flex-col gap-0.5 rounded-2xl border border-pastel-sky-line bg-pastel-sky/65 p-3.5">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-pastel-sky-ink">
+            <MatIcon name="verified_user" size={14} />
+            <span>Status Seluruh Aset</span>
+          </span>
           <span className="text-base font-extrabold text-ink tabular-nums">
             {globalStats.overdueCount + globalStats.soonCount > 0
               ? `${globalStats.overdueCount + globalStats.soonCount} Perlu Perhatian`
               : `${assets.length} Aset Terjaga`}
           </span>
-        </div>
-      </section>
+        </StaggerItem>
+      </StaggerContainer>
 
       {/* Category Segmented Pill */}
       <SegmentedTabs<AssetCategory>

@@ -28,7 +28,17 @@ import {
   DottedJourneyIllustration,
   MatIcon,
   PocketWalletIllustration,
+  SectionHeaderBadge,
 } from '../components/ui/StitchGraphics';
+import {
+  AnimatedCounter,
+  AnimatedMoneyText,
+  LetterWaveText,
+  MarkerHighlight,
+  MaskedSlideUpText,
+  RiseSquiggle,
+  TypewriterText,
+} from '../components/ui/TextEffects';
 import { SwipeableCardStack } from '../components/ui/SwipeableCardStack';
 import { CashflowAreaChart, CategoryDonutChart } from '../components/charts/FinanceCharts';
 import { SafeToSpendAndQuickEntry } from '../components/dashboard/SafeToSpendAndQuickEntry';
@@ -40,6 +50,7 @@ import { openPrintableMonthlyReport } from '../lib/monthlyReportPrint';
 import { readLocalRitualNote } from '../lib/monthlyRitual';
 import { EXPERIENCE_LEVELS, LIFE_PHASE_OPTIONS } from '../lib/journeyStore';
 import {
+  BidirectionalReveal,
   EASE_PREMIUM,
   SPRING_SNAPPY,
   StaggerContainer,
@@ -336,11 +347,14 @@ export function DashboardPage() {
           <span className="text-[11px] font-medium uppercase tracking-wider text-muted">
             {fullTodayDate}
           </span>
-          <h1 className="truncate text-[26px] font-bold leading-[32px] tracking-tight text-ink sm:text-[28px] sm:leading-[34px]">
-            Hai, {greetingName}!
+          <h1 className="text-[26px] font-bold leading-[32px] tracking-tight text-ink sm:text-[28px] sm:leading-[34px]">
+            <LetterWaveText text={`Hai, ${greetingName}!`} staggerMs={28} />
           </h1>
           <p className="text-xs text-muted sm:text-sm">
-            Uang kita, cerita kita. Ini rangkuman bulan {monthName}.
+            <TypewriterText
+              text={`Uang kita, cerita kita. Ini rangkuman bulan ${monthName}.`}
+              speedMs={24}
+            />
           </p>
         </div>
 
@@ -653,7 +667,7 @@ export function DashboardPage() {
             <div className="relative z-10 flex items-center justify-between gap-4">
               <div className="flex min-w-0 flex-1 flex-col gap-2">
                 <p className="text-[40px] font-bold leading-[48px] tracking-tight text-dark-on-surface tabular-nums">
-                  <MoneyText amount={activeScopeCard.headline} />
+                  <AnimatedMoneyText amount={activeScopeCard.headline} />
                 </p>
                 <div className="h-2.5 w-full overflow-hidden rounded-full bg-dark-surface-variant">
                   <div
@@ -688,7 +702,7 @@ export function DashboardPage() {
                   <span>Pemasukan</span>
                 </span>
                 <span className="truncate whitespace-nowrap text-base font-semibold text-dark-income tabular-nums">
-                  <MoneyText amount={activeScopeCard.income} signed />
+                  <AnimatedMoneyText amount={activeScopeCard.income} signed />
                 </span>
               </div>
 
@@ -698,7 +712,7 @@ export function DashboardPage() {
                   <span>Ditabung</span>
                 </span>
                 <span className="truncate whitespace-nowrap text-base font-semibold text-dark-on-surface tabular-nums">
-                  <MoneyText amount={activeScopeCard.saved} />
+                  <AnimatedMoneyText amount={activeScopeCard.saved} />
                 </span>
               </div>
 
@@ -708,7 +722,7 @@ export function DashboardPage() {
                   <span>Terpakai</span>
                 </span>
                 <span className="truncate whitespace-nowrap text-base font-semibold text-dark-expense tabular-nums">
-                  <MoneyText amount={-Math.abs(activeScopeCard.expense)} signed />
+                  <AnimatedMoneyText amount={-Math.abs(activeScopeCard.expense)} signed />
                 </span>
               </div>
             </div>
@@ -767,7 +781,7 @@ export function DashboardPage() {
                     <div className="flex items-end justify-between gap-3">
                       <div className="flex flex-col">
                         <span className="text-[28px] font-bold leading-[36px] text-ink tabular-nums sm:text-[38px] sm:leading-[44px]">
-                          {pct}%
+                          <AnimatedCounter value={pct} suffix="%" />
                         </span>
                         <span className="text-xs font-semibold text-muted tabular-nums">
                           Sisa <MoneyText amount={rem} />
@@ -871,7 +885,7 @@ export function DashboardPage() {
               </span>
             </div>
             <span className="text-lg font-bold text-ink tabular-nums sm:text-[22px] sm:leading-7">
-              <MoneyText amount={scopedBalance} />
+              <AnimatedMoneyText amount={scopedBalance} />
             </span>
             <span className="text-[11px] font-medium text-muted">
               {scopedWallets.length} dompet aktif
@@ -890,7 +904,7 @@ export function DashboardPage() {
               </span>
             </div>
             <span className="text-lg font-bold text-pastel-sage-ink tabular-nums sm:text-[22px] sm:leading-7">
-              <MoneyText amount={data.total_income} />
+              <AnimatedMoneyText amount={data.total_income} />
             </span>
             <span className="text-[11px] font-medium text-muted">{monthLabel}</span>
           </div>
@@ -907,7 +921,7 @@ export function DashboardPage() {
               </span>
             </div>
             <span className="text-lg font-bold text-pastel-blush-ink tabular-nums sm:text-[22px] sm:leading-7">
-              <MoneyText amount={data.total_expense} />
+              <AnimatedMoneyText amount={data.total_expense} />
             </span>
             <span className="text-[11px] font-medium text-muted tabular-nums">
               {budgetPct}% dari anggaran
@@ -926,7 +940,7 @@ export function DashboardPage() {
               </span>
             </div>
             <span className="text-lg font-bold text-ink tabular-nums sm:text-[22px] sm:leading-7">
-              <MoneyText amount={totalGoalsSaved} />
+              <AnimatedMoneyText amount={totalGoalsSaved} />
             </span>
             <span className="text-[11px] font-medium text-muted">
               {data.goals.length} target aktif
@@ -936,16 +950,16 @@ export function DashboardPage() {
       </StaggerContainer>
 
       {/* Concise Data Visualization Row: Cashflow Area Chart + Expense Donut Chart */}
-      <section className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12 lg:gap-6">
-        <div className="lg:col-span-7">
+      <StaggerContainer className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12 lg:gap-6">
+        <StaggerItem className="lg:col-span-7">
           <CashflowAreaChart
             series={cashflowSeries}
             maskAmounts={maskAmounts}
             title={`Ritme Arus Kas ${monthName}`}
             subtitle="Pemasukan & pengeluaran per 5 hari"
           />
-        </div>
-        <div className="lg:col-span-5">
+        </StaggerItem>
+        <StaggerItem className="lg:col-span-5">
           <CategoryDonutChart
             segments={expenseDonutSegments}
             maskAmounts={maskAmounts}
@@ -953,15 +967,21 @@ export function DashboardPage() {
             subtitle="Proporsi kategori utama bulan ini"
             totalLabel="Total Keluar"
           />
-        </div>
-      </section>
+        </StaggerItem>
+      </StaggerContainer>
 
       {/* Bottom Bento Row: Pos Anggaran Prioritas + Jejak Terakhir */}
-      <section className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12 lg:gap-6">
+      <BidirectionalReveal className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12 lg:gap-6">
         {/* Pos Anggaran Prioritas */}
         <div className="card-surface flex h-full flex-col gap-4 rounded-2xl p-4 sm:p-6 lg:col-span-6">
           <header className="flex items-center justify-between gap-2">
-            <h2 className="text-base font-semibold text-ink sm:text-lg">Pos Anggaran Prioritas</h2>
+            <div className="flex items-center gap-2.5">
+              <SectionHeaderBadge icon="pie_chart" tone="butter" size={18} className="h-9 w-9 rounded-xl" />
+              <h2 className="text-base font-semibold text-ink sm:text-lg">
+                <MaskedSlideUpText>Pos Anggaran</MaskedSlideUpText>{' '}
+                <MarkerHighlight tone="butter">Prioritas</MarkerHighlight>
+              </h2>
+            </div>
             <button
               type="button"
               onClick={() => setActiveTab('budgets')}
@@ -1005,7 +1025,12 @@ export function DashboardPage() {
         {/* Jejak Terakhir */}
         <div className="card-surface flex h-full flex-col gap-4 rounded-2xl p-4 sm:p-6 lg:col-span-6">
           <header className="flex items-center justify-between gap-2">
-            <h2 className="text-base font-semibold text-ink sm:text-lg">Jejak Terakhir</h2>
+            <div className="flex items-center gap-2.5">
+              <SectionHeaderBadge icon="receipt_long" tone="peach" size={18} className="h-9 w-9 rounded-xl" />
+              <h2 className="text-base font-semibold text-ink sm:text-lg">
+                <RiseSquiggle strokeClassName="text-accent">Jejak Terakhir</RiseSquiggle>
+              </h2>
+            </div>
             <button
               type="button"
               onClick={() => setActiveTab('transactions')}
@@ -1078,7 +1103,7 @@ export function DashboardPage() {
             </div>
           )}
         </div>
-      </section>
+      </BidirectionalReveal>
 
       {/* Interactive Laporan Bulanan Modal */}
       <AnimatePresence>

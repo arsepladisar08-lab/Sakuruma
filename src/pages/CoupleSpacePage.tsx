@@ -5,7 +5,11 @@ import { callGas, getCachedGas, isGasSuccess } from '../lib/gasClient';
 import { formatShortDate, newIdempotencyKey } from '../lib/format';
 import type { CheckinRecord, RouletteRoundRecord } from '../types/contract';
 import { MoneyText } from '../components/ui/MoneyText';
-import { MatIcon } from '../components/ui/StitchGraphics';
+import {
+  CoupleCalendarIllustration,
+  MatIcon,
+  SectionHeaderBadge,
+} from '../components/ui/StitchGraphics';
 import { ScrollStackCards } from '../components/ui/ScrollStackCards';
 import { BerduaScrapbookHero } from '../components/couple/BerduaScrapbookHero';
 import {
@@ -15,6 +19,7 @@ import {
   StaggerContainer,
   StaggerItem,
 } from '../components/ui/MotionPrimitives';
+import { AnimatedCounter, MaskedSlideUpText, RiseSquiggle } from '../components/ui/TextEffects';
 
 type SpaceSubTab = 'checkins' | 'roulette';
 
@@ -184,43 +189,52 @@ export default function CoupleSpacePage() {
 
       {/* Ringkasan Tren Mood & Ritual Berdua */}
       {checkins.length > 0 && (
-        <section className="mx-auto grid w-full max-w-3xl grid-cols-3 gap-2.5">
-          <div className="rounded-2xl border border-pastel-lavender-line bg-pastel-lavender/40 px-3.5 py-3 text-center">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-pastel-lavender-ink">
-              Rata-rata Mood
+        <StaggerContainer className="mx-auto grid w-full max-w-3xl grid-cols-3 gap-2.5">
+          <StaggerItem className="rounded-2xl border border-pastel-lavender-line bg-pastel-lavender/40 px-3.5 py-3 text-center">
+            <div className="inline-flex items-center justify-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-pastel-lavender-ink">
+              <MatIcon name="mood" size={14} />
+              <span>Rata-rata Mood</span>
             </div>
             <div className="mt-0.5 text-lg font-extrabold text-ink tabular-nums">
               {(checkins.reduce((sum, c) => sum + (c.mood_score || 0), 0) / checkins.length).toFixed(1)}/5
             </div>
-          </div>
-          <div className="rounded-2xl border border-pastel-sage-line bg-pastel-sage/45 px-3.5 py-3 text-center">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-pastel-sage-ink">
-              Total Check-In
+          </StaggerItem>
+          <StaggerItem className="rounded-2xl border border-pastel-sage-line bg-pastel-sage/45 px-3.5 py-3 text-center">
+            <div className="inline-flex items-center justify-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-pastel-sage-ink">
+              <MatIcon name="event_available" size={14} />
+              <span>Total Check-In</span>
             </div>
             <div className="mt-0.5 text-lg font-extrabold text-ink tabular-nums">
-              {checkins.length} minggu
+              <AnimatedCounter value={checkins.length} suffix=" minggu" />
             </div>
-          </div>
-          <div className="rounded-2xl border border-pastel-peach-line bg-pastel-peach/45 px-3.5 py-3 text-center">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-accent">
-              Undian Kencan
+          </StaggerItem>
+          <StaggerItem className="rounded-2xl border border-pastel-peach-line bg-pastel-peach/45 px-3.5 py-3 text-center">
+            <div className="inline-flex items-center justify-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-accent">
+              <MatIcon name="casino" size={14} />
+              <span>Undian Kencan</span>
             </div>
             <div className="mt-0.5 text-lg font-extrabold text-ink tabular-nums">
-              {rounds.length} kali
+              <AnimatedCounter value={rounds.length} suffix=" kali" />
             </div>
-          </div>
-        </section>
+          </StaggerItem>
+        </StaggerContainer>
       )}
 
       {/* Sub-Tab Switcher: Check-In Mingguan & Date-Night Roulette */}
       <section id="couple-tools-anchor" className="flex flex-wrap items-center justify-between gap-3 pt-2">
-        <div>
-          <h2 className="text-lg font-bold tracking-tight text-ink">
-            Ritual Keuangan &amp; Kencan Berdua
-          </h2>
-          <p className="text-xs text-muted">
-            Refleksi keuangan mingguan &amp; undian kencan hemat yang selalu sinkron untuk berdua.
-          </p>
+        <div className="flex items-start gap-3">
+          <SectionHeaderBadge icon="favorite" tone="blush" size={20} />
+          <div>
+            <h2 className="text-lg font-bold tracking-tight text-ink">
+              <MaskedSlideUpText>
+                Ritual Keuangan &amp; <RiseSquiggle>Kencan Berdua</RiseSquiggle>
+              </MaskedSlideUpText>
+            </h2>
+            <p className="mt-0.5 text-xs text-muted">
+              Refleksi keuangan mingguan &amp; undian kencan hemat yang selalu sinkron untuk berdua.
+            </p>
+          </div>
+          <CoupleCalendarIllustration className="hidden h-11 w-14 shrink-0 md:block" />
         </div>
 
         <SegmentedTabs

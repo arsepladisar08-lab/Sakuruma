@@ -141,6 +141,24 @@
     outline: 2px solid var(--accent-primary);
     outline-offset: 2px;
   }
+
+  a[href],
+  button:not(:disabled),
+  summary,
+  select:not(:disabled),
+  label[for],
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"],
+  [role="switch"] {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled,
+  input:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
 }
 
 .material-symbols-outlined {
@@ -286,6 +304,15 @@
 
 .animate-gentle-float {
   animation: gentleFloat 5s ease-in-out infinite;
+}
+
+@keyframes cursorBlink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
+.animate-cursor-blink {
+  animation: cursorBlink 960ms steps(1, end) infinite;
 }
 
 /* Animated Radial Theme Switching via View Transitions API */

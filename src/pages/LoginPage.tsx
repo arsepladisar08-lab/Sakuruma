@@ -15,8 +15,18 @@ import {
 import { getPendingInviteCode } from '../lib/inviteLink';
 import { mapSupabaseProfile } from '../lib/profileMapper';
 import { SakurumaLogo } from '../components/ui/SakurumaLogo';
-import { MatIcon, PocketWalletIllustration } from '../components/ui/StitchGraphics';
+import {
+  HomeLedgerIllustration,
+  MatIcon,
+  PocketWalletIllustration,
+} from '../components/ui/StitchGraphics';
 import { SegmentedTabs } from '../components/ui/MotionPrimitives';
+import {
+  MarkerHighlight,
+  MaskedSlideUpText,
+  RiseSquiggle,
+  TypewriterText,
+} from '../components/ui/TextEffects';
 import { PWAInstallButton } from '../components/pwa/PwaControls';
 import {
   EXPERIENCE_LEVELS,
@@ -271,26 +281,31 @@ export function LoginPage() {
 
       {/* Main Frameless Full-Screen Canvas: Editorial Welcome + Quiet Auth */}
       <main className="relative z-10 mx-auto grid w-full max-w-5xl flex-1 grid-cols-1 items-center gap-10 px-6 py-8 sm:px-10 lg:grid-cols-12 lg:gap-16 lg:py-12">
-        {/* Editorial Welcome — Pure Typography, Generous Space, Authentic Identity */}
+        {/* Editorial Welcome: Pure Typography, Generous Space, Authentic Identity */}
         <section className="flex flex-col justify-center lg:col-span-6 lg:pr-4">
-          <div className="mb-6 hidden lg:block" aria-hidden="true">
+          <div className="mb-6 hidden items-center gap-3 lg:flex" aria-hidden="true">
             <PocketWalletIllustration width={64} height={52} />
+            <HomeLedgerIllustration width={68} height={56} className="opacity-90" />
           </div>
 
-          <h1 className="text-[32px] font-bold leading-[1.14] tracking-[-0.03em] text-ink sm:text-[42px] lg:text-[46px]">
-            Tenang bareng,
+          <h1 className="text-[32px] font-bold leading-[1.18] tracking-[-0.03em] text-ink sm:text-[42px] lg:text-[46px]">
+            <MaskedSlideUpText>Tenang bareng,</MaskedSlideUpText>
             <br />
-            tercatat rapi{' '}
-            <span className="text-accent">di rumah sendiri.</span>
+            <MarkerHighlight tone="peach" delay={0.16}>
+              tercatat rapi
+            </MarkerHighlight>{' '}
+            <RiseSquiggle strokeClassName="text-accent" delay={0.26} className="text-accent">
+              di rumah sendiri.
+            </RiseSquiggle>
           </h1>
 
           <p className="mt-4 max-w-md text-[14px] leading-[1.65] text-muted sm:text-[15px]">
-            Ruang keuangan pribadi dan keluarga yang menyesuaikan fase hidupmu—sederhana sejak hari
+            Ruang keuangan pribadi dan keluarga yang menyesuaikan fase hidupmu, sederhana sejak hari
             pertama, dengan kendali penuh di Google Drive milik sendiri.
           </p>
 
-          <p className="mt-7 hidden text-xs font-medium tracking-wide text-muted/75 lg:block">
-            Gratis selamanya &nbsp;·&nbsp; Tanpa iklan &nbsp;·&nbsp; 100% data milikmu
+          <p className="mt-7 hidden text-xs font-medium tracking-wide text-muted/85 lg:block">
+            <TypewriterText text="Gratis selamanya · Tanpa iklan · 100% data milikmu" speedMs={30} />
           </p>
         </section>
 

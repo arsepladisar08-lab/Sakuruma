@@ -1,9 +1,36 @@
 import { useState } from 'react';
 import { AnimatePresence, motion, useScroll, useSpring } from 'framer-motion';
 import { SakurumaLogo } from '../components/ui/SakurumaLogo';
-import { MatIcon } from '../components/ui/StitchGraphics';
-import { EASE_PREMIUM } from '../components/ui/MotionPrimitives';
+import {
+  AssetCareIllustration,
+  CoupleCalendarIllustration,
+  HomeLedgerIllustration,
+  MatIcon,
+  SavingsJarIllustration,
+  SectionHeaderBadge,
+} from '../components/ui/StitchGraphics';
+import {
+  BidirectionalReveal,
+  EASE_PREMIUM,
+  StaggerContainer,
+  StaggerItem,
+} from '../components/ui/MotionPrimitives';
+import {
+  AnimatedCounter,
+  LetterWaveText,
+  MarkerHighlight,
+  MaskedSlideUpText,
+  RiseSquiggle,
+  TypewriterText,
+} from '../components/ui/TextEffects';
 import { CURRENT_APP_VERSION } from '../lib/appVersion';
+import { formatIdr } from '../lib/format';
+
+const HERO_TYPEWRITER_PHRASES = [
+  '100% privat di Google Drive keluarga sendiri.',
+  'Catat belanja harian atau scan struk dalam hitungan detik.',
+  'Pantau kas bersama, perawatan aset, dan kalender di satu tempat.',
+] as const;
 
 interface LandingPageProps {
   onEnterApp: () => void;
@@ -119,17 +146,26 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
             transition={{ duration: 0.55, ease: EASE_PREMIUM }}
             className="space-y-6 lg:col-span-6"
           >
-            <div className="inline-flex items-center gap-2 rounded-full border border-[#E2D9CE] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#5C544D] shadow-xs">
-              <span className="flex h-2 w-2 rounded-full bg-[#1E6F50]" />
-              <span>100% Privat di Google Drive Sendiri · PWA Siap Pakai</span>
+            <div className="flex min-h-[24px] items-center gap-2 text-xs font-semibold text-[#5C544D]">
+              <span className="inline-flex h-2 w-2 shrink-0 rounded-full bg-[#1E6F50]" />
+              <TypewriterText
+                phrases={HERO_TYPEWRITER_PHRASES}
+                speedMs={30}
+                deleteSpeedMs={18}
+                pauseMs={2600}
+                className="text-[#5C544D]"
+                cursorClassName="bg-[#AE421F]"
+              />
             </div>
 
-            <h1 className="text-4xl font-extrabold leading-[1.12] tracking-tight text-[#231F1C] sm:text-5xl">
-              Tenang bareng,{' '}
-              <span className="bg-gradient-to-r from-[#AE421F] to-[#D4623C] bg-clip-text text-transparent">
-                tercatat rapi
-              </span>{' '}
-              di rumah sendiri.
+            <h1 className="text-4xl font-extrabold leading-[1.15] tracking-tight text-[#231F1C] sm:text-5xl">
+              <MaskedSlideUpText>Tenang bareng,</MaskedSlideUpText>{' '}
+              <MarkerHighlight tone="peach" delay={0.18}>
+                <span className="text-[#AE421F]">tercatat rapi</span>
+              </MarkerHighlight>{' '}
+              <RiseSquiggle strokeClassName="text-[#AE421F]" delay={0.28}>
+                di rumah sendiri.
+              </RiseSquiggle>
             </h1>
 
             <p className="max-w-xl text-base leading-relaxed text-[#5C544D]">
@@ -157,18 +193,23 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
               </a>
             </div>
 
-            <div className="grid grid-cols-3 gap-3 pt-2 sm:max-w-md">
+            <StaggerContainer className="grid grid-cols-3 gap-3 pt-2 sm:max-w-md">
               {[
-                { val: '1-Klik', label: 'Google Drive Privat' },
-                { val: '0 CASA', label: 'Gmail Bridge Aman' },
-                { val: 'PWA', label: 'Ringan di HP & Web' },
+                { val: '1-Klik', label: 'Google Drive Privat', icon: 'cloud_done', tone: 'text-[#1B6649]' },
+                { val: '0 CASA', label: 'Gmail Bridge Aman', icon: 'mark_email_read', tone: 'text-[#AE421F]' },
+                { val: 'PWA', label: 'Ringan di HP & Web', icon: 'install_mobile', tone: 'text-[#1E5A8A]' },
               ].map((s) => (
-                <div key={s.label} className="rounded-2xl border border-[#E2D9CE] bg-white/80 p-3">
-                  <div className="text-base font-extrabold text-[#231F1C]">{s.val}</div>
-                  <div className="text-[11px] font-medium text-[#5C544D]">{s.label}</div>
-                </div>
+                <StaggerItem key={s.label} interactive>
+                  <div className="flex h-full flex-col gap-1 rounded-2xl border border-[#E2D9CE] bg-white/90 p-3">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-base font-extrabold text-[#231F1C]">{s.val}</span>
+                      <MatIcon name={s.icon} size={16} filled className={s.tone} />
+                    </div>
+                    <div className="text-[11px] font-medium text-[#5C544D]">{s.label}</div>
+                  </div>
+                </StaggerItem>
               ))}
-            </div>
+            </StaggerContainer>
           </motion.div>
 
           {/* Right Interactive Live Phone Showcase */}
@@ -227,7 +268,9 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
                         <span>Total Saldo Rumah</span>
                         <span className="rounded-full bg-[#1E6F50]/30 px-2 py-0.5 text-[#5CD6A3]">Arus Kas Sehat</span>
                       </div>
-                      <div className="mt-1 text-2xl font-extrabold tabular-nums">Rp 28.450.000</div>
+                      <div className="mt-1 text-2xl font-extrabold tabular-nums">
+                        <AnimatedCounter value={28450000} formatter={(v) => formatIdr(v)} />
+                      </div>
                       <div className="mt-3 grid grid-cols-2 gap-2 text-[11px]">
                         <div className="rounded-xl bg-white/5 p-2">
                           <div className="text-[#BFB5AA]">Pemasukan</div>
@@ -368,152 +411,194 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
         </div>
       </section>
 
-      {/* BENTO FEATURES SECTION */}
+      {/* ASYMMETRIC EDITORIAL FEATURES SECTION (RHYTHM 3 + Bidirectional Stagger) */}
       <section id="keunggulan" className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
-        <div className="mx-auto max-w-2xl text-center">
-          <span className="rounded-full bg-[#FBEAE3] px-3 py-1 text-xs font-bold text-[#AE421F]">
+        <BidirectionalReveal className="mx-auto max-w-2xl text-center">
+          <p className="text-xs font-bold uppercase tracking-wider text-[#AE421F]">
             Dirancang untuk Keluarga Indonesia
-          </span>
-          <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-[#231F1C]">
-            Lebih dari sekadar pencatat pengeluaran
+          </p>
+          <h2 className="mt-2.5 text-3xl font-extrabold tracking-tight text-[#231F1C] sm:text-[36px] sm:leading-[1.15]">
+            <MaskedSlideUpText>Lebih dari sekadar</MaskedSlideUpText>{' '}
+            <LetterWaveText text="pencatat pengeluaran" className="text-[#AE421F]" />
           </h2>
-          <p className="mt-2 text-sm text-[#5C544D]">
+          <p className="mt-3 text-sm leading-relaxed text-[#5C544D]">
             Setiap detail dibuat untuk mengurangi drama akhir bulan sekaligus menjaga kedekatan pasangan &amp; keluarga.
           </p>
-        </div>
+        </BidirectionalReveal>
 
-        <div className="mt-10 grid gap-4 md:grid-cols-3">
-          {[
-            {
-              icon: 'cloud_done',
-              tone: 'bg-[#EBF6F0] text-[#1B6649]',
-              title: 'Database di Google Drive Sendiri',
-              desc: '1-Klik sambungkan Google Drive & Sheets pribadi Anda. Data 100% milik keluarga dan bisa diimpor dari Excel kapan saja.',
-            },
-            {
-              icon: 'auto_awesome',
-              tone: 'bg-[#FCF0EA] text-[#AE421F]',
-              title: 'Scan Struk AI & Gmail Privat',
-              desc: 'Foto struk belanja langsung jadi transaksi lewat Gemini AI, plus Apps Script Gmail pribadi bebas audit berbayar.',
-            },
-            {
-              icon: 'favorite',
-              tone: 'bg-[#FBF0F2] text-[#8E4F57]',
-              title: 'Ruang Berdua & Ular Tangga',
-              desc: 'Polaroid pasangan, Love Timeline, Check-In Mingguan, hingga permainan Ular Tangga & Kartu Obrolan Keluarga.',
-            },
-            {
-              icon: 'build',
-              tone: 'bg-[#FDF6E7] text-[#8F5700]',
-              title: 'Perawatan Aset & STNK',
-              desc: 'Pantau servis mobil, ganti oli, cuci AC, dan jatuh tempo STNK dengan 1-klik catat biaya langsung ke transaksi.',
-            },
-            {
-              icon: 'calendar_month',
-              tone: 'bg-[#EDF4FB] text-[#1E5A8A]',
-              title: 'Kalender Keluarga Terpadu',
-              desc: 'Semua transaksi harian, jadwal servis, dan Date Night terekap di satu kalender dengan pengingat Google Calendar.',
-            },
-            {
-              icon: 'notifications_active',
-              tone: 'bg-[#F3EFFA] text-[#5A4099]',
-              title: 'PWA Ringan & Update Otomatis',
-              desc: 'Langsung instal dari browser HP, kunci cepat pakai PIN, notifikasi PWA, dan info update versi otomatis.',
-            },
-          ].map((feat, idx) => (
-            <motion.div
-              key={feat.title}
-              initial={{ opacity: 0, y: 16 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.2 }}
-              transition={{ duration: 0.4, delay: idx * 0.05, ease: EASE_PREMIUM }}
-              whileHover={{ y: -4 }}
-              className="rounded-3xl border border-[#E2D9CE] bg-white p-6 shadow-xs transition-shadow hover:shadow-md"
-            >
-              <div className={`flex h-11 w-11 items-center justify-center rounded-2xl ${feat.tone}`}>
-                <MatIcon name={feat.icon} size={22} />
+        {/* Top Asymmetric Spotlight Row (7 + 5) */}
+        <StaggerContainer className="mt-10 grid gap-4 lg:grid-cols-12">
+          <StaggerItem interactive className="lg:col-span-7">
+            <div className="flex h-full flex-col justify-between gap-5 rounded-3xl border border-[#CCE7D9] bg-[#EBF6F0]/75 p-6 sm:flex-row sm:items-center sm:p-7">
+              <div className="flex min-w-0 flex-1 flex-col gap-3">
+                <SectionHeaderBadge icon="cloud_done" tone="sage" size={22} />
+                <h3 className="text-lg font-extrabold tracking-tight text-[#231F1C]">
+                  Database di Google Drive Sendiri
+                </h3>
+                <p className="text-xs leading-relaxed text-[#5C544D] sm:text-sm">
+                  1-Klik sambungkan Google Drive &amp; Sheets pribadi Anda. Data 100% milik keluarga dan bisa diimpor dari Excel kapan saja.
+                </p>
               </div>
-              <h3 className="mt-4 text-base font-extrabold text-[#231F1C]">{feat.title}</h3>
-              <p className="mt-1.5 text-xs leading-relaxed text-[#5C544D]">{feat.desc}</p>
-            </motion.div>
-          ))}
-        </div>
+              <HomeLedgerIllustration width={104} height={86} className="self-end sm:self-center" />
+            </div>
+          </StaggerItem>
+
+          <StaggerItem interactive className="lg:col-span-5">
+            <div className="flex h-full flex-col justify-between gap-4 rounded-3xl border border-[#F2D4C5] bg-[#FCF0EA]/75 p-6 sm:p-7">
+              <div className="flex items-start justify-between gap-3">
+                <SectionHeaderBadge icon="document_scanner" tone="peach" size={22} />
+                <SavingsJarIllustration width={68} height={62} />
+              </div>
+              <div>
+                <h3 className="text-lg font-extrabold tracking-tight text-[#231F1C]">
+                  Scan Struk AI &amp; Gmail Privat
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#5C544D] sm:text-sm">
+                  Foto struk belanja langsung jadi transaksi lewat Gemini AI, plus Apps Script Gmail pribadi bebas audit berbayar.
+                </p>
+              </div>
+            </div>
+          </StaggerItem>
+        </StaggerContainer>
+
+        {/* Bottom Varied Rhythm Row (5 + 7, then 2 compact cards) */}
+        <StaggerContainer delay={0.05} className="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-12">
+          <StaggerItem interactive className="lg:col-span-5">
+            <div className="flex h-full flex-col justify-between gap-4 rounded-3xl border border-[#F5D6D2] bg-[#FDF0EE]/70 p-6">
+              <div className="flex items-start justify-between gap-3">
+                <SectionHeaderBadge icon="favorite" tone="blush" size={20} />
+                <CoupleCalendarIllustration width={76} height={64} />
+              </div>
+              <div>
+                <h3 className="text-base font-extrabold text-[#231F1C]">Ruang Berdua &amp; Ular Tangga</h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#5C544D]">
+                  Polaroid pasangan, Love Timeline, Check-In Mingguan, hingga permainan Ular Tangga &amp; Kartu Obrolan Keluarga.
+                </p>
+              </div>
+            </div>
+          </StaggerItem>
+
+          <StaggerItem interactive className="lg:col-span-7">
+            <div className="flex h-full flex-col justify-between gap-4 rounded-3xl border border-[#F2DFB8] bg-[#FDF6E7]/80 p-6 sm:flex-row sm:items-center">
+              <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+                <SectionHeaderBadge icon="build" tone="butter" size={20} />
+                <h3 className="text-base font-extrabold text-[#231F1C]">Perawatan Aset &amp; STNK</h3>
+                <p className="text-xs leading-relaxed text-[#5C544D]">
+                  Pantau servis mobil, ganti oli, cuci AC, dan jatuh tempo STNK dengan 1-klik catat biaya langsung ke transaksi.
+                </p>
+              </div>
+              <AssetCareIllustration width={84} height={72} className="self-end sm:self-center" />
+            </div>
+          </StaggerItem>
+
+          <StaggerItem interactive className="lg:col-span-6">
+            <div className="flex h-full items-start gap-4 rounded-3xl border border-[#CFE1F2] bg-white p-5">
+              <SectionHeaderBadge icon="calendar_month" tone="sky" size={20} />
+              <div className="min-w-0 flex-1">
+                <h3 className="text-base font-extrabold text-[#231F1C]">Kalender Keluarga Terpadu</h3>
+                <p className="mt-1 text-xs leading-relaxed text-[#5C544D]">
+                  Semua transaksi harian, jadwal servis, dan Date Night terekap di satu kalender dengan pengingat Google Calendar.
+                </p>
+              </div>
+            </div>
+          </StaggerItem>
+
+          <StaggerItem interactive className="lg:col-span-6">
+            <div className="flex h-full items-start gap-4 rounded-3xl border border-[#DDD4F0] bg-white p-5">
+              <SectionHeaderBadge icon="notifications_active" tone="lavender" size={20} />
+              <div className="min-w-0 flex-1">
+                <h3 className="text-base font-extrabold text-[#231F1C]">PWA Ringan &amp; Update Otomatis</h3>
+                <p className="mt-1 text-xs leading-relaxed text-[#5C544D]">
+                  Langsung instal dari browser HP, kunci cepat pakai PIN, notifikasi PWA, dan info update versi otomatis.
+                </p>
+              </div>
+            </div>
+          </StaggerItem>
+        </StaggerContainer>
       </section>
 
       {/* FAQ SECTION */}
       <section id="faq" className="mx-auto max-w-3xl px-4 py-14 sm:px-6">
-        <h2 className="text-center text-2xl font-extrabold tracking-tight text-[#231F1C]">
-          Pertanyaan yang Sering Ditanyakan
-        </h2>
-        <div className="mt-6 space-y-3">
+        <BidirectionalReveal className="text-center">
+          <h2 className="text-2xl font-extrabold tracking-tight text-[#231F1C]">
+            <MaskedSlideUpText>Pertanyaan yang</MaskedSlideUpText>{' '}
+            <MarkerHighlight tone="butter">Sering Ditanyakan</MarkerHighlight>
+          </h2>
+        </BidirectionalReveal>
+        <StaggerContainer className="mt-6 space-y-3">
           {FAQS.map((item, idx) => {
             const open = openFaq === idx;
             return (
-              <div
-                key={item.q}
-                className="overflow-hidden rounded-2xl border border-[#E2D9CE] bg-white"
-              >
-                <button
-                  type="button"
-                  onClick={() => setOpenFaq(open ? null : idx)}
-                  className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left text-sm font-bold text-[#231F1C]"
-                >
-                  <span>{item.q}</span>
-                  <MatIcon name={open ? 'expand_less' : 'expand_more'} size={20} className="shrink-0 text-[#5C544D]" />
-                </button>
-                <AnimatePresence initial={false}>
-                  {open && (
-                    <motion.div
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: 'auto', opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      transition={{ duration: 0.22, ease: EASE_PREMIUM }}
-                      className="overflow-hidden"
-                    >
-                      <p className="border-t border-[#E2D9CE]/60 px-5 py-3.5 text-xs leading-relaxed text-[#5C544D]">
-                        {item.a}
-                      </p>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
+              <StaggerItem key={item.q}>
+                <div className="overflow-hidden rounded-2xl border border-[#E2D9CE] bg-white">
+                  <button
+                    type="button"
+                    aria-expanded={open}
+                    onClick={() => setOpenFaq(open ? null : idx)}
+                    className="flex min-h-[48px] w-full items-center justify-between gap-3 px-5 py-4 text-left text-sm font-bold text-[#231F1C]"
+                  >
+                    <span>{item.q}</span>
+                    <MatIcon name={open ? 'expand_less' : 'expand_more'} size={20} className="shrink-0 text-[#5C544D]" />
+                  </button>
+                  <AnimatePresence initial={false}>
+                    {open && (
+                      <motion.div
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: 'auto', opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        transition={{ duration: 0.22, ease: EASE_PREMIUM }}
+                        className="overflow-hidden"
+                      >
+                        <p className="border-t border-[#E2D9CE]/60 px-5 py-3.5 text-xs leading-relaxed text-[#5C544D]">
+                          {item.a}
+                        </p>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              </StaggerItem>
             );
           })}
-        </div>
+        </StaggerContainer>
       </section>
 
       {/* FINAL DARK SIGNATURE CTA */}
       <section className="mx-auto max-w-5xl px-4 pt-6 pb-20 sm:px-6">
-        <div className="relative overflow-hidden rounded-[32px] bg-[#191715] px-6 py-12 text-center text-[#F5EFE8] shadow-2xl sm:px-12">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -top-20 left-1/2 h-56 w-96 -translate-x-1/2 rounded-full bg-[#AE421F]/35 blur-3xl"
-          />
-          <div className="relative space-y-4">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-[#E57A54]">
-              <MatIcon name="verified_user" size={14} />
-              <span>Gratis Uji Coba 100 Transaksi · Tanpa Kartu Kredit</span>
-            </span>
-            <h2 className="mx-auto max-w-xl text-2xl font-extrabold tracking-tight sm:text-4xl">
-              Rumah yang tertata. Pikiran lebih tenang.
-            </h2>
-            <p className="mx-auto max-w-lg text-sm text-[#BFB5AA]">
-              Mulai rapikan kas keluarga, jadwal perawatan aset, dan obrolan hangat berdua di Sakuruma hari ini.
-            </p>
-            <div className="pt-2">
-              <motion.button
-                type="button"
-                whileHover={{ scale: 1.03 }}
-                whileTap={{ scale: 0.97 }}
-                onClick={onEnterApp}
-                className="inline-flex min-h-[50px] items-center gap-2 rounded-full bg-[#E57A54] px-7 text-sm font-extrabold text-[#191715] shadow-lg"
-              >
-                <span>Buka Aplikasi Sakuruma Sekarang</span>
-                <MatIcon name="arrow_forward" size={18} />
-              </motion.button>
+        <BidirectionalReveal>
+          <div className="relative overflow-hidden rounded-[32px] bg-[#191715] px-6 py-12 text-center text-[#F5EFE8] shadow-2xl sm:px-12">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-20 left-1/2 h-56 w-96 -translate-x-1/2 rounded-full bg-[#AE421F]/35 blur-3xl"
+            />
+            <div className="relative space-y-4">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-[#E57A54]">
+                <MatIcon name="verified_user" size={14} filled />
+                <span>Gratis Uji Coba 100 Transaksi · Tanpa Kartu Kredit</span>
+              </span>
+              <h2 className="mx-auto max-w-xl text-2xl font-extrabold tracking-tight sm:text-4xl">
+                <MaskedSlideUpText>Rumah yang tertata.</MaskedSlideUpText>{' '}
+                <RiseSquiggle strokeClassName="text-[#E57A54]" delay={0.22}>
+                  Pikiran lebih tenang.
+                </RiseSquiggle>
+              </h2>
+              <p className="mx-auto max-w-lg text-sm text-[#BFB5AA]">
+                Mulai rapikan kas keluarga, jadwal perawatan aset, dan obrolan hangat berdua di Sakuruma hari ini.
+              </p>
+              <div className="pt-2">
+                <motion.button
+                  type="button"
+                  whileHover={{ scale: 1.03 }}
+                  whileTap={{ scale: 0.97 }}
+                  onClick={onEnterApp}
+                  className="inline-flex min-h-[50px] items-center gap-2 rounded-full bg-[#E57A54] px-7 text-sm font-extrabold text-[#191715] shadow-lg"
+                >
+                  <span>Buka Aplikasi Sakuruma Sekarang</span>
+                  <MatIcon name="arrow_forward" size={18} />
+                </motion.button>
+              </div>
             </div>
           </div>
-        </div>
+        </BidirectionalReveal>
       </section>
 
       <footer className="border-t border-[#E2D9CE] py-6 text-center text-xs text-[#5C544D]">

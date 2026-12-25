@@ -11,9 +11,10 @@ import { ImportTransactionsModal } from '../components/tx/ImportTransactionsModa
 import { WalletBrandBadge } from '../components/ui/WalletBrandVisuals';
 import { TransactionListSkeleton } from '../components/ui/SkeletonLoaders';
 import { PinStepUpModal } from '../components/security/PinStepUpModal';
-import { MatIcon } from '../components/ui/StitchGraphics';
+import { MatIcon, SectionHeaderBadge } from '../components/ui/StitchGraphics';
 import { CashflowAreaChart } from '../components/charts/FinanceCharts';
 import { StaggerContainer, StaggerItem } from '../components/ui/MotionPrimitives';
+import { AnimatedMoneyText, MaskedSlideUpText, RiseSquiggle } from '../components/ui/TextEffects';
 
 export default function TransactionsPage() {
   const {
@@ -170,16 +171,20 @@ export default function TransactionsPage() {
     <div className="animate-page-enter flex flex-col gap-5 md:gap-6">
       {/* Stitch Editorial Header */}
       <section className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-accent">
-            Catatan Kita
-          </span>
-          <h1 className="text-[28px] font-bold leading-[34px] tracking-tight text-ink">
-            Semua transaksi
-          </h1>
-          <p className="text-xs text-muted sm:text-sm">
-            Setiap catatan kecil bantu kita lihat pola belanja.
-          </p>
+        <div className="flex items-start gap-3">
+          <SectionHeaderBadge icon="receipt_long" tone="peach" size={22} className="mt-0.5 hidden sm:inline-flex" />
+          <div className="flex flex-col gap-1">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-accent">
+              Catatan Kita
+            </span>
+            <h1 className="text-[28px] font-bold leading-[36px] tracking-tight text-ink">
+              <MaskedSlideUpText>Semua</MaskedSlideUpText>{' '}
+              <RiseSquiggle strokeClassName="text-accent">transaksi</RiseSquiggle>
+            </h1>
+            <p className="text-xs text-muted sm:text-sm">
+              Setiap catatan kecil bantu kita lihat pola belanja.
+            </p>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -215,7 +220,7 @@ export default function TransactionsPage() {
                   <span className="text-xs font-semibold text-pastel-sage-ink">Pemasukan</span>
                 </div>
                 <span className="text-base font-bold text-pastel-sage-ink tabular-nums">
-                  <MoneyText amount={filteredSummary.income} />
+                  <AnimatedMoneyText amount={filteredSummary.income} />
                 </span>
               </div>
             </StaggerItem>
@@ -229,7 +234,7 @@ export default function TransactionsPage() {
                   <span className="text-xs font-semibold text-pastel-blush-ink">Pengeluaran</span>
                 </div>
                 <span className="text-base font-bold text-pastel-blush-ink tabular-nums">
-                  <MoneyText amount={filteredSummary.expense} />
+                  <AnimatedMoneyText amount={filteredSummary.expense} />
                 </span>
               </div>
             </StaggerItem>
@@ -243,7 +248,7 @@ export default function TransactionsPage() {
                   <span className="text-xs font-semibold text-pastel-sky-ink">Arus Bersih</span>
                 </div>
                 <span className="text-base font-bold text-ink tabular-nums">
-                  <MoneyText amount={filteredSummary.net} signed />
+                  <AnimatedMoneyText amount={filteredSummary.net} signed />
                 </span>
               </div>
             </StaggerItem>

@@ -1,5 +1,10 @@
-import React from 'react';
-import { motion } from 'framer-motion';
+import React, { useEffect, useRef, useState } from 'react';
+import { motion, useInView, useReducedMotion } from 'framer-motion';
+import {
+  getRevealOffsetY,
+  getWindowScrollDirection,
+  type ScrollDirection,
+} from '../../lib/motionHelpers';
 
 export const EASE_PREMIUM: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
@@ -31,25 +36,53 @@ export const SPRING_GENTLE = {
   mass: 0.9,
 };
 
+/**
+ * Bidirectional Scroll Staggered Reveal Container.
+ * Re-triggers smoothly when entering viewport scrolling BOTH down and up.
+ */
 export function StaggerContainer({
   children,
   className = '',
   delay = 0,
+  stagger = 0.055,
+  bidirectional = true,
 }: {
   children: React.ReactNode;
   className?: string;
   delay?: number;
+  stagger?: number;
+  bidirectional?: boolean;
 }) {
+  const prefersReduced = useReducedMotion();
+  const ref = useRef<HTMLDivElement | null>(null);
+  const inView = useInView(ref, {
+    once: !bidirectional,
+    amount: 'some',
+    margin: '-18px 0px -18px 0px',
+  });
+  const [entryDir, setEntryDir] = useState<ScrollDirection>('down');
+
+  useEffect(() => {
+    if (inView) {
+      setEntryDir(getWindowScrollDirection());
+    }
+  }, [inView]);
+
+  const animateState = prefersReduced ? 'visible' : inView ? 'visible' : 'hidden';
+
   return (
     <motion.div
-      initial="hidden"
-      animate="visible"
+      ref={ref}
+      initial={prefersReduced ? 'visible' : 'hidden'}
+      animate={animateState}
+      custom={entryDir}
       variants={{
         hidden: {},
         visible: {
           transition: {
-            staggerChildren: 0.045,
-            delayChildren: delay,
+            staggerChildren: prefersReduced ? 0 : stagger,
+            staggerDirection: entryDir === 'up' ? -1 : 1,
+            delayChildren: prefersReduced ? 0 : delay,
           },
         },
       }}
@@ -69,19 +102,75 @@ export function StaggerItem({
   className?: string;
   interactive?: boolean;
 }) {
+  const prefersReduced = useReducedMotion();
   return (
     <motion.div
       variants={{
-        hidden: { opacity: 0, y: 12, scale: 0.985 },
+        hidden: (dir: ScrollDirection = 'down') => ({
+          opacity: 0,
+          y: prefersReduced ? 0 : getRevealOffsetY(dir, 18),
+          scale: prefersReduced ? 1 : 0.98,
+        }),
         visible: {
           opacity: 1,
           y: 0,
           scale: 1,
-          transition: { duration: 0.32, ease: EASE_PREMIUM },
+          transition: {
+            duration: prefersReduced ? 0 : 0.38,
+            ease: EASE_PREMIUM,
+          },
         },
       }}
-      whileHover={interactive ? { y: -2, transition: { duration: 0.16, ease: EASE_PREMIUM } } : undefined}
-      whileTap={interactive ? { scale: 0.99 } : undefined}
+      whileHover={
+        interactive && !prefersReduced
+          ? { y: -2, transition: { duration: 0.16, ease: EASE_PREMIUM } }
+          : undefined
+      }
+      whileTap={interactive && !prefersReduced ? { scale: 0.99 } : undefined}
+      className={className}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+/**
+ * Single-block bidirectional scroll reveal for standalone editorial sections.
+ */
+export function BidirectionalReveal({
+  children,
+  className = '',
+  delay = 0,
+}: {
+  children: React.ReactNode;
+  className?: string;
+  delay?: number;
+}) {
+  const prefersReduced = useReducedMotion();
+  const ref = useRef<HTMLDivElement | null>(null);
+  const inView = useInView(ref, {
+    once: false,
+    amount: 'some',
+    margin: '-18px 0px -18px 0px',
+  });
+  const [entryDir, setEntryDir] = useState<ScrollDirection>('down');
+
+  useEffect(() => {
+    if (inView) {
+      setEntryDir(getWindowScrollDirection());
+    }
+  }, [inView]);
+
+  return (
+    <motion.div
+      ref={ref}
+      initial={prefersReduced ? { opacity: 1, y: 0 } : { opacity: 0, y: 18 }}
+      animate={
+        prefersReduced || inView
+          ? { opacity: 1, y: 0 }
+          : { opacity: 0, y: getRevealOffsetY(entryDir, 18) }
+      }
+      transition={{ duration: prefersReduced ? 0 : 0.42, delay: prefersReduced ? 0 : delay, ease: EASE_PREMIUM }}
       className={className}
     >
       {children}

@@ -10,7 +10,8 @@ import {
   startGoogleDriveOAuth,
   type DriveConnectionStatus,
 } from '../lib/driveOAuthAdapter';
-import { MatIcon } from '../components/ui/StitchGraphics';
+import { MatIcon, SectionHeaderBadge } from '../components/ui/StitchGraphics';
+import { MarkerHighlight, MaskedSlideUpText } from '../components/ui/TextEffects';
 import { AccountPasswordCard } from '../components/security/AccountPasswordCard';
 import { AdminGameTopicsPanel } from '../components/security/AdminGameTopicsPanel';
 import { SuperAdminLicensePanel } from '../components/security/SuperAdminLicensePanel';
@@ -333,17 +334,22 @@ export default function StorageAndAccessPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-accent">
-          Privasi &amp; Database Rumah
-        </p>
-        <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-ink sm:text-[28px] sm:leading-[34px]">
-          Penyimpanan Data &amp; Keluarga
-        </h1>
-        <p className="mt-1 text-sm text-muted">
-          Kelola kode undangan anggota rumah, Mode Uji Coba gratis, atau sambungkan Google Sheets &amp;
-          Drive pribadi Anda.
-        </p>
+      <div className="flex items-start gap-3.5">
+        <SectionHeaderBadge icon="cloud_done" tone="sage" size={22} />
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-accent">
+            Privasi &amp; Database Rumah
+          </p>
+          <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-ink sm:text-[28px] sm:leading-[34px]">
+            <MaskedSlideUpText>
+              Penyimpanan Data &amp; <MarkerHighlight tone="sage">Keluarga</MarkerHighlight>
+            </MaskedSlideUpText>
+          </h1>
+          <p className="mt-1 text-sm text-muted">
+            Kelola kode undangan anggota rumah, Mode Uji Coba gratis, atau sambungkan Google Sheets &amp;
+            Drive pribadi Anda.
+          </p>
+        </div>
       </div>
 
       {/* Super Admin Platform Panel (role diverifikasi server-side via platform_role === 'SUPER_ADMIN') */}

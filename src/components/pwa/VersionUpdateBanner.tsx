@@ -150,7 +150,7 @@ export function VersionUpdateBanner() {
             className="fixed right-4 bottom-20 z-40 flex items-center gap-2 rounded-full border border-line bg-surface px-3.5 py-2 shadow-lg md:bottom-5"
           >
             <span className="flex h-6 w-6 items-center justify-center rounded-full bg-pastel-peach text-accent">
-              <MatIcon name="auto_awesome" size={14} />
+              <MatIcon name="new_releases" size={14} />
             </span>
             <button
               type="button"

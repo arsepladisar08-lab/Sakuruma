@@ -6,13 +6,14 @@ import { getCategoryMeta, getToneClasses } from '../lib/stitchHelpers';
 import type { AppConfigData, CategoryKind, UserProfile, UserRole } from '../types/contract';
 import { PinStepUpModal } from '../components/security/PinStepUpModal';
 import { AccountPasswordCard } from '../components/security/AccountPasswordCard';
-import { MatIcon } from '../components/ui/StitchGraphics';
+import { MatIcon, SectionHeaderBadge } from '../components/ui/StitchGraphics';
 import {
   EASE_PREMIUM,
   SegmentedTabs,
   StaggerContainer,
   StaggerItem,
 } from '../components/ui/MotionPrimitives';
+import { MarkerHighlight, MaskedSlideUpText } from '../components/ui/TextEffects';
 
 type SettingsTab = 'categories' | 'members' | 'appearance';
 
@@ -132,16 +133,21 @@ export default function AdminSettingsPage() {
     <div className="space-y-6">
       {/* Editorial Header + Animated 3-Tab Switcher */}
       <section className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-pastel-lavender-ink">
-            Khusus Admin Keluarga
-          </span>
-          <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-[28px] sm:leading-[34px]">
-            Pengaturan
-          </h1>
-          <p className="text-sm text-muted">
-            Kelola kategori anggaran, anggota serumah, privasi, dan koneksi Google Sheets.
-          </p>
+        <div className="flex items-start gap-3.5">
+          <SectionHeaderBadge icon="tune" tone="lavender" size={22} />
+          <div className="flex flex-col gap-1">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-pastel-lavender-ink">
+              Khusus Admin Keluarga
+            </span>
+            <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-[28px] sm:leading-[34px]">
+              <MaskedSlideUpText>
+                <MarkerHighlight tone="lavender">Pengaturan</MarkerHighlight>
+              </MaskedSlideUpText>
+            </h1>
+            <p className="text-sm text-muted">
+              Kelola kategori anggaran, anggota serumah, privasi, dan koneksi Google Sheets.
+            </p>
+          </div>
         </div>
 
         <SegmentedTabs<SettingsTab>

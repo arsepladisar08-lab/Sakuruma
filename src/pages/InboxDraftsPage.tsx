@@ -3,8 +3,9 @@ import { useApp } from '../context/AppContext';
 import { formatDateTimeId, newIdempotencyKey } from '../lib/format';
 import { callGas, getCachedGas, isGasSuccess } from '../lib/gasClient';
 import { MoneyText } from '../components/ui/MoneyText';
-import { MatIcon } from '../components/ui/StitchGraphics';
+import { MatIcon, SectionHeaderBadge } from '../components/ui/StitchGraphics';
 import { SegmentedTabs, StaggerContainer, StaggerItem } from '../components/ui/MotionPrimitives';
+import { MaskedSlideUpText, RiseSquiggle } from '../components/ui/TextEffects';
 import { SwipeableCardStack } from '../components/ui/SwipeableCardStack';
 import { InboxDraftSkeleton } from '../components/ui/SkeletonLoaders';
 import { MicroCelebrationBurst } from '../components/ui/MicroCelebration';
@@ -285,16 +286,21 @@ export default function InboxDraftsPage() {
     <div className="flex flex-col gap-5">
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-accent">
-            Auto-Sync Mutasi
-          </p>
-          <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-ink sm:text-[28px] sm:leading-[34px]">
-            Inbox Konfirmasi Draft
-          </h1>
-          <p className="mt-1 text-sm text-muted">
-            Tinjau mutasi dari email bank dan notifikasi Android sebelum masuk ke saldo dompet.
-          </p>
+        <div className="flex items-start gap-3.5">
+          <SectionHeaderBadge icon="move_to_inbox" tone="peach" size={22} />
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-accent">
+              Auto-Sync Mutasi
+            </p>
+            <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-ink sm:text-[28px] sm:leading-[34px]">
+              <MaskedSlideUpText>
+                Inbox Konfirmasi <RiseSquiggle>Draft</RiseSquiggle>
+              </MaskedSlideUpText>
+            </h1>
+            <p className="mt-1 text-sm text-muted">
+              Tinjau mutasi dari email bank dan notifikasi Android sebelum masuk ke saldo dompet.
+            </p>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -311,7 +317,7 @@ export default function InboxDraftsPage() {
             onClick={() => scanInputRef.current?.click()}
             className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-accent px-4 text-xs font-semibold text-white shadow-xs disabled:opacity-60"
           >
-            <MatIcon name="auto_awesome" size={17} />
+            <MatIcon name="document_scanner" size={17} />
             <span>{scanningAi ? 'Memindai...' : 'Scan Struk AI'}</span>
           </button>
           <button

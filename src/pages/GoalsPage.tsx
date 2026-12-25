@@ -6,7 +6,12 @@ import { getGoalVisual, getToneClasses } from '../lib/stitchHelpers';
 import type { GoalMilestoneSummary, GoalRecord, WalletRecord } from '../types/contract';
 import { MoneyText } from '../components/ui/MoneyText';
 import { PinStepUpModal } from '../components/security/PinStepUpModal';
-import { DottedJourneyIllustration, MatIcon } from '../components/ui/StitchGraphics';
+import {
+  DottedJourneyIllustration,
+  MatIcon,
+  SavingsJarIllustration,
+  SectionHeaderBadge,
+} from '../components/ui/StitchGraphics';
 import { SwipeableCardStack } from '../components/ui/SwipeableCardStack';
 import { MicroCelebrationBurst } from '../components/ui/MicroCelebration';
 import {
@@ -15,6 +20,12 @@ import {
   StaggerContainer,
   StaggerItem,
 } from '../components/ui/MotionPrimitives';
+import {
+  AnimatedCounter,
+  LetterWaveText,
+  MarkerHighlight,
+  MaskedSlideUpText,
+} from '../components/ui/TextEffects';
 
 /**
  * Gate U-12 / Stitch 1:1:
@@ -141,16 +152,20 @@ export default function GoalsPage() {
     <div className="flex flex-col gap-5 md:gap-6">
       {/* Stitch Editorial Header */}
       <section className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-accent">
-            Rencana Kita
-          </span>
-          <h1 className="text-[28px] font-bold leading-[34px] tracking-tight text-ink">
-            Target Tabungan Bersama
-          </h1>
-          <p className="text-xs text-muted sm:text-sm">
-            Pelan-pelan pasti sampai, bersama.
-          </p>
+        <div className="flex items-start gap-3">
+          <SectionHeaderBadge icon="savings" tone="lavender" size={22} className="mt-0.5 hidden sm:inline-flex" />
+          <div className="flex flex-col gap-1">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-accent">
+              Rencana Kita
+            </span>
+            <h1 className="text-[28px] font-bold leading-[36px] tracking-tight text-ink">
+              <MaskedSlideUpText>Target Tabungan</MaskedSlideUpText>{' '}
+              <MarkerHighlight tone="lavender">Bersama</MarkerHighlight>
+            </h1>
+            <p className="text-xs text-muted sm:text-sm">
+              Pelan-pelan <LetterWaveText text="pasti sampai" className="font-semibold text-ink" staggerMs={30} />, bersama.
+            </p>
+          </div>
         </div>
 
         <button
@@ -258,7 +273,7 @@ export default function GoalsPage() {
                     <div className="flex items-end justify-between gap-3">
                       <div className="flex flex-col">
                         <span className="text-[28px] font-bold leading-[36px] text-ink tabular-nums sm:text-[40px] sm:leading-[48px]">
-                          {pct}%
+                          <AnimatedCounter value={pct} suffix="%" />
                         </span>
                         <span className="text-xs font-semibold text-muted tabular-nums">
                           Sisa <MoneyText amount={rem} />
@@ -383,7 +398,10 @@ export default function GoalsPage() {
           {/* Quick-Select Daftar Target List (5 cols) */}
           <div className="card-surface flex flex-col justify-between gap-3 rounded-2xl p-5 sm:p-6 lg:col-span-5">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-base font-semibold text-ink">Daftar Target ({goals.length})</h2>
+              <div className="flex items-center gap-2">
+                <SavingsJarIllustration width={36} height={32} />
+                <h2 className="text-base font-semibold text-ink">Daftar Target ({goals.length})</h2>
+              </div>
               <span className="text-[11px] font-medium text-muted">Ketuk untuk pilih</span>
             </div>
 

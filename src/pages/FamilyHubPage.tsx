@@ -42,7 +42,7 @@ import {
   playStepHop,
   playWinFanfare,
 } from '../lib/snlSoundEffects';
-import { MatIcon } from '../components/ui/StitchGraphics';
+import { MatIcon, SectionHeaderBadge } from '../components/ui/StitchGraphics';
 import { SwipeableCardStack } from '../components/ui/SwipeableCardStack';
 import { FamilyDailySkeleton } from '../components/ui/SkeletonLoaders';
 import { MicroCelebrationBurst } from '../components/ui/MicroCelebration';
@@ -54,6 +54,7 @@ import {
   StaggerContainer,
   StaggerItem,
 } from '../components/ui/MotionPrimitives';
+import { MarkerHighlight, MaskedSlideUpText } from '../components/ui/TextEffects';
 
 type HubTab = 'daily' | 'deck' | 'board';
 
@@ -566,16 +567,21 @@ export default function FamilyHubPage() {
     <div className="space-y-6">
       {/* Header + Sub-Tab Switcher */}
       <section className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-pastel-peach-ink">
-            Obrolan Hangat Serumah
-          </p>
-          <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-ink sm:text-[28px] sm:leading-[34px]">
-            Hubungan Keluarga
-          </h1>
-          <p className="mt-1 text-sm text-muted">
-            Permainan obrolan ringan agar keluarga makin akrab setiap hari.
-          </p>
+        <div className="flex items-start gap-3.5">
+          <SectionHeaderBadge icon="diversity_3" tone="peach" size={22} />
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-pastel-peach-ink">
+              Obrolan Hangat Serumah
+            </p>
+            <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-ink sm:text-[28px] sm:leading-[34px]">
+              <MaskedSlideUpText>
+                Hubungan <MarkerHighlight tone="peach">Keluarga</MarkerHighlight>
+              </MaskedSlideUpText>
+            </h1>
+            <p className="mt-1 text-sm text-muted">
+              Permainan obrolan ringan agar keluarga makin akrab setiap hari.
+            </p>
+          </div>
         </div>
 
         <SegmentedTabs<HubTab>

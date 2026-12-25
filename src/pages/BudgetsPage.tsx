@@ -20,7 +20,7 @@ import {
   type BudgetPlanState,
 } from '../lib/budgetPlanStore';
 import { MoneyText } from '../components/ui/MoneyText';
-import { MatIcon } from '../components/ui/StitchGraphics';
+import { MatIcon, SectionHeaderBadge } from '../components/ui/StitchGraphics';
 import { CategoryDonutChart } from '../components/charts/FinanceCharts';
 import {
   EASE_PREMIUM,
@@ -29,6 +29,12 @@ import {
   StaggerContainer,
   StaggerItem,
 } from '../components/ui/MotionPrimitives';
+import {
+  AnimatedMoneyText,
+  MaskedSlideUpText,
+  RiseSquiggle,
+  TypewriterText,
+} from '../components/ui/TextEffects';
 
 const WEEKDAY_LABELS = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
 
@@ -289,16 +295,20 @@ export default function BudgetsPage() {
     <div className="flex flex-col gap-5 md:gap-6">
       {/* Editorial Header + Spring Segmented Switcher */}
       <section className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-accent">
-            Biar Nggak Boncos
-          </span>
-          <h1 className="text-[28px] font-bold leading-[34px] tracking-tight text-ink">
-            Anggaran kita
-          </h1>
-          <p className="text-xs text-muted sm:text-sm">
-            Lihat ke mana uang pergi, dan pantau sisa jatah setiap pos.
-          </p>
+        <div className="flex items-start gap-3">
+          <SectionHeaderBadge icon="pie_chart" tone="butter" size={22} className="mt-0.5 hidden sm:inline-flex" />
+          <div className="flex flex-col gap-1">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-accent">
+              Biar Nggak Boncos
+            </span>
+            <h1 className="text-[28px] font-bold leading-[36px] tracking-tight text-ink">
+              <MaskedSlideUpText>Anggaran</MaskedSlideUpText>{' '}
+              <RiseSquiggle strokeClassName="text-accent">kita</RiseSquiggle>
+            </h1>
+            <p className="text-xs text-muted sm:text-sm">
+              <TypewriterText text="Lihat ke mana uang pergi, dan pantau sisa jatah setiap pos." speedMs={24} />
+            </p>
+          </div>
         </div>
 
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
@@ -363,7 +373,7 @@ export default function BudgetsPage() {
 
                 <div className="flex flex-wrap items-baseline gap-3">
                   <span className="text-[28px] font-bold leading-[36px] text-ink tabular-nums sm:text-[38px] sm:leading-[44px]">
-                    <MoneyText amount={summary.total_budget_remaining} />
+                    <AnimatedMoneyText amount={summary.total_budget_remaining} />
                   </span>
                   <span className="text-sm text-muted tabular-nums">
                     tersisa dari <MoneyText amount={summary.total_budget_limit} />
