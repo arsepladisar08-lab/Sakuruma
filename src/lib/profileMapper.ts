@@ -1,6 +1,6 @@
 import type { User } from '@supabase/supabase-js';
 import type { StorageMode, UserProfile } from '../types/contract';
-import { setActiveGasApiUrl, setActiveStorageMode } from './gasClient';
+import { setActiveGasApiUrl, setActiveStorageMode } from './gasClient.ts';
 import type { SupabaseProfileRow } from './supabaseClient';
 
 /**

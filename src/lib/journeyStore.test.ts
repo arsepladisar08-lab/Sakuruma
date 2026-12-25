@@ -13,7 +13,7 @@ const {
   evaluateCompletedQuests,
   isTabUnlockedForJourney,
   parseQuickTxLine,
-} = await import('./journeyStore');
+} = await import('./journeyStore.ts');
 
 describe('Fase 1: Adaptive Life-Phase Journey & Gamified Leveling', () => {
   it('locks higher-level tabs strictly without skip shortcuts and hides couple/family for SINGLE phase', () => {

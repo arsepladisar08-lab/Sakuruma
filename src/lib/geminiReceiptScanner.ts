@@ -6,6 +6,16 @@ import { IS_SUPABASE_ENABLED, SUPABASE_ANON_KEY, SUPABASE_URL, supabase } from '
 import { parseIndonesianBankNotification } from './idBankEmailParser';
 import { prepareReceiptFile } from './receiptUpload';
 
+export interface ReceiptScanQuotaInfo {
+  used: number;
+  limit: number;
+  remaining: number;
+  usage_date: string;
+  effective_tier?: string;
+  in_grace_period?: boolean;
+  grace_ends_at?: string | null;
+}
+
 export interface GeminiScanResult {
   tx_type: 'EXPENSE' | 'INCOME' | 'TRANSFER';
   amount: number;
@@ -16,6 +26,7 @@ export interface GeminiScanResult {
   confidence: 'HIGH' | 'MEDIUM' | 'LOW';
   engine: 'GEMINI_AI' | 'LOCAL_REGEX';
   warning?: string;
+  quota?: ReceiptScanQuotaInfo;
 }
 
 export interface ScanContextHints {
@@ -26,6 +37,7 @@ export interface ScanContextHints {
 async function invokeGeminiEdge(body: Record<string, unknown>): Promise<{
   ok: boolean;
   data?: Omit<GeminiScanResult, 'engine'>;
+  quota?: ReceiptScanQuotaInfo;
   code?: string;
   message?: string;
 }> {
@@ -56,15 +68,17 @@ async function invokeGeminiEdge(body: Record<string, unknown>): Promise<{
       code?: string;
       message?: string;
       data?: Omit<GeminiScanResult, 'engine'>;
+      quota?: ReceiptScanQuotaInfo;
     };
     if (!resp.ok || !json.ok || !json.data) {
       return {
         ok: false,
         code: json.code || `HTTP_${resp.status}`,
         message: json.message || 'Gagal memproses scan dengan Gemini AI.',
+        quota: json.quota,
       };
     }
-    return { ok: true, data: json.data };
+    return { ok: true, data: json.data, quota: json.quota };
   } catch (err) {
     return {
       ok: false,
@@ -94,7 +108,10 @@ export async function scanReceiptImageWithGemini(
       message:
         res.code === 'GEMINI_NOT_CONFIGURED'
           ? 'GEMINI_API_KEY belum dipasang di Supabase Edge Function Secrets. Pasang secret lalu deploy fungsi gemini-receipt-scan.'
-          : res.message || 'Gagal membaca struk dengan Gemini AI.',
+          : res.code === 'ERR_SCAN_QUOTA_EXCEEDED'
+            ? res.message ||
+              'Kuota scan struk AI harian Anda sudah tercapai. Anda tetap bisa mencatat transaksi secara manual gratis selamanya, atau coba lagi besok pukul 00.00 WIB.'
+            : res.message || 'Gagal membaca struk dengan Gemini AI.',
     };
   }
 
@@ -103,6 +120,7 @@ export async function scanReceiptImageWithGemini(
     result: {
       ...res.data,
       engine: 'GEMINI_AI',
+      quota: res.quota,
     },
   };
 }
@@ -113,7 +131,7 @@ export async function scanBankTextSmart(
 ): Promise<GeminiScanResult> {
   const local = parseIndonesianBankNotification(rawText);
 
-  // Coba Gemini AI dulu untuk teks yang kompleks; fallback mulus ke parser regex lokal jika key belum diset
+  // Coba Gemini AI dulu untuk teks yang kompleks; fallback mulus ke parser regex lokal jika key belum diset atau kuota habis
   const res = await invokeGeminiEdge({
     mode: 'TEXT',
     raw_text: rawText.slice(0, 4000),
@@ -125,6 +143,7 @@ export async function scanBankTextSmart(
     return {
       ...res.data,
       engine: 'GEMINI_AI',
+      quota: res.quota,
     };
   }
 
@@ -137,9 +156,12 @@ export async function scanBankTextSmart(
     suggested_wallet_name: local.wallet_hint,
     confidence: local.confidence,
     engine: 'LOCAL_REGEX',
+    quota: res.quota,
     warning:
-      res.code === 'GEMINI_NOT_CONFIGURED'
-        ? 'Diproses oleh parser cepat lokal (GEMINI_API_KEY belum diset di server).'
-        : undefined,
+      res.code === 'ERR_SCAN_QUOTA_EXCEEDED'
+        ? res.message || 'Kuota scan AI harian sudah tercapai — teks diproses dengan parser cepat lokal.'
+        : res.code === 'GEMINI_NOT_CONFIGURED'
+          ? 'Diproses oleh parser cepat lokal (GEMINI_API_KEY belum diset di server).'
+          : undefined,
   };
 }

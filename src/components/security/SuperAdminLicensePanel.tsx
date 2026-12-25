@@ -10,6 +10,7 @@ import {
   type LicenseCodeRecord,
   type LicenseCodeStatus,
 } from '../../lib/lifetimeAndSyiar';
+import { SuperAdminSyiarPayoutSection } from './SuperAdminSyiarPayoutSection';
 import { MatIcon } from '../ui/StitchGraphics';
 
 const QUICK_COUNTS = [5, 10, 25, 50, 100] as const;
@@ -387,6 +388,9 @@ export function SuperAdminLicensePanel() {
           </ul>
         </div>
       )}
+
+      {/* TAHAP 5.2: Kontrol & Verifikasi Pencairan Apresiasi Syiar */}
+      <SuperAdminSyiarPayoutSection isSandbox={isSandbox} showToast={showToast} />
     </section>
   );
 }

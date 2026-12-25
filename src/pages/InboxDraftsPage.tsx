@@ -11,6 +11,7 @@ import { InboxDraftSkeleton } from '../components/ui/SkeletonLoaders';
 import { MicroCelebrationBurst } from '../components/ui/MicroCelebration';
 import { WalletBrandBadge } from '../components/ui/WalletBrandVisuals';
 import { GmailZeroCasaModal } from '../components/integrations/GmailZeroCasaModal';
+import { DraftSplitModal } from '../components/drafts/DraftSplitModal';
 import { scanReceiptImageWithGemini } from '../lib/geminiReceiptScanner';
 import type {
   AppConfigData,
@@ -89,9 +90,10 @@ export default function InboxDraftsPage() {
   const [loading, setLoading] = useState(drafts.length === 0);
   const [edits, setEdits] = useState<Record<string, DraftEditState>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [splitTarget, setSplitTarget] = useState<InboxDraftRecord | null>(null);
 
   const activeWallets = useMemo(
-    () => wallets.filter((w) => w.status === 'ACTIVE'),
+    () => wallets.filter((w) => w.status === 'ACTIVE' && !w.is_read_only),
     [wallets]
   );
 
@@ -414,7 +416,11 @@ export default function InboxDraftsPage() {
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-elevated/60 px-4 py-2.5 text-xs text-muted">
             <span className="inline-flex items-center gap-1.5 font-medium">
               <MatIcon name="swipe" size={16} className="text-accent" />
-              <span>Geser kanan untuk <strong className="text-income">Setujui</strong>, geser kiri untuk <strong className="text-expense">Abaikan</strong>.</span>
+              <span>
+                Geser kanan <strong className="text-income">Sahkan</strong>, geser kiri{' '}
+                <strong className="text-expense">Abaikan</strong>, atau ketuk nominal untuk{' '}
+                <strong className="text-accent">Pecah (Split)</strong>.
+              </span>
             </span>
             <span className="font-semibold text-ink tabular-nums">
               Sisa {drafts.length} draft
@@ -485,7 +491,18 @@ export default function InboxDraftsPage() {
                       })()}
                     </div>
 
-                    <div className="text-right">
+                    <button
+                      type="button"
+                      disabled={isBusy || edit.tx_type === 'TRANSFER'}
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={() => setSplitTarget(draft)}
+                      title={
+                        edit.tx_type === 'TRANSFER'
+                          ? 'Transfer tidak dapat dipecah'
+                          : 'Ketuk untuk pecah transaksi (split)'
+                      }
+                      className="tactile group flex flex-col items-end rounded-xl px-2 py-1 text-right transition-colors hover:bg-elevated disabled:cursor-default"
+                    >
                       <MoneyText
                         amount={Math.round(Number(edit.amount.replace(/[^\d]/g, '')) || draft.amount)}
                         className={`text-lg font-bold ${
@@ -496,7 +513,13 @@ export default function InboxDraftsPage() {
                             : 'text-expense'
                         }`}
                       />
-                    </div>
+                      {edit.tx_type !== 'TRANSFER' && (
+                        <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-accent">
+                          <MatIcon name="call_split" size={12} />
+                          <span>Ketuk untuk pecah</span>
+                        </span>
+                      )}
+                    </button>
                   </div>
 
                   {isPairCandidate && (
@@ -624,19 +647,30 @@ export default function InboxDraftsPage() {
                         type="button"
                         disabled={isBusy}
                         onClick={() => void handleIgnore(draft)}
-                        className="tactile inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full border border-line bg-canvas px-4 text-xs font-semibold text-muted hover:bg-expense-soft hover:text-expense disabled:opacity-50"
+                        className="tactile inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full border border-line bg-canvas px-3 text-xs font-semibold text-muted hover:bg-expense-soft hover:text-expense disabled:opacity-50"
                       >
                         <MatIcon name="close" size={18} />
                         <span>← Abaikan</span>
                       </button>
+                      {edit.tx_type !== 'TRANSFER' && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => setSplitTarget(draft)}
+                          className="tactile inline-flex min-h-[44px] items-center justify-center gap-1 rounded-full border border-accent/35 bg-accent-soft/60 px-3.5 text-xs font-semibold text-accent hover:bg-accent-soft disabled:opacity-50"
+                        >
+                          <MatIcon name="call_split" size={16} />
+                          <span>Pecah</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={isBusy}
                         onClick={() => void handleApprove(draft)}
-                        className="tactile inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full bg-accent px-5 text-xs font-semibold text-accent-on shadow-sm hover:opacity-95 disabled:opacity-50"
+                        className="tactile inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full bg-accent px-4 text-xs font-semibold text-accent-on shadow-sm hover:opacity-95 disabled:opacity-50"
                       >
                         <MatIcon name="check" size={18} />
-                        <span>{isBusy ? 'Menyimpan...' : 'Setujui & Catat →'}</span>
+                        <span>{isBusy ? 'Menyimpan...' : 'Sahkan →'}</span>
                       </button>
                     </div>
                   </div>
@@ -826,6 +860,17 @@ export default function InboxDraftsPage() {
                         <MatIcon name="close" size={18} />
                         <span>Abaikan</span>
                       </button>
+                      {edit.tx_type !== 'TRANSFER' && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => setSplitTarget(draft)}
+                          className="tactile inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-accent/35 bg-accent-soft/60 px-4 text-xs font-semibold text-accent hover:bg-accent-soft disabled:opacity-50"
+                        >
+                          <MatIcon name="call_split" size={16} />
+                          <span>Pecah (Split)</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={isBusy}
@@ -867,6 +912,27 @@ export default function InboxDraftsPage() {
         onDraftCreated={() => {
           setStatusFilter('PENDING');
           void loadAll(false);
+        }}
+        showToast={showToast}
+      />
+      <DraftSplitModal
+        draft={splitTarget}
+        wallets={activeWallets}
+        categories={activeCategories}
+        initialWalletId={
+          splitTarget ? getEditState(splitTarget).wallet_id : activeWallets[0]?.wallet_id || ''
+        }
+        initialTxType={
+          splitTarget && getEditState(splitTarget).tx_type === 'INCOME' ? 'INCOME' : 'EXPENSE'
+        }
+        onClose={() => setSplitTarget(null)}
+        onSplitApproved={(draftId) => {
+          setDrafts((prev) => {
+            const next = prev.filter((d) => d.draft_id !== draftId);
+            if (prev.length > 0 && next.length === 0) setCelebrateInboxZero((c) => c + 1);
+            return next;
+          });
+          triggerRefresh();
         }}
         showToast={showToast}
       />

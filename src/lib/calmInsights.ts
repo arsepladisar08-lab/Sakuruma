@@ -1,5 +1,5 @@
 import type { DashboardSummaryData, TransactionRecord } from '../types/contract';
-import { formatIdr } from './format';
+import { formatIdr } from './format.ts';
 
 export type CalmInsightTone = 'sage' | 'amber' | 'sky';
 

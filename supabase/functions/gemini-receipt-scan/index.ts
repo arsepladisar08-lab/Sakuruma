@@ -20,10 +20,32 @@ interface ScanRequestBody {
   wallets?: Array<{ id: string; name: string }>;
 }
 
+const FREE_DAILY_SCAN_LIMIT = Math.max(1, Number(Deno.env.get('FREE_DAILY_SCAN_LIMIT') || '5') || 5);
+const LIFETIME_DAILY_SCAN_LIMIT = Math.max(
+  FREE_DAILY_SCAN_LIMIT,
+  Number(Deno.env.get('LIFETIME_DAILY_SCAN_LIMIT') || '30') || 30
+);
+const LIFETIME_GRACE_PERIOD_DAYS = Math.max(
+  0,
+  Number(Deno.env.get('LIFETIME_GRACE_PERIOD_DAYS') || '30') || 30
+);
+
+interface ScanQuotaInfo {
+  allowed: boolean;
+  used: number;
+  limit: number;
+  remaining: number;
+  usage_date: string;
+  license_tier?: string;
+  effective_tier?: string;
+  in_grace_period?: boolean;
+  grace_ends_at?: string | null;
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: getCorsHeaders(req) });
   if (req.method !== 'POST') {
-    return jsonResp({ ok: false, code: 'ERR_METHOD', message: 'Method not allowed' }, 405);
+    return jsonResp({ ok: false, code: 'ERR_METHOD', message: 'Method not allowed' }, 405, req);
   }
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
@@ -33,13 +55,13 @@ Deno.serve(async (req) => {
   const authHeader = req.headers.get('Authorization') || '';
   const jwt = authHeader.replace(/^Bearer\s+/i, '').trim();
   if (!jwt) {
-    return jsonResp({ ok: false, code: 'FORBIDDEN', message: 'Sesi login diperlukan.' }, 401);
+    return jsonResp({ ok: false, code: 'FORBIDDEN', message: 'Sesi login diperlukan.' }, 401, req);
   }
 
   const admin = createClient(supabaseUrl, serviceKey);
   const { data: userRes, error: authErr } = await admin.auth.getUser(jwt);
   if (authErr || !userRes?.user) {
-    return jsonResp({ ok: false, code: 'FORBIDDEN', message: 'Token sesi tidak valid.' }, 401);
+    return jsonResp({ ok: false, code: 'FORBIDDEN', message: 'Token sesi tidak valid.' }, 401, req);
   }
 
   if (!geminiKey) {
@@ -49,7 +71,8 @@ Deno.serve(async (req) => {
         code: 'GEMINI_NOT_CONFIGURED',
         message: 'GEMINI_API_KEY belum dikonfigurasi di Supabase Edge Function Secrets.',
       },
-      503
+      503,
+      req
     );
   }
 
@@ -57,7 +80,7 @@ Deno.serve(async (req) => {
   try {
     body = (await req.json()) as ScanRequestBody;
   } catch {
-    return jsonResp({ ok: false, code: 'ERR_BAD_JSON', message: 'Payload JSON tidak valid.' }, 400);
+    return jsonResp({ ok: false, code: 'ERR_BAD_JSON', message: 'Payload JSON tidak valid.' }, 400, req);
   }
 
   const mode = body.mode === 'TEXT' ? 'TEXT' : 'IMAGE';
@@ -93,10 +116,10 @@ Deno.serve(async (req) => {
     const b64 = String(body.base64_data || '').trim();
     const mime = String(body.mime_type || 'image/jpeg').trim();
     if (!b64) {
-      return jsonResp({ ok: false, code: 'ERR_VALIDATION', message: 'Gambar struk tidak ditemukan.' }, 400);
+      return jsonResp({ ok: false, code: 'ERR_VALIDATION', message: 'Gambar struk tidak ditemukan.' }, 400, req);
     }
     if (b64.length > 6_000_000) {
-      return jsonResp({ ok: false, code: 'ERR_TOO_LARGE', message: 'Ukuran gambar terlalu besar.' }, 400);
+      return jsonResp({ ok: false, code: 'ERR_TOO_LARGE', message: 'Ukuran gambar terlalu besar.' }, 400, req);
     }
     parts.push({
       inlineData: {
@@ -108,10 +131,79 @@ Deno.serve(async (req) => {
   } else {
     const rawText = String(body.raw_text || '').trim().slice(0, 4000);
     if (!rawText) {
-      return jsonResp({ ok: false, code: 'ERR_VALIDATION', message: 'Teks notifikasi bank kosong.' }, 400);
+      return jsonResp({ ok: false, code: 'ERR_VALIDATION', message: 'Teks notifikasi bank kosong.' }, 400, req);
     }
     parts.push({ text: `Teks notifikasi transaksi:\n${rawText}\n\nEkstrak ke format JSON.` });
   }
+
+  // Tegakkan kuota harian berbasis lisensi & masa transisi di sisi server (fail-closed, atomik WIB):
+  // - Sakuruma Dasar (FREE): 5 scan/hari
+  // - Sakuruma Serumah Lifetime & Masa Transisi (30 hari): 30 scan/hari
+  let quotaRes = await admin.rpc('resolve_and_consume_receipt_scan_quota', {
+    p_user_id: userRes.user.id,
+    p_free_limit: FREE_DAILY_SCAN_LIMIT,
+    p_lifetime_limit: LIFETIME_DAILY_SCAN_LIMIT,
+    p_grace_days: LIFETIME_GRACE_PERIOD_DAYS,
+  });
+
+  // Fallback kompatibel sementara jika SQL v3.1.5 belum sempat dijalankan (tetap fail-closed lewat v3.1.2)
+  if (quotaRes.error && /resolve_and_consume_receipt_scan_quota/i.test(quotaRes.error.message || '')) {
+    quotaRes = await admin.rpc('consume_receipt_scan_quota', {
+      p_user_id: userRes.user.id,
+      p_daily_limit: FREE_DAILY_SCAN_LIMIT,
+    });
+  }
+
+  const { data: quotaRaw, error: quotaErr } = quotaRes;
+
+  if (quotaErr || !quotaRaw || typeof quotaRaw !== 'object') {
+    return jsonResp(
+      {
+        ok: false,
+        code: 'ERR_QUOTA_BACKEND_UNAVAILABLE',
+        message: 'Layanan pengecekan kuota scan harian sedang tidak tersedia. Pastikan migrasi v3.1.5 sudah dijalankan.',
+      },
+      503,
+      req
+    );
+  }
+
+  const quota = quotaRaw as ScanQuotaInfo;
+  if (!quota.allowed) {
+    const isFreeTier = !quota.effective_tier || quota.effective_tier === 'FREE';
+    const upgradeHint = isFreeTier
+      ? ` Aktifkan Sakuruma Serumah Lifetime untuk mendapatkan hingga ${LIFETIME_DAILY_SCAN_LIMIT} scan AI/hari — pencatatan manual tetap gratis selamanya.`
+      : ' Anda tetap bisa mencatat transaksi secara manual atau memakai parser teks lokal.';
+    return jsonResp(
+      {
+        ok: false,
+        code: 'ERR_SCAN_QUOTA_EXCEEDED',
+        message: `Batas ${quota.limit || FREE_DAILY_SCAN_LIMIT} scan struk AI hari ini sudah tercapai.${upgradeHint} Kuota direset besok pukul 00.00 WIB.`,
+        quota: {
+          used: quota.used,
+          limit: quota.limit,
+          remaining: 0,
+          usage_date: quota.usage_date,
+          effective_tier: quota.effective_tier || 'FREE',
+          in_grace_period: Boolean(quota.in_grace_period),
+          grace_ends_at: quota.grace_ends_at ?? null,
+        },
+      },
+      429,
+      req
+    );
+  }
+
+  const refundQuotaBestEffort = async () => {
+    try {
+      await admin.rpc('refund_receipt_scan_quota', {
+        p_user_id: userRes.user.id,
+        p_usage_date: quota.usage_date,
+      });
+    } catch {
+      // Abaikan kegagalan refund agar respons error utama tetap terkirim rapi
+    }
+  };
 
   try {
     const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`;
@@ -133,13 +225,15 @@ Deno.serve(async (req) => {
     };
 
     if (!gResp.ok) {
+      await refundQuotaBestEffort();
       return jsonResp(
         {
           ok: false,
           code: 'GEMINI_UPSTREAM_ERROR',
           message: gJson.error?.message || `Gemini API error (${gResp.status})`,
         },
-        502
+        502,
+        req
       );
     }
 
@@ -157,26 +251,38 @@ Deno.serve(async (req) => {
     const confRaw = String(parsed.confidence || 'MEDIUM').toUpperCase();
     const confidence = confRaw === 'HIGH' || confRaw === 'LOW' ? confRaw : 'MEDIUM';
 
-    return jsonResp({
-      ok: true,
-      data: {
-        tx_type,
-        amount,
-        occurred_at,
-        merchant_or_note,
-        suggested_category_key,
-        suggested_wallet_name,
-        confidence,
+    return jsonResp(
+      {
+        ok: true,
+        data: {
+          tx_type,
+          amount,
+          occurred_at,
+          merchant_or_note,
+          suggested_category_key,
+          suggested_wallet_name,
+          confidence,
+        },
+        quota: {
+          used: quota.used,
+          limit: quota.limit,
+          remaining: quota.remaining,
+          usage_date: quota.usage_date,
+        },
       },
-    });
+      200,
+      req
+    );
   } catch (err) {
+    await refundQuotaBestEffort();
     return jsonResp(
       {
         ok: false,
         code: 'GEMINI_PARSE_ERROR',
         message: err instanceof Error ? err.message : 'Gagal memproses respons Gemini AI.',
       },
-      500
+      500,
+      req
     );
   }
 });

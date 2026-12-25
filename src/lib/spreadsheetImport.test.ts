@@ -8,8 +8,8 @@ import {
   parseDelimitedText,
   parseSpreadsheetDate,
   parseSpreadsheetNumber,
-} from './spreadsheetImport';
-import { sampleLadderLinePoints, sampleSnakeCurvePoints } from './snakesLadders';
+} from './spreadsheetImport.ts';
+import { sampleLadderLinePoints, sampleSnakeCurvePoints } from './snakesLadders.ts';
 import type { CategoryConfig, WalletRecord } from '../types/contract';
 
 describe('spreadsheetImport — parser & normalizer', () => {

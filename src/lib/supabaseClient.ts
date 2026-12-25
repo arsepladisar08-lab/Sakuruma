@@ -12,9 +12,13 @@ const DEFAULT_SUPABASE_URL = 'https://dvapvoyxlloxottpuyya.supabase.co';
 const DEFAULT_SUPABASE_ANON_KEY =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImR2YXB2b3l4bGxveG90dHB1eXlhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY3Nzk3MzUsImV4cCI6MjExMjM1NTczNX0.7JuxtGrvT3jDlp0F5nVnzMPOFt3FKnk8tJEdLPBc9Eo';
 
-export const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL || DEFAULT_SUPABASE_URL).trim();
+export const SUPABASE_URL = (
+  (typeof import.meta.env !== 'undefined' ? import.meta.env.VITE_SUPABASE_URL : '') ||
+  DEFAULT_SUPABASE_URL
+).trim();
 export const SUPABASE_ANON_KEY = (
-  import.meta.env.VITE_SUPABASE_ANON_KEY || DEFAULT_SUPABASE_ANON_KEY
+  (typeof import.meta.env !== 'undefined' ? import.meta.env.VITE_SUPABASE_ANON_KEY : '') ||
+  DEFAULT_SUPABASE_ANON_KEY
 ).trim();
 
 export const IS_SUPABASE_ENABLED = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);

@@ -322,3 +322,41 @@ export function lockSessionNow(userId: string): void {
     // Ignore storage error
   }
 }
+
+export const AUTO_RELOCK_IDLE_MS = 5 * 60 * 1000;
+
+export const HONEST_PIN_BOUNDARY_NOTE =
+  'PIN cepat ini hanya mengunci tampilan aplikasi Sakuruma di perangkat dan browser ini. Untuk perlindungan tingkat ponsel atau akses file Google Drive, gunakan juga kunci layar perangkat dan keamanan akun Google Anda.';
+
+export const HONEST_CHILD_MODE_BOUNDARY_NOTE =
+  'Mode Anak menjaga tampilan dan menu tetap rapi di dalam aplikasi Sakuruma (hanya menampilkan dompet & aktivitas miliknya). Mode ini tidak mengunci perangkat di luar aplikasi maupun file Google Drive/Sheets jika akun pemilik sedang terbuka.';
+
+const CHILD_RESTRICTED_TABS = new Set<string>([
+  'drafts',
+  'budgets',
+  'maintenance',
+  'couple',
+  'settings',
+]);
+
+/**
+ * Menentukan apakah sebuah tab perlu ditahan dari peran ANAK di dalam aplikasi.
+ */
+export function isChildRestrictedTab(tab: string, familyRole?: string | null): boolean {
+  return familyRole === 'ANAK' && CHILD_RESTRICTED_TABS.has(tab);
+}
+
+/**
+ * Mengembalikan true jika aplikasi berada di latar belakang melewati batas jeda
+ * sehingga sesi PIN perlu dikunci ulang secara otomatis saat kembali.
+ */
+export function shouldAutoRelockOnReturn(
+  hiddenAtMs: number,
+  nowMs: number,
+  graceMs = AUTO_RELOCK_IDLE_MS
+): boolean {
+  if (!Number.isFinite(hiddenAtMs) || hiddenAtMs <= 0) return false;
+  if (!Number.isFinite(nowMs) || nowMs < hiddenAtMs) return false;
+  return nowMs - hiddenAtMs >= graceMs;
+}
+

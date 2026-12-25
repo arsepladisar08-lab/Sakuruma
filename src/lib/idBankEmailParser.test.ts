@@ -4,11 +4,11 @@ import {
   inferBankTxType,
   parseIndonesianAmount,
   parseIndonesianBankNotification,
-} from './idBankEmailParser';
+} from './idBankEmailParser.ts';
 import {
   extractSpreadsheetIdFromInput,
   generateZeroCasaGmailBridgeScript,
-} from './gmailBridgeScript';
+} from './gmailBridgeScript.ts';
 
 describe('idBankEmailParser', () => {
   it('parses Indonesian Rp format with dot thousands and decimal cents', () => {

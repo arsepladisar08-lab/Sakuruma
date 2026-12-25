@@ -4,6 +4,7 @@ export type FamilyRole = 'PENDING' | 'KEPALA_KELUARGA' | 'ISTRI' | 'ANAK';
 export type StorageMode = 'TRIAL' | 'BYO_SHEETS' | 'BYO_OAUTH_DRIVE';
 export type UserStatus = 'ACTIVE' | 'DISABLED';
 export type OwnershipType = 'SHARED' | 'PERSONAL';
+export type WalletVisibility = 'SHARED' | 'TRANSPARENT' | 'PERSONAL';
 export type ScopeFilter = 'ALL' | OwnershipType;
 export type WalletStatus = 'ACTIVE' | 'ARCHIVED';
 export type GoalStatus = 'ACTIVE' | 'COMPLETED' | 'ARCHIVED';
@@ -55,7 +56,14 @@ export type GasAction =
   | 'draft.list'
   | 'draft.create'
   | 'draft.approve'
-  | 'draft.ignore';
+  | 'draft.ignore'
+  | 'obligation.list'
+  | 'obligation.upsert'
+  | 'obligation.toggle_paid'
+  | 'obligation.delete'
+  | 'couple.memory_read'
+  | 'couple.memory_write'
+  | 'couple.memory_verify';
 
 export interface GasRequestEnvelope<TPayload = Record<string, unknown>> {
   action: GasAction;
@@ -104,6 +112,10 @@ export interface WalletRecord {
   wallet_id: string;
   name: string;
   ownership_type: OwnershipType;
+  /** TAHAP 4.1: SHARED (bersama), TRANSPARENT (pasangan lihat saja), PERSONAL (pasangan hanya lihat total alokasi) */
+  visibility?: WalletVisibility;
+  /** True jika dompet ini TRANSPARENT milik pasangan (hanya-baca untuk pengguna saat ini) */
+  is_read_only?: boolean;
   owner_user_id: string;
   currency: 'IDR';
   initial_balance: number;
@@ -111,6 +123,12 @@ export interface WalletRecord {
   status: WalletStatus;
   created_at: string;
   updated_at: string;
+}
+
+export interface PartnerPersonalAllocationSummary {
+  wallet_count: number;
+  total_allocated_balance: number;
+  monthly_allocation_inflow: number;
 }
 
 export interface TransactionRecord {
@@ -193,6 +211,7 @@ export interface DashboardSummaryData {
   budgets: BudgetUsageRow[];
   goals: GoalRecord[];
   recent_transactions: TransactionRecord[];
+  partner_personal_allocation?: PartnerPersonalAllocationSummary;
 }
 
 export interface ReceiptUploadResult {
@@ -274,4 +293,31 @@ export interface InboxDraftRecord {
   raw_snippet: string;
   status: DraftStatus;
   created_at: string;
+}
+
+export type ObligationKind = 'BILL' | 'GOAL_DEPOSIT' | 'SHARING';
+
+export interface ObligationRecord {
+  obligation_id: string;
+  kind: ObligationKind;
+  title: string;
+  amount: number;
+  /** Tanggal jatuh tempo dalam bulan (1..31) */
+  due_day: number;
+  /** Bulan berlaku YYYY-MM */
+  month_key: string;
+  /** true bila kewajiban bulan ini sudah lunas/dibayarkan */
+  is_paid: boolean;
+  paid_at: string | null;
+  /** true bila uang kewajiban ini masih terhitung di dasar Uang Aman (mis. masuk pos anggaran) */
+  included_in_budget: boolean;
+  goal_id?: string | null;
+  category_key?: string | null;
+  /** Penanda sinking fund otomatis biaya tahunan/berkala */
+  is_sinking_fund?: boolean;
+  sinking_target_amount?: number | null;
+  sinking_target_date?: string | null;
+  note?: string;
+  created_at: string;
+  updated_at: string;
 }

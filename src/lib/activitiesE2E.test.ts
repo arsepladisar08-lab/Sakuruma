@@ -49,8 +49,8 @@ const {
   createDevSandboxSession,
   isGasSuccess,
   setSessionToken,
-} = await import('./gasClient');
-import { getCurrentMonthKey } from './format';
+} = await import('./gasClient.ts');
+import { getCurrentMonthKey } from './format.ts';
 import type {
   AppConfigData,
   DashboardSummaryData,

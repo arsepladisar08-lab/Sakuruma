@@ -1,5 +1,5 @@
-import { supabase } from './supabaseClient';
-import { sanitizeFormulaCell } from './securitySanitizer';
+import { supabase } from './supabaseClient.ts';
+import { sanitizeFormulaCell } from './securitySanitizer.ts';
 
 export type LicenseTier = 'FREE' | 'LIFETIME_SERUMAH' | 'LIFETIME_FOUNDER';
 export type LicenseCodeStatus = 'AVAILABLE' | 'REDEEMED' | 'REVOKED';
@@ -18,6 +18,7 @@ export interface LicenseCodeRecord {
 export interface FamilyLicenseAndSyiarInfo {
   license_tier: LicenseTier;
   license_activated_at: string | null;
+  family_created_at?: string | null;
   referral_code: string | null;
   referred_by_code: string | null;
   total_signups_helped: number;
@@ -37,7 +38,9 @@ const DEFAULT_LYNK_LIFETIME_URL = 'https://lynk.id/levelupmedia';
 const SAFE_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 export function getLifetimeCheckoutUrl(): string {
-  const envUrl = (import.meta.env.VITE_LYNK_LIFETIME_URL || '').trim();
+  const envUrl = (
+    (typeof import.meta.env !== 'undefined' ? import.meta.env.VITE_LYNK_LIFETIME_URL : '') || ''
+  ).trim();
   return envUrl || DEFAULT_LYNK_LIFETIME_URL;
 }
 
@@ -302,7 +305,7 @@ export function buildWhatsAppSyiarUrl(referralCode: string, senderName?: string)
   const link = buildSyiarShareUrl(referralCode);
   const by = senderName ? ` dari ${senderName}` : '';
   const text = [
-    `Assalamu'alaikum! Aku lagi pakai Sakuruma buat merapikan keuangan pribadi & rumah tangga—ringan, tenang, dan datanya 100% tersimpan di Google Drive sendiri.`,
+    `Assalamu'alaikum! Aku lagi pakai Sakuruma buat merapikan keuangan pribadi & rumah tangga—ringan, tenang, dan data transaksinya tersimpan di Google Drive sendiri.`,
     ``,
     `Bisa mulai gratis selamanya lewat tautan ini${by}:`,
     link,
@@ -340,6 +343,7 @@ export async function fetchFamilyLicenseAndSyiar(
   const fallback: FamilyLicenseAndSyiarInfo = {
     license_tier: 'FREE',
     license_activated_at: null,
+    family_created_at: null,
     referral_code: null,
     referred_by_code: null,
     total_signups_helped: 0,
@@ -353,7 +357,7 @@ export async function fetchFamilyLicenseAndSyiar(
     const [{ data: fam }, { data: ensuredCode }, { data: events }] = await Promise.all([
       supabase
         .from('families')
-        .select('license_tier, license_activated_at, referral_code, referred_by_code')
+        .select('license_tier, license_activated_at, created_at, referral_code, referred_by_code')
         .eq('id', familyId)
         .maybeSingle(),
       supabase.rpc('ensure_family_referral_code'),
@@ -372,6 +376,7 @@ export async function fetchFamilyLicenseAndSyiar(
     return {
       license_tier: tierRaw,
       license_activated_at: fam?.license_activated_at || null,
+      family_created_at: fam?.created_at || null,
       referral_code: (typeof ensuredCode === 'string' && ensuredCode) || fam?.referral_code || null,
       referred_by_code: fam?.referred_by_code || null,
       total_signups_helped: totalSignups,
@@ -445,3 +450,19 @@ export async function redeemLifetimeLicenseCode(
     };
   }
 }
+
+export {
+  SYIAR_STATUS_META,
+  DEFAULT_DISABLED_PAYOUT_NOTE,
+  canUserRequestSyiarPayout,
+  canAdminReviewSyiarPayout,
+  fetchSyiarPayoutSettings,
+  fetchFamilySyiarPayoutEvents,
+  requestSyiarPayout,
+  adminSetSyiarPayoutEnabled,
+  adminListSyiarPayoutRequests,
+  adminReviewSyiarPayout,
+  type SyiarRewardStatus,
+  type SyiarPayoutEventRecord,
+  type SyiarPayoutSettings,
+} from './syiarPayout.ts';

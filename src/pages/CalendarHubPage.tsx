@@ -4,6 +4,7 @@ import { callGas, getCachedGas, isGasSuccess } from '../lib/gasClient';
 import { formatIdr, formatMonthLabel, shiftMonthKey } from '../lib/format';
 import { buildGoogleCalendarUrl, downloadIcsReminder } from '../lib/calendarReminder';
 import { extractMaintenanceCalendarEvents, loadMaintenanceAssets } from '../lib/maintenanceStore';
+import { buildObligationCalendarEvents } from '../lib/obligationsAndSinkingFund';
 import {
   CoupleCalendarIllustration,
   MatIcon,
@@ -16,9 +17,17 @@ import {
   MarkerHighlight,
   MaskedSlideUpText,
 } from '../components/ui/TextEffects';
-import type { CheckinRecord, TransactionRecord } from '../types/contract';
+import type { CheckinRecord, ObligationRecord, TransactionRecord } from '../types/contract';
 
-type CalendarEventKind = 'TX_EXPENSE' | 'TX_INCOME' | 'MAINTENANCE' | 'DATE_NIGHT' | 'CHECKIN';
+type CalendarEventKind =
+  | 'TX_EXPENSE'
+  | 'TX_INCOME'
+  | 'MAINTENANCE'
+  | 'DATE_NIGHT'
+  | 'CHECKIN'
+  | 'OBLIGATION_BILL'
+  | 'OBLIGATION_SHARING'
+  | 'SINKING_FUND';
 
 interface UnifiedCalendarItem {
   id: string;
@@ -53,6 +62,12 @@ export default function CalendarHubPage() {
     const cached = getCachedGas<{ checkins: CheckinRecord[] }>('checkin.list', { limit: 30 });
     return cached?.checkins ?? [];
   });
+  const [obligations, setObligations] = useState<ObligationRecord[]>(() => {
+    const cached = getCachedGas<{ obligations: ObligationRecord[] }>('obligation.list', {
+      month_key: monthKey,
+    });
+    return cached?.obligations ?? [];
+  });
   const [selectedDay, setSelectedDay] = useState<string>(() => {
     const todayWib = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
     return todayWib.startsWith(monthKey) ? todayWib : `${monthKey}-01`;
@@ -65,12 +80,16 @@ export default function CalendarHubPage() {
     void Promise.all([
       callGas<{ transactions: TransactionRecord[] }>('tx.list', { month_key: monthKey }),
       callGas<{ checkins: CheckinRecord[] }>('checkin.list', { limit: 30 }),
-    ]).then(([txRes, cRes]) => {
+      callGas<{ obligations: ObligationRecord[] }>('obligation.list', { month_key: monthKey }),
+    ]).then(([txRes, cRes, oRes]) => {
       if (isGasSuccess(txRes) && txRes.data?.transactions) {
         setTransactions(txRes.data.transactions.filter((t) => !t.is_archived));
       }
       if (isGasSuccess(cRes) && cRes.data?.checkins) {
         setCheckins(cRes.data.checkins);
+      }
+      if (isGasSuccess(oRes) && oRes.data?.obligations) {
+        setObligations(oRes.data.obligations);
       }
     });
   }, [monthKey, refreshTick]);
@@ -128,8 +147,20 @@ export default function CalendarHubPage() {
       });
     }
 
+    const obligationEvents = buildObligationCalendarEvents(obligations, monthKey);
+    for (const ev of obligationEvents) {
+      list.push({
+        id: ev.id,
+        dateIso: ev.dateIso,
+        kind: ev.kind,
+        title: ev.title,
+        subtitle: ev.subtitle,
+        amount: ev.amount,
+      });
+    }
+
     return list;
-  }, [transactions, checkins, monthKey, user?.family_id]);
+  }, [transactions, checkins, obligations, monthKey, user?.family_id]);
 
   const itemsByDate = useMemo(() => {
     const map = new Map<string, UnifiedCalendarItem[]>();
@@ -162,14 +193,21 @@ export default function CalendarHubPage() {
     let income = 0;
     let expense = 0;
     let maintenanceCount = 0;
+    let obligationCount = 0;
     let coupleCount = 0;
     for (const it of allItems) {
       if (it.kind === 'TX_INCOME') income += it.amount || 0;
       else if (it.kind === 'TX_EXPENSE') expense += it.amount || 0;
       else if (it.kind === 'MAINTENANCE') maintenanceCount += 1;
-      else coupleCount += 1;
+      else if (
+        it.kind === 'SINKING_FUND' ||
+        it.kind === 'OBLIGATION_BILL' ||
+        it.kind === 'OBLIGATION_SHARING'
+      ) {
+        obligationCount += 1;
+      } else coupleCount += 1;
     }
-    return { income, expense, maintenanceCount, coupleCount };
+    return { income, expense, maintenanceCount, obligationCount, coupleCount };
   }, [allItems]);
 
   const handleSyncToGoogleCal = (item: UnifiedCalendarItem) => {
@@ -207,6 +245,12 @@ export default function CalendarHubPage() {
         return { dot: 'bg-income', badge: 'bg-pastel-sage text-pastel-sage-ink', icon: 'south_west' };
       case 'TX_EXPENSE':
         return { dot: 'bg-accent', badge: 'bg-pastel-peach text-accent', icon: 'north_east' };
+      case 'SINKING_FUND':
+        return { dot: 'bg-[#0284C7]', badge: 'bg-pastel-sky text-pastel-sky-ink', icon: 'savings' };
+      case 'OBLIGATION_BILL':
+        return { dot: 'bg-[#DC2626]', badge: 'bg-pastel-blush text-pastel-blush-ink', icon: 'receipt_long' };
+      case 'OBLIGATION_SHARING':
+        return { dot: 'bg-[#059669]', badge: 'bg-pastel-sage text-pastel-sage-ink', icon: 'volunteer_activism' };
       case 'MAINTENANCE':
         return { dot: 'bg-[#D97706]', badge: 'bg-pastel-butter text-pastel-butter-ink', icon: 'build' };
       case 'DATE_NIGHT':
@@ -269,8 +313,8 @@ export default function CalendarHubPage() {
         </div>
       </div>
 
-      {/* 4 Mini Summary Cards with Bidirectional Stagger */}
-      <StaggerContainer className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      {/* 5 Mini Summary Cards with Bidirectional Stagger */}
+      <StaggerContainer className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         <StaggerItem className="rounded-2xl border border-pastel-sage-line bg-pastel-sage/35 p-3.5">
           <div className="flex items-center gap-1.5 text-[11px] font-semibold text-pastel-sage-ink">
             <MatIcon name="south_west" size={14} />
@@ -288,6 +332,21 @@ export default function CalendarHubPage() {
           <div className="mt-1 text-sm font-extrabold text-ink tabular-nums">
             <AnimatedMoneyText amount={monthlyStats.expense} />
           </div>
+        </StaggerItem>
+        <StaggerItem>
+          <button
+            type="button"
+            onClick={() => setActiveTab('budgets')}
+            className="flex h-full w-full flex-col rounded-2xl border border-pastel-sky-line bg-pastel-sky/40 p-3.5 text-left transition-colors hover:border-accent"
+          >
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-pastel-sky-ink">
+              <MatIcon name="savings" size={14} />
+              <span>Tagihan &amp; Sinking Fund</span>
+            </div>
+            <div className="mt-1 text-sm font-extrabold text-pastel-sky-ink tabular-nums">
+              <AnimatedCounter value={monthlyStats.obligationCount} suffix=" jadwal" />
+            </div>
+          </button>
         </StaggerItem>
         <StaggerItem>
           <button
@@ -373,6 +432,8 @@ export default function CalendarHubPage() {
           <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-3 text-[11px] text-muted">
             <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-income" />Pemasukan</span>
             <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-accent" />Pengeluaran</span>
+            <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#0284C7]" />Sinking Fund</span>
+            <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#DC2626]" />Tagihan</span>
             <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#D97706]" />Servis / STNK</span>
             <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#8E4F57]" />Date Night</span>
           </div>

@@ -12,6 +12,7 @@ import { MatIcon } from '../ui/StitchGraphics';
 import { EASE_PREMIUM, SPRING_SNAPPY } from '../ui/MotionPrimitives';
 import { ProductTourOverlay } from '../tour/ProductTourOverlay';
 import { TOUR_CONFIG } from '../tour/tourConfig';
+import { OfflineQueueBanner } from './OfflineQueueBanner';
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -525,6 +526,7 @@ export function AppShell({ children }: AppShellProps) {
 
         {/* Main Workspace Container */}
         <main className="mx-auto flex w-full max-w-[1360px] flex-1 flex-col px-4 py-4 md:px-6 md:py-6">
+          <OfflineQueueBanner />
           {children}
         </main>
       </div>

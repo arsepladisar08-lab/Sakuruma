@@ -1,4 +1,9 @@
-import { formatIdr } from './format';
+import { formatIdr } from './format.ts';
+import {
+  evaluateLifetimeAccess,
+  type LifetimeAccessEvaluation,
+  type LifetimeAccessEvaluationInput,
+} from './lifetimeGate.ts';
 import type { MonthlyRitualNote } from './monthlyRitual';
 import type { GoalRecord, WalletRecord } from '../types/contract';
 
@@ -243,13 +248,49 @@ export function buildPrintableMonthlyReportHtml(input: PrintableMonthlyReportInp
 </html>`;
 }
 
-export function openPrintableMonthlyReport(input: PrintableMonthlyReportInput): boolean {
-  if (typeof window === 'undefined') return false;
+export interface PrintableReportGateResult {
+  allowed: boolean;
+  access: LifetimeAccessEvaluation;
+  reason?: string;
+}
+
+export function checkPrintableMonthlyReportAccess(
+  accessInput?: LifetimeAccessEvaluationInput
+): PrintableReportGateResult {
+  const access = evaluateLifetimeAccess(accessInput || {});
+  if (access.canPrintA4Report) {
+    return { allowed: true, access };
+  }
+  return {
+    allowed: false,
+    access,
+    reason:
+      'Ekspor Laporan Bulanan Siap Cetak A4 adalah manfaat Sakuruma Serumah Lifetime. Ringkasan laporan di aplikasi & Salin Ringkasan tetap gratis selamanya.',
+  };
+}
+
+export function openPrintableMonthlyReport(
+  input: PrintableMonthlyReportInput,
+  accessInput?: LifetimeAccessEvaluationInput
+): { opened: boolean; gated?: boolean; message?: string; access?: LifetimeAccessEvaluation } {
+  if (accessInput) {
+    const gate = checkPrintableMonthlyReportAccess(accessInput);
+    if (!gate.allowed) {
+      return { opened: false, gated: true, message: gate.reason, access: gate.access };
+    }
+  }
+  if (typeof window === 'undefined') return { opened: false };
   const html = buildPrintableMonthlyReportHtml(input);
   const win = window.open('', '_blank', 'noopener,noreferrer');
-  if (!win) return false;
+  if (!win) {
+    return {
+      opened: false,
+      message: 'Izinkan pop-up browser untuk membuka versi cetak PDF.',
+    };
+  }
   win.document.open();
   win.document.write(html);
   win.document.close();
-  return true;
+  return { opened: true };
 }
+

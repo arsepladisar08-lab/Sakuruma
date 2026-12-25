@@ -1,4 +1,4 @@
-import { sanitizeFormulaCell } from './securitySanitizer';
+import { sanitizeFormulaCell } from './securitySanitizer.ts';
 // Sakuruma v2.7 — Structured Budget Planning (RAB / Perencanaan Dana Multi-Kebutuhan)
 // Terinspirasi dari format perencanaan dana (Kelompok Pos -> Rincian Item x Pelaksanaan x Qty x Harga Satuan -> Subtotal -> Total Dicairkan).
 
@@ -199,3 +199,71 @@ export function exportBudgetPlanToCsv(plan: BudgetPlanState): string {
   // UTF-8 BOM so Microsoft Excel opens Indonesian characters cleanly
   return '\uFEFF' + rows.join('\n');
 }
+
+export type RabObligationKind = 'BILL' | 'GOAL_DEPOSIT' | 'SHARING';
+
+export interface RabObligationUpsertPayload {
+  kind: RabObligationKind;
+  title: string;
+  month_key: string;
+  amount: number;
+  due_day: number;
+  is_paid: boolean;
+  included_in_budget: boolean;
+  category_key: string | null;
+  note: string;
+}
+
+/**
+ * TAHAP 6.2 — Infer jenis kewajiban TAHAP 2.1 (BILL / GOAL_DEPOSIT / SHARING) dari nama/kelompok RAB.
+ * Tidak membuat skema kewajiban kedua; langsung memetakan ke struktur 2.1 (`obligation.upsert`).
+ */
+export function inferObligationKindFromRabText(text: string): RabObligationKind {
+  const lower = String(text || '').toLowerCase();
+  if (/(zakat|sedekah|infaq|infak|wakaf|orang tua|ortu|berbagi|donasi|santunan)/.test(lower)) {
+    return 'SHARING';
+  }
+  if (/(tabung|target|dana darurat|dana pendidikan|investasi|setoran|sinking|qurban|haji|umroh)/.test(lower)) {
+    return 'GOAL_DEPOSIT';
+  }
+  return 'BILL';
+}
+
+/**
+ * TAHAP 6.2 — Konversi item RAB menjadi payload `obligation.upsert` (skema TAHAP 2.1)
+ * agar otomatis terhitung sebagai kewajiban pada rumus `computeSafeToSpend`.
+ */
+export function buildObligationPayloadFromRabItem(
+  item: BudgetPlanItem,
+  group: Pick<BudgetPlanGroup, 'title' | 'linkedCategoryKey'>,
+  monthKey: string,
+  monthsSpan: number,
+  kindOverride?: RabObligationKind
+): RabObligationUpsertPayload {
+  const span = Math.max(1, Math.round(monthsSpan || 1));
+  const itemTotal = calcItemTotal(item);
+  // Jika item berulang sebanyak `monthsSpan`, nominal bulanan adalah `unitPrice`.
+  // Jika item insidental / qty berbeda, bagi rata terhadap rentang bulan rencana.
+  const monthlyAmount =
+    item.qty === span && item.unitPrice > 0
+      ? Math.round(item.unitPrice)
+      : Math.max(0, Math.round(itemTotal / span));
+
+  const itemKind = inferObligationKindFromRabText(item.name);
+  const kind =
+    kindOverride || (itemKind !== 'BILL' ? itemKind : inferObligationKindFromRabText(group.title));
+  const safeMonth = /^\d{4}-\d{2}$/.test(monthKey) ? monthKey : new Date().toISOString().slice(0, 7);
+
+  return {
+    kind,
+    title: item.name.trim().slice(0, 80) || 'Kewajiban RAB',
+    month_key: safeMonth,
+    amount: monthlyAmount,
+    due_day: 25,
+    is_paid: false,
+    included_in_budget: true,
+    category_key: group.linkedCategoryKey || null,
+    note: `Sinkron dari RAB · ${group.title} (${item.schedule || 'Bulanan'})`,
+  };
+}
+

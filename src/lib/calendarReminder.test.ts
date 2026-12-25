@@ -4,7 +4,7 @@ import {
   buildGoogleCalendarUrl,
   buildIcsContent,
   computeNextMonthlyDateWib,
-} from './calendarReminder';
+} from './calendarReminder.ts';
 
 describe('calendarReminder (Zero-OAuth)', () => {
   it('computes next monthly date in WIB accurately when target day has passed', () => {

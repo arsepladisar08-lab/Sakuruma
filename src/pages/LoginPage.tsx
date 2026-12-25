@@ -289,23 +289,24 @@ export function LoginPage() {
           </div>
 
           <h1 className="text-[32px] font-bold leading-[1.18] tracking-[-0.03em] text-ink sm:text-[42px] lg:text-[46px]">
-            <MaskedSlideUpText>Tenang bareng,</MaskedSlideUpText>
+            <MaskedSlideUpText>Uang Aman Hari Ini</MaskedSlideUpText>
             <br />
             <MarkerHighlight tone="peach" delay={0.16}>
-              tercatat rapi
+              untuk pasangan
             </MarkerHighlight>{' '}
             <RiseSquiggle strokeClassName="text-accent" delay={0.26} className="text-accent">
-              di rumah sendiri.
+              dan keluarga.
             </RiseSquiggle>
           </h1>
 
           <p className="mt-4 max-w-md text-[14px] leading-[1.65] text-muted sm:text-[15px]">
-            Ruang keuangan pribadi dan keluarga yang menyesuaikan fase hidupmu, sederhana sejak hari
-            pertama, dengan kendali penuh di Google Drive milik sendiri.
+            Tahu batas belanja yang tenang setiap hari setelah menyisihkan tagihan, target, dan
+            berbagi. Data transaksi tersimpan di Google Drive sendiri; akun, keanggotaan, dan
+            status lisensi dikelola lewat Supabase.
           </p>
 
           <p className="mt-7 hidden text-xs font-medium tracking-wide text-muted/85 lg:block">
-            <TypewriterText text="Gratis selamanya · Tanpa iklan · 100% data milikmu" speedMs={30} />
+            <TypewriterText text="Gratis selamanya · Tanpa iklan · Data transaksi di Google Drive sendiri" speedMs={30} />
           </p>
         </section>
 

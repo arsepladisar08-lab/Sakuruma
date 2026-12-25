@@ -19,6 +19,7 @@ import {
 import type {
   DashboardSummaryData,
   InboxDraftRecord,
+  ObligationRecord,
   ScopeFilter,
   TransactionRecord,
 } from '../types/contract';
@@ -42,11 +43,14 @@ import {
 import { SwipeableCardStack } from '../components/ui/SwipeableCardStack';
 import { CashflowAreaChart, CategoryDonutChart } from '../components/charts/FinanceCharts';
 import { SafeToSpendAndQuickEntry } from '../components/dashboard/SafeToSpendAndQuickEntry';
+import { DashboardSecondaryDrawer } from '../components/dashboard/DashboardSecondaryDrawer';
 import { JourneyQuestCard } from '../components/dashboard/JourneyQuestCard';
 import { MonthlyRitualAndBerkahCard } from '../components/dashboard/MonthlyRitualAndBerkahCard';
 import { CalmInsightsStrip } from '../components/dashboard/CalmInsightsStrip';
 import { SyiarAchievementCardModal } from '../components/dashboard/SyiarAchievementCardModal';
 import { openPrintableMonthlyReport } from '../lib/monthlyReportPrint';
+import { fetchFamilyLicenseAndSyiar, type FamilyLicenseAndSyiarInfo } from '../lib/lifetimeAndSyiar';
+import { evaluateLifetimeAccess } from '../lib/lifetimeGate';
 import { readLocalRitualNote } from '../lib/monthlyRitual';
 import { EXPERIENCE_LEVELS, LIFE_PHASE_OPTIONS } from '../lib/journeyStore';
 import {
@@ -94,6 +98,12 @@ export function DashboardPage() {
     const cached = getCachedGas<{ drafts: InboxDraftRecord[] }>('draft.list', { status: 'PENDING' });
     return cached?.drafts?.length || 0;
   });
+  const [obligations, setObligations] = useState<ObligationRecord[]>(() => {
+    const cached = getCachedGas<{ obligations: ObligationRecord[] }>('obligation.list', {
+      month_key: monthKey,
+    });
+    return cached?.obligations || [];
+  });
   const [loading, setLoading] = useState(
     () => !getCachedGas('dashboard.summary', { month_key: monthKey })
   );
@@ -101,6 +111,28 @@ export function DashboardPage() {
   const [goalIdx, setGoalIdx] = useState(0);
   const [copied, setCopied] = useState(false);
   const [syiarCardOpen, setSyiarCardOpen] = useState(false);
+  const [licenseInfo, setLicenseInfo] = useState<FamilyLicenseAndSyiarInfo | null>(null);
+
+  useEffect(() => {
+    const familyId = user?.family_id;
+    if (!familyId) return;
+    let active = true;
+    void fetchFamilyLicenseAndSyiar(familyId).then((res) => {
+      if (active) setLicenseInfo(res);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user?.family_id, refreshTick]);
+
+  const lifetimeAccess = useMemo(
+    () =>
+      evaluateLifetimeAccess({
+        licenseTier: licenseInfo?.license_tier,
+        familyCreatedAt: licenseInfo?.family_created_at,
+      }),
+    [licenseInfo?.license_tier, licenseInfo?.family_created_at]
+  );
 
   const load = async () => {
     const cached = getCachedGas<DashboardSummaryData>('dashboard.summary', { month_key: monthKey });
@@ -112,7 +144,7 @@ export function DashboardPage() {
     }
     setError(null);
 
-    const [sumRes, txRes, draftRes] = await Promise.all([
+    const [sumRes, txRes, draftRes, obRes] = await Promise.all([
       callGas<DashboardSummaryData>('dashboard.summary', { month_key: monthKey }),
       callGas<{ transactions: TransactionRecord[] }>('tx.list', {
         month_key: monthKey,
@@ -121,6 +153,9 @@ export function DashboardPage() {
       isChildRole
         ? Promise.resolve(null)
         : callGas<{ drafts: InboxDraftRecord[] }>('draft.list', { status: 'PENDING' }),
+      isChildRole
+        ? Promise.resolve(null)
+        : callGas<{ obligations: ObligationRecord[] }>('obligation.list', { month_key: monthKey }),
     ]);
 
     setLoading(false);
@@ -134,6 +169,9 @@ export function DashboardPage() {
     }
     if (draftRes && isGasSuccess(draftRes) && draftRes.data?.drafts) {
       setPendingDraftsCount(draftRes.data.drafts.length);
+    }
+    if (obRes && isGasSuccess(obRes) && obRes.data?.obligations) {
+      setObligations(obRes.data.obligations);
     }
   };
 
@@ -446,7 +484,7 @@ export function DashboardPage() {
         </div>
       </section>
 
-      {/* Fase 1 v2.9: Uang Aman Hari Ini + Catat Cepat 1-Baris + Misi Perjalanan Level */}
+      {/* Fase 1 v2.9 + TAHAP 6.1: Fokus pada Uang Aman Hari Ini; kartu sekunder diringkas rapi */}
       {!isChildRole && (
         <>
           <SafeToSpendAndQuickEntry
@@ -456,21 +494,30 @@ export function DashboardPage() {
             monthExpense={data.total_expense}
             liquidBalance={(data.wallets || []).reduce((s, w) => s + w.current_balance, 0)}
             wallets={data.wallets || []}
+            obligations={obligations}
             onTransactionSaved={() => void load()}
           />
-          <JourneyQuestCard />
-          <MonthlyRitualAndBerkahCard
-            monthIncomeIdr={data.total_income}
-            monthExpenseIdr={data.total_expense}
-            totalLiquidBalanceIdr={(data.wallets || []).reduce((acc, w) => acc + w.current_balance, 0)}
-          />
-          <CalmInsightsStrip
-            transactions={allTransactions}
-            budgets={data.budgets || []}
-            totalIncome={data.total_income}
-            totalExpense={data.total_expense}
-            ritualDoneThisMonth={Boolean(readLocalRitualNote(user?.family_id || 'local', monthKey)?.gratitude_note || readLocalRitualNote(user?.family_id || 'local', monthKey)?.next_focus_note)}
-          />
+          <DashboardSecondaryDrawer
+            defaultExpanded={(journey?.current_level || 1) >= 2}
+            summaryHint={`Lv.${journey?.current_level || 1} · Misi perjalanan, ritual syukur bulanan & wawasan tenang`}
+          >
+            <JourneyQuestCard />
+            <MonthlyRitualAndBerkahCard
+              monthIncomeIdr={data.total_income}
+              monthExpenseIdr={data.total_expense}
+              totalLiquidBalanceIdr={(data.wallets || []).reduce((acc, w) => acc + w.current_balance, 0)}
+            />
+            <CalmInsightsStrip
+              transactions={allTransactions}
+              budgets={data.budgets || []}
+              totalIncome={data.total_income}
+              totalExpense={data.total_expense}
+              ritualDoneThisMonth={Boolean(
+                readLocalRitualNote(user?.family_id || 'local', monthKey)?.gratitude_note ||
+                  readLocalRitualNote(user?.family_id || 'local', monthKey)?.next_focus_note
+              )}
+            />
+          </DashboardSecondaryDrawer>
         </>
       )}
 
@@ -544,9 +591,35 @@ export function DashboardPage() {
 
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex min-w-0 flex-1 flex-col gap-2">
-                      <p className="text-[28px] font-bold leading-[34px] tracking-tight text-dark-on-surface tabular-nums">
-                        <MoneyText amount={cardItem.headline} />
-                      </p>
+                      <button
+                        type="button"
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleMaskAmounts();
+                        }}
+                        aria-pressed={maskAmounts}
+                        aria-label={
+                          maskAmounts
+                            ? 'Ketuk untuk menampilkan semua nominal'
+                            : 'Ketuk untuk menyembunyikan semua nominal'
+                        }
+                        title={
+                          maskAmounts
+                            ? 'Ketuk untuk tampilkan semua nominal'
+                            : 'Ketuk saldo untuk sembunyikan semua nominal'
+                        }
+                        className="group flex w-fit max-w-full items-center gap-2 rounded-xl text-left transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dark-primary"
+                      >
+                        <span className="truncate text-[28px] font-bold leading-[34px] tracking-tight text-dark-on-surface tabular-nums">
+                          <MoneyText amount={cardItem.headline} />
+                        </span>
+                        <MatIcon
+                          name={maskAmounts ? 'visibility_off' : 'visibility'}
+                          size={18}
+                          className="shrink-0 text-dark-on-surface-variant opacity-75 transition-opacity group-hover:opacity-100"
+                        />
+                      </button>
                       <div className="h-2.5 w-full overflow-hidden rounded-full bg-dark-surface-variant">
                         <div
                           className={`h-full rounded-full transition-[width] duration-500 ease-out ${
@@ -666,9 +739,31 @@ export function DashboardPage() {
 
             <div className="relative z-10 flex items-center justify-between gap-4">
               <div className="flex min-w-0 flex-1 flex-col gap-2">
-                <p className="text-[40px] font-bold leading-[48px] tracking-tight text-dark-on-surface tabular-nums">
-                  <AnimatedMoneyText amount={activeScopeCard.headline} />
-                </p>
+                <button
+                  type="button"
+                  onClick={toggleMaskAmounts}
+                  aria-pressed={maskAmounts}
+                  aria-label={
+                    maskAmounts
+                      ? 'Ketuk untuk menampilkan semua nominal'
+                      : 'Ketuk untuk menyembunyikan semua nominal'
+                  }
+                  title={
+                    maskAmounts
+                      ? 'Ketuk untuk tampilkan semua nominal'
+                      : 'Ketuk saldo untuk sembunyikan semua nominal'
+                  }
+                  className="group flex w-fit max-w-full items-center gap-2.5 rounded-xl text-left transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dark-primary"
+                >
+                  <span className="truncate text-[40px] font-bold leading-[48px] tracking-tight text-dark-on-surface tabular-nums">
+                    <AnimatedMoneyText amount={activeScopeCard.headline} />
+                  </span>
+                  <MatIcon
+                    name={maskAmounts ? 'visibility_off' : 'visibility'}
+                    size={22}
+                    className="shrink-0 text-dark-on-surface-variant opacity-75 transition-opacity group-hover:opacity-100"
+                  />
+                </button>
                 <div className="h-2.5 w-full overflow-hidden rounded-full bg-dark-surface-variant">
                   <div
                     className={`h-full rounded-full transition-[width] duration-500 ease-out ${
@@ -1256,30 +1351,58 @@ export function DashboardPage() {
                       const lvlObj =
                         EXPERIENCE_LEVELS.find((l) => l.level === (journey?.current_level || 1)) ||
                         EXPERIENCE_LEVELS[0];
-                      const ok = openPrintableMonthlyReport({
-                        familyName: user?.family_name || 'Rumah Sakuruma',
-                        monthLabel,
-                        lifePhaseLabel: phaseObj.title,
-                        levelLabel: `Lv.${lvlObj.level} · ${lvlObj.badge}`,
-                        totalIncome: data.total_income,
-                        totalExpense: data.total_expense,
-                        topCategories: (report.topCategories || []).map((c) => ({
-                          label: c.label,
-                          amount: c.amount,
-                          percent: c.percent,
-                        })),
-                        wallets: data.wallets || [],
-                        goals: data.goals || [],
-                        ritualNote: readLocalRitualNote(user?.family_id || 'local', monthKey),
-                      });
-                      if (!ok) {
-                        showToast('Izinkan pop-up browser untuk membuka versi cetak PDF.', 'info');
+                      const res = openPrintableMonthlyReport(
+                        {
+                          familyName: user?.family_name || 'Rumah Sakuruma',
+                          monthLabel,
+                          lifePhaseLabel: phaseObj.title,
+                          levelLabel: `Lv.${lvlObj.level} · ${lvlObj.badge}`,
+                          totalIncome: data.total_income,
+                          totalExpense: data.total_expense,
+                          topCategories: (report.topCategories || []).map((c) => ({
+                            label: c.label,
+                            amount: c.amount,
+                            percent: c.percent,
+                          })),
+                          wallets: data.wallets || [],
+                          goals: data.goals || [],
+                          ritualNote: readLocalRitualNote(user?.family_id || 'local', monthKey),
+                        },
+                        {
+                          licenseTier: licenseInfo?.license_tier,
+                          familyCreatedAt: licenseInfo?.family_created_at,
+                        }
+                      );
+                      if (res.gated) {
+                        showToast(
+                          res.message ||
+                            'Cetak Laporan A4 termasuk manfaat Sakuruma Serumah Lifetime. Buka Penyimpanan & Lisensi untuk mengaktifkan.',
+                          'info'
+                        );
+                        setReportModalOpen(false);
+                        setActiveTab('storage');
+                      } else if (!res.opened) {
+                        showToast(
+                          res.message || 'Izinkan pop-up browser untuk membuka versi cetak PDF.',
+                          'info'
+                        );
+                      } else if (res.access?.inGracePeriod && !res.access.isLifetime) {
+                        showToast(
+                          `Terbuka dalam masa transisi ramah (${res.access.graceDaysRemaining} hari tersisa).`,
+                          'info'
+                        );
                       }
                     }}
                     className="tactile inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-full border border-line text-xs font-semibold text-ink hover:bg-elevated"
                   >
-                    <MatIcon name="print" size={16} />
-                    <span>Cetak / PDF</span>
+                    <MatIcon name={lifetimeAccess.canPrintA4Report ? 'print' : 'lock'} size={16} />
+                    <span>
+                      {lifetimeAccess.canPrintA4Report
+                        ? lifetimeAccess.inGracePeriod && !lifetimeAccess.isLifetime
+                          ? 'Cetak A4 (Transisi)'
+                          : 'Cetak / PDF A4'
+                        : 'Cetak A4 (Lifetime)'}
+                    </span>
                   </button>
                   <button
                     type="button"

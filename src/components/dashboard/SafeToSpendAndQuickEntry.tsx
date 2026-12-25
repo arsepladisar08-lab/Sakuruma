@@ -5,7 +5,8 @@ import { computeSafeToSpend, parseQuickTxLine } from '../../lib/journeyStore';
 import { formatIdr, getTodayDateKey } from '../../lib/format';
 import { MoneyText } from '../ui/MoneyText';
 import { MatIcon } from '../ui/StitchGraphics';
-import type { WalletRecord } from '../../types/contract';
+import { PostIncomeBerkahSheet } from '../tx/PostIncomeBerkahSheet';
+import type { ObligationRecord, WalletRecord } from '../../types/contract';
 
 interface SafeToSpendAndQuickEntryProps {
   monthKey: string;
@@ -14,6 +15,7 @@ interface SafeToSpendAndQuickEntryProps {
   monthExpense: number;
   liquidBalance: number;
   wallets: WalletRecord[];
+  obligations?: ObligationRecord[];
   onTransactionSaved: () => void;
 }
 
@@ -30,11 +32,17 @@ export function SafeToSpendAndQuickEntry({
   monthExpense,
   liquidBalance,
   wallets,
+  obligations = [],
   onTransactionSaved,
 }: SafeToSpendAndQuickEntryProps) {
   const { showToast, triggerRefresh } = useApp();
   const [lineInput, setLineInput] = useState('');
   const [saving, setSaving] = useState(false);
+  const [berkahOffer, setBerkahOffer] = useState<{
+    incomeAmountIdr: number;
+    monthlyTotalIncomeIdr: number;
+    walletId: string;
+  } | null>(null);
 
   const safe = useMemo(
     () =>
@@ -44,13 +52,17 @@ export function SafeToSpendAndQuickEntry({
         monthIncome,
         monthExpense,
         liquidBalance,
+        obligations,
       }),
-    [monthKey, totalBudgetLimit, monthIncome, monthExpense, liquidBalance]
+    [monthKey, totalBudgetLimit, monthIncome, monthExpense, liquidBalance, obligations]
   );
 
   const parsed = useMemo(() => parseQuickTxLine(lineInput), [lineInput]);
 
-  const activeWallets = useMemo(() => wallets.filter((w) => w.status === 'ACTIVE'), [wallets]);
+  const activeWallets = useMemo(
+    () => wallets.filter((w) => w.status === 'ACTIVE' && !w.is_read_only),
+    [wallets]
+  );
 
   const matchedWallet = useMemo(() => {
     if (!activeWallets.length) return null;
@@ -106,12 +118,27 @@ export function SafeToSpendAndQuickEntry({
       );
       if (isGasSuccess(res)) {
         setLineInput('');
+        if (res.code === 'QUEUED_OFFLINE') {
+          showToast(
+            res.message ||
+              'Sedang offline — transaksi disimpan di antrean dan otomatis terkirim saat sinyal kembali.',
+            'info'
+          );
+          return;
+        }
         showToast(
           `Tercatat dalam sekejap: ${parsed.note} (${formatIdr(parsed.amount)}) di ${matchedWallet.name}.`,
           'success'
         );
         triggerRefresh();
         onTransactionSaved();
+        if (parsed.tx_type === 'INCOME' && res.code !== 'IDEMPOTENT_REPLAY') {
+          setBerkahOffer({
+            incomeAmountIdr: parsed.amount,
+            monthlyTotalIncomeIdr: monthIncome + parsed.amount,
+            walletId: matchedWallet.wallet_id,
+          });
+        }
       } else {
         showToast(res.message || 'Gagal mencatat transaksi cepat.', 'error');
       }
@@ -121,98 +148,139 @@ export function SafeToSpendAndQuickEntry({
   };
 
   return (
-    <section className="grid gap-3.5 lg:grid-cols-12">
-      {/* Uang Aman Hari Ini (Safe-to-Spend) */}
-      <div className={`card-surface rounded-3xl border p-4 sm:p-5 lg:col-span-5 ${toneStyles.wrap}`}>
-        <div className="flex items-center justify-between gap-2">
-          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-ink">
-            <MatIcon name="spa" size={16} className="text-income" />
-            <span>Uang Aman Hari Ini</span>
-          </div>
-          <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${toneStyles.badge}`}>
-            {toneStyles.badgeText}
-          </span>
-        </div>
-
-        <div className="mt-2.5 flex items-baseline gap-1.5">
-          <MoneyText amount={safe.safePerDay} className="text-2xl font-extrabold tracking-tight text-ink sm:text-3xl" />
-          <span className="text-xs font-semibold text-muted">/ hari</span>
-        </div>
-
-        <p className="mt-1.5 text-[11px] leading-relaxed text-muted">
-          Dari <strong className="text-ink">{safe.basisLabel}</strong> (sisa{' '}
-          <MoneyText amount={safe.remainingPool} className="font-semibold text-ink" /> untuk{' '}
-          <strong className="text-ink">{safe.remainingDays} hari</strong> ke depan).
-        </p>
-      </div>
-
-      {/* Catat Cepat 1-Baris (<3 Detik) */}
-      <form
-        onSubmit={(e) => void handleQuickSubmit(e)}
-        className="card-surface flex flex-col justify-between gap-3 rounded-3xl border border-line bg-surface p-4 sm:p-5 lg:col-span-7"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-ink">
-            <MatIcon name="bolt" size={16} className="text-accent" />
-            <span>Catat Cepat 1-Baris</span>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {QUICK_PRESETS.map((p) => (
-              <button
-                key={p.label}
-                type="button"
-                onClick={() => setLineInput(p.value)}
-                className="tactile rounded-full border border-line bg-canvas px-2.5 py-1 text-[10px] font-semibold text-muted hover:border-accent/50 hover:text-ink"
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="flex gap-2">
-          <input
-            type="text"
-            value={lineInput}
-            onChange={(e) => setLineInput(e.target.value)}
-            placeholder='Ketik cepat, misal: "kopi kenangan 28rb bca" atau "+bonus 500rb"'
-            className="min-h-[44px] flex-1 rounded-2xl border border-line bg-canvas px-3.5 text-xs text-ink placeholder:text-muted focus:border-accent focus:outline-none sm:text-sm"
-          />
-          <button
-            type="submit"
-            disabled={saving || !parsed}
-            className="tactile inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-accent px-4 text-xs font-bold text-accent-on shadow-xs hover:opacity-95 disabled:opacity-45"
-          >
-            <MatIcon name="send" size={16} />
-            <span>{saving ? '...' : 'Catat'}</span>
-          </button>
-        </div>
-
-        {parsed ? (
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-            <span
-              className={`rounded-full px-2.5 py-0.5 font-bold ${
-                parsed.tx_type === 'INCOME'
-                  ? 'bg-pastel-sage text-pastel-sage-ink'
-                  : 'bg-pastel-rose text-pastel-rose-ink'
-              }`}
-            >
-              {parsed.tx_type === 'INCOME' ? 'Pemasukan' : 'Pengeluaran'} • {formatIdr(parsed.amount)}
+    <>
+      <section className="grid gap-3.5 lg:grid-cols-12">
+        {/* Uang Aman Hari Ini & Minggu Ini (Safe-to-Spend) */}
+        <div className={`card-surface rounded-3xl border p-4 sm:p-5 lg:col-span-5 ${toneStyles.wrap}`}>
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-ink">
+                <MatIcon name="spa" size={16} className="text-income" />
+                <span>Uang Aman Hari Ini</span>
+              </div>
+              <p className="text-[10px] font-medium text-muted">
+                Panduan belanja tenang untuk pasangan &amp; keluarga
+              </p>
+            </div>
+            <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${toneStyles.badge}`}>
+              {toneStyles.badgeText}
             </span>
-            <span className="rounded-full bg-elevated px-2.5 py-0.5 font-medium text-ink">{parsed.note}</span>
-            {matchedWallet && (
-              <span className="rounded-full bg-pastel-sky px-2.5 py-0.5 font-semibold text-pastel-sky-ink">
-                {matchedWallet.name}
-              </span>
-            )}
           </div>
-        ) : (
-          <p className="text-[11px] text-muted">
-            Tips: awali dengan <code className="rounded bg-elevated px-1 font-mono">+</code> untuk pemasukan (contoh:{' '}
-            <code className="rounded bg-elevated px-1 font-mono">+gaji 8.5jt mandiri</code>).
+
+          <div className="mt-2.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <div className="flex items-baseline gap-1.5">
+              <MoneyText
+                amount={safe.safePerDay}
+                className="text-2xl font-extrabold tracking-tight text-ink sm:text-3xl"
+              />
+              <span className="text-xs font-semibold text-muted">/ hari</span>
+            </div>
+            <div className="flex items-baseline gap-1 rounded-full bg-surface/75 px-2.5 py-1 text-[11px] font-bold text-ink">
+              <MoneyText amount={safe.safePerWeek} />
+              <span className="font-medium text-muted">
+                / {safe.weekWindowDays === 7 ? 'minggu' : `${safe.weekWindowDays} hari`}
+              </span>
+            </div>
+          </div>
+
+          <p className="mt-2 text-[11px] leading-relaxed text-muted">
+            Dari <strong className="text-ink">{safe.basisLabel}</strong> &amp; saldo cair (sisa aman{' '}
+            <MoneyText amount={safe.remainingPool} className="font-semibold text-ink" /> untuk{' '}
+            <strong className="text-ink">{safe.remainingDays} hari</strong> termasuk hari ini
+            {safe.totalObligations > 0 ? (
+              <>
+                , sudah menyisihkan kewajiban{' '}
+                <MoneyText amount={safe.totalObligations} className="font-semibold text-ink" />
+              </>
+            ) : null}
+            ).
           </p>
-        )}
-      </form>
-    </section>
+        </div>
+
+        {/* Catat Cepat 1-Baris (<3 Detik) */}
+        <form
+          onSubmit={(e) => void handleQuickSubmit(e)}
+          className="card-surface flex flex-col justify-between gap-3 rounded-3xl border border-line bg-surface p-4 sm:p-5 lg:col-span-7"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-ink">
+              <MatIcon name="bolt" size={16} className="text-accent" />
+              <span>Catat Cepat 1-Baris</span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {QUICK_PRESETS.map((p) => (
+                <button
+                  key={p.label}
+                  type="button"
+                  onClick={() => setLineInput(p.value)}
+                  className="tactile rounded-full border border-line bg-canvas px-2.5 py-1 text-[10px] font-semibold text-muted hover:border-accent/50 hover:text-ink"
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={lineInput}
+              onChange={(e) => setLineInput(e.target.value)}
+              placeholder='Ketik cepat, misal: "kopi kenangan 28rb bca" atau "+bonus 500rb"'
+              className="min-h-[44px] flex-1 rounded-2xl border border-line bg-canvas px-3.5 text-xs text-ink placeholder:text-muted focus:border-accent focus:outline-none sm:text-sm"
+            />
+            <button
+              type="submit"
+              disabled={saving || !parsed}
+              className="tactile inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-accent px-4 text-xs font-bold text-accent-on shadow-xs hover:opacity-95 disabled:opacity-45"
+            >
+              <MatIcon name="send" size={16} />
+              <span>{saving ? '...' : 'Catat'}</span>
+            </button>
+          </div>
+
+          {parsed ? (
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span
+                className={`rounded-full px-2.5 py-0.5 font-bold ${
+                  parsed.tx_type === 'INCOME'
+                    ? 'bg-pastel-sage text-pastel-sage-ink'
+                    : 'bg-pastel-rose text-pastel-rose-ink'
+                }`}
+              >
+                {parsed.tx_type === 'INCOME' ? 'Pemasukan' : 'Pengeluaran'} • {formatIdr(parsed.amount)}
+              </span>
+              <span className="rounded-full bg-elevated px-2.5 py-0.5 font-medium text-ink">{parsed.note}</span>
+              {matchedWallet && (
+                <span className="rounded-full bg-pastel-sky px-2.5 py-0.5 font-semibold text-pastel-sky-ink">
+                  {matchedWallet.name}
+                </span>
+              )}
+            </div>
+          ) : (
+            <p className="text-[11px] text-muted">
+              Tips: awali dengan <code className="rounded bg-elevated px-1 font-mono">+</code> untuk pemasukan (contoh:{' '}
+              <code className="rounded bg-elevated px-1 font-mono">+gaji 8.5jt mandiri</code>).
+            </p>
+          )}
+        </form>
+      </section>
+
+      {berkahOffer && (
+        <PostIncomeBerkahSheet
+          open={Boolean(berkahOffer)}
+          incomeAmountIdr={berkahOffer.incomeAmountIdr}
+          monthlyTotalIncomeIdr={berkahOffer.monthlyTotalIncomeIdr}
+          walletId={berkahOffer.walletId}
+          monthKey={monthKey}
+          onClose={() => setBerkahOffer(null)}
+          onActionDone={() => {
+            triggerRefresh();
+            onTransactionSaved();
+          }}
+          showToast={showToast}
+        />
+      )}
+    </>
   );
 }

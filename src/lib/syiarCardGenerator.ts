@@ -135,7 +135,7 @@ export function renderSyiarAchievementCardDataUrl(input: SyiarCardInput): string
 
   ctx.fillStyle = '#5C544D';
   ctx.font = '500 22px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillText('Tanpa nominal pribadi · 100% data tersimpan di Google Drive sendiri', 110, 1184);
+  ctx.fillText('Tanpa nominal pribadi · Data transaksi tersimpan di Google Drive sendiri', 110, 1184);
 
   if (input.referralCode) {
     ctx.fillStyle = '#AE421F';

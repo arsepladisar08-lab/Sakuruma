@@ -15,7 +15,7 @@ const {
   isSheetsQuotaResponse,
   primeCacheFromDashboardSummary,
   setCachedGas,
-} = await import('./gasClient');
+} = await import('./gasClient.ts');
 
 test('getFreshCachedGas returns fresh entry within TTL and null after invalidation', () => {
   invalidateGasCache();

@@ -22,6 +22,7 @@ interface BudgetPlanRabPanelProps {
   onChangePlan: (next: BudgetPlanState) => void;
   expenseCategories: AppConfigData['categories'];
   onApplyGroupToBudget: (categoryKey: string, monthlyLimit: number, groupTitle: string) => Promise<void>;
+  onSyncItemToObligation?: (item: BudgetPlanItem, group: BudgetPlanGroup) => Promise<void>;
   showToast: (msg: string, tone?: 'success' | 'error' | 'info') => void;
 }
 
@@ -30,6 +31,7 @@ export function BudgetPlanRabPanel({
   onChangePlan,
   expenseCategories,
   onApplyGroupToBudget,
+  onSyncItemToObligation,
   showToast,
 }: BudgetPlanRabPanelProps) {
   const [editingMeta, setEditingMeta] = useState(false);
@@ -536,6 +538,17 @@ export function BudgetPlanRabPanel({
                               <MoneyText amount={rowTotal} />
                             </span>
                             <div className="flex items-center gap-1">
+                              {onSyncItemToObligation && (
+                                <button
+                                  type="button"
+                                  onClick={() => void onSyncItemToObligation(it, grp)}
+                                  title="Tambahkan ke Kewajiban Bulan Ini (terhubung ke Uang Aman)"
+                                  aria-label={`Masukkan ${it.name} ke Kewajiban Uang Aman`}
+                                  className="flex h-7 w-7 items-center justify-center rounded-lg text-muted hover:bg-pastel-sage hover:text-pastel-sage-ink"
+                                >
+                                  <MatIcon name="event_available" size={15} />
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => openEditItem(grp.id, it)}

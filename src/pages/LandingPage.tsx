@@ -27,9 +27,9 @@ import { CURRENT_APP_VERSION } from '../lib/appVersion';
 import { formatIdr } from '../lib/format';
 
 const HERO_TYPEWRITER_PHRASES = [
-  '100% privat di Google Drive keluarga sendiri.',
+  'Uang Aman Hari Ini untuk pasangan dan keluarga.',
+  'Data transaksi & struk tersimpan di Google Drive keluarga sendiri.',
   'Catat belanja harian atau scan struk dalam hitungan detik.',
-  'Pantau kas bersama, perawatan aset, dan kalender di satu tempat.',
 ] as const;
 
 interface LandingPageProps {
@@ -159,18 +159,18 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
             </div>
 
             <h1 className="text-4xl font-extrabold leading-[1.15] tracking-tight text-[#231F1C] sm:text-5xl">
-              <MaskedSlideUpText>Tenang bareng,</MaskedSlideUpText>{' '}
+              <MaskedSlideUpText>Uang Aman Hari Ini</MaskedSlideUpText>{' '}
               <MarkerHighlight tone="peach" delay={0.18}>
-                <span className="text-[#AE421F]">tercatat rapi</span>
+                <span className="text-[#AE421F]">untuk pasangan</span>
               </MarkerHighlight>{' '}
               <RiseSquiggle strokeClassName="text-[#AE421F]" delay={0.28}>
-                di rumah sendiri.
+                dan keluarga.
               </RiseSquiggle>
             </h1>
 
             <p className="max-w-xl text-base leading-relaxed text-[#5C544D]">
-              Satukan kas rumah tangga, dompet pribadi, perawatan aset, kalender pengingat, hingga ruang obrolan
-              berdua dalam satu aplikasi hangat yang tetap menjaga privasi keluarga.
+              Langsung tahu berapa nominal yang tenang dipakai hari ini setelah menyisihkan tagihan, setoran target,
+              dan pos berbagi—dengan data transaksi tersimpan di Google Drive keluarga sendiri.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -436,7 +436,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
                   Database di Google Drive Sendiri
                 </h3>
                 <p className="text-xs leading-relaxed text-[#5C544D] sm:text-sm">
-                  1-Klik sambungkan Google Drive &amp; Sheets pribadi Anda. Data 100% milik keluarga dan bisa diimpor dari Excel kapan saja.
+                  1-Klik sambungkan Google Drive &amp; Sheets pribadi Anda. Data transaksi &amp; foto struk tetap dalam kendali keluarga dan bisa diekspor kapan saja.
                 </p>
               </div>
               <HomeLedgerIllustration width={104} height={86} className="self-end sm:self-center" />

@@ -15,10 +15,19 @@ import {
   redeemLifetimeLicenseCode,
   type FamilyLicenseAndSyiarInfo,
 } from '../../lib/lifetimeAndSyiar';
+import {
+  evaluateLifetimeAccess,
+  FREE_DAILY_SCAN_LIMIT,
+  LIFETIME_DAILY_SCAN_LIMIT,
+  LIFETIME_GRACE_PERIOD_DAYS,
+} from '../../lib/lifetimeGate';
+import { getSessionToken, isDevSandboxToken } from '../../lib/gasClient';
+import { SyiarPayoutPanel } from './SyiarPayoutPanel';
 import { MatIcon } from '../ui/StitchGraphics';
 
 export function LifePhaseAndLifetimePanel() {
   const { user, journey, updateLifePhase, showToast } = useApp();
+  const isSandbox = isDevSandboxToken(getSessionToken());
   const [updatingPhase, setUpdatingPhase] = useState(false);
   const [info, setInfo] = useState<FamilyLicenseAndSyiarInfo | null>(null);
   const [licenseInput, setLicenseInput] = useState('');
@@ -69,8 +78,11 @@ export function LifePhaseAndLifetimePanel() {
     }
   };
 
-  const isLifetime =
-    info?.license_tier === 'LIFETIME_SERUMAH' || info?.license_tier === 'LIFETIME_FOUNDER';
+  const access = evaluateLifetimeAccess({
+    licenseTier: info?.license_tier,
+    familyCreatedAt: info?.family_created_at,
+  });
+  const isLifetime = access.isLifetime;
   const referralCode = info?.referral_code || (user?.invite_code ? `SYIAR-${user.invite_code}` : 'SYIAR-SAKURUMA');
   const shareUrl = buildSyiarShareUrl(referralCode);
   const badge = getSyiarBadgeTier(info?.total_signups_helped || 0);
@@ -170,15 +182,33 @@ export function LifePhaseAndLifetimePanel() {
           </span>
         </div>
 
+        {access.inGracePeriod && !isLifetime && (
+          <div className="mt-4 rounded-2xl border border-amber-300/70 bg-amber-50/70 p-3.5 text-xs text-amber-950 dark:border-amber-700/50 dark:bg-amber-950/30 dark:text-amber-100">
+            <div className="flex items-start gap-2">
+              <MatIcon name="hourglass_top" size={16} className="mt-0.5 shrink-0 text-amber-700 dark:text-amber-300" />
+              <div>
+                <p className="font-semibold">
+                  Masa Transisi Ramah Aktif ({access.graceDaysRemaining} hari tersisa)
+                </p>
+                <p className="mt-0.5 text-[11px] leading-relaxed opacity-90">
+                  Agar keluarga Anda bisa mencoba dengan tenang selama {LIFETIME_GRACE_PERIOD_DAYS} hari pertama, kuota
+                  scan struk AI ({LIFETIME_DAILY_SCAN_LIMIT}×/hari) dan cetak Laporan Bulanan A4 sedang terbuka penuh.
+                  Setelah masa transisi selesai, fitur pencatatan inti tetap gratis selamanya.
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+
         {!isLifetime && (
           <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="rounded-2xl border border-line/70 bg-canvas/60 p-4">
               <div className="text-xs font-bold text-ink">Sakuruma Dasar</div>
               <div className="mt-1 text-lg font-bold text-ink">Rp 0 · Selamanya</div>
               <ul className="mt-2.5 space-y-1.5 text-xs text-muted">
-                <li>• Catat transaksi &amp; Uang Aman Hari Ini</li>
-                <li>• Koneksi 100% Google Drive pribadi</li>
-                <li>• Perjalanan Lv.1 sampai Lv.4 alami</li>
+                <li>• Catat transaksi, dompet, anggaran &amp; Uang Aman gratis selamanya</li>
+                <li>• Data transaksi di Google Drive sendiri (tanpa iklan)</li>
+                <li>• Scan struk AI {FREE_DAILY_SCAN_LIMIT}×/hari &amp; ringkasan laporan bulanan</li>
               </ul>
             </div>
 
@@ -191,9 +221,9 @@ export function LifePhaseAndLifetimePanel() {
               </div>
               <div className="mt-1 text-lg font-bold text-ink">Akses Selamanya · Maks 5 Anggota</div>
               <ul className="mt-2.5 space-y-1.5 text-xs text-muted">
-                <li>• 1 lisensi untuk seluruh keluarga serumah</li>
-                <li>• Prioritas fitur baru &amp; dukungan langsung</li>
-                <li>• Mendukung aplikasi bebas iklan &amp; menjaga privasi</li>
+                <li>• Scan struk AI hingga {LIFETIME_DAILY_SCAN_LIMIT}×/hari per anggota</li>
+                <li>• Cetak / simpan PDF Laporan Bulanan Siap Cetak A4</li>
+                <li>• 1 lisensi untuk seluruh keluarga serumah &amp; dukung aplikasi bebas iklan</li>
               </ul>
               <a
                 href={getLifetimeCheckoutUrl()}
@@ -293,6 +323,15 @@ export function LifePhaseAndLifetimePanel() {
             <span>Bagikan via WhatsApp</span>
           </a>
         </div>
+
+        {/* TAHAP 5.2: Alur klaim & status pencairan apresiasi Syiar */}
+        {familyId && (
+          <SyiarPayoutPanel
+            familyId={familyId}
+            isSandbox={isSandbox}
+            showToast={showToast}
+          />
+        )}
       </section>
     </div>
   );

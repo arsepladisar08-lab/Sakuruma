@@ -1,5 +1,5 @@
 import type { GasAction, GasResponseEnvelope } from '../types/contract';
-import { getSupabaseSession, supabase } from './supabaseClient';
+import { getSupabaseSession, supabase } from './supabaseClient.ts';
 
 export interface DriveConnectionStatus {
   connected: boolean;

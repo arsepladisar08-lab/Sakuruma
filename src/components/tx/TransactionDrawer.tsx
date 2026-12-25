@@ -10,6 +10,9 @@ import { getVisibleQuickCategories, groupAndFilterWallets } from '../../lib/pick
 import { MatIcon } from '../ui/StitchGraphics';
 import { WalletBrandBadge } from '../ui/WalletBrandVisuals';
 import { EASE_PREMIUM, SPRING_SNAPPY } from '../ui/MotionPrimitives';
+import { PostIncomeBerkahSheet } from './PostIncomeBerkahSheet';
+import { OneThumbNumpad } from './OneThumbNumpad';
+import { evaluateSafeAmountExpression, hasArithmeticOperator } from '../../lib/safeAmountCalc';
 import type {
   AppConfigData,
   GoalRecord,
@@ -104,6 +107,14 @@ export function TransactionDrawer() {
   const [openWalletPicker, setOpenWalletPicker] = useState<'from' | 'to' | null>(null);
   const [openDatePicker, setOpenDatePicker] = useState(false);
   const [walletSearch, setWalletSearch] = useState('');
+  const [berkahOffer, setBerkahOffer] = useState<{
+    incomeAmountIdr: number;
+    walletId: string;
+    monthKey: string;
+  } | null>(null);
+  const [numpadOpen, setNumpadOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false
+  );
 
   const isGoalMode = txType === 'GOAL_CONTRIBUTION' || txType === 'GOAL_WITHDRAWAL';
 
@@ -125,7 +136,8 @@ export function TransactionDrawer() {
     setOpenDatePicker(false);
     setWalletSearch('');
 
-    const applyWallets = (list: WalletRecord[]) => {
+    const applyWallets = (rawList: WalletRecord[]) => {
+      const list = rawList.filter((w) => w.status === 'ACTIVE' && !w.is_read_only);
       setWallets(list);
       const preferred = list.find((w) => w.ownership_type === 'SHARED') || list[0];
       if (preferred) {
@@ -157,7 +169,7 @@ export function TransactionDrawer() {
       callGas<AppConfigData>('config.get'),
     ]).then(([wRes, gRes, cRes]) => {
       if (isGasSuccess(wRes) && wRes.data?.wallets) {
-        const list = wRes.data.wallets;
+        const list = wRes.data.wallets.filter((w) => w.status === 'ACTIVE' && !w.is_read_only);
         setWallets(list);
         setWalletId((prev) => {
           if (prev && list.some((w) => w.wallet_id === prev)) return prev;
@@ -257,7 +269,9 @@ export function TransactionDrawer() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [drawerOpen, saving, closeQuickEntry]);
 
-  const numericAmount = Math.max(0, Math.round(Number(amountInput.replace(/\D/g, '') || 0)));
+  const amountEval = useMemo(() => evaluateSafeAmountExpression(amountInput), [amountInput]);
+  const numericAmount = amountEval.ok ? amountEval.value : 0;
+  const amountHasFormula = hasArithmeticOperator(amountInput);
 
   const handleSelectScope = (nextScope: OwnershipType) => {
     setOwnershipFilter(nextScope);
@@ -439,13 +453,33 @@ export function TransactionDrawer() {
     setSaving(false);
 
     if (isGasSuccess(res)) {
+      if (res.code === 'QUEUED_OFFLINE') {
+        showToast(
+          res.message ||
+            'Sedang offline — transaksi disimpan di antrean dan otomatis terkirim saat sinyal kembali.',
+          'info'
+        );
+        closeQuickEntry();
+        return;
+      }
       const msg =
         res.code === 'IDEMPOTENT_REPLAY'
           ? 'Transaksi sudah tersimpan sebelumnya (aman dari duplikat).'
           : `Transaksi ${formatIdr(numericAmount)} berhasil disimpan.`;
       showToast(msg, 'success');
       triggerRefresh();
+      const savedIncomeOffer =
+        txType === 'INCOME' && res.code !== 'IDEMPOTENT_REPLAY'
+          ? {
+              incomeAmountIdr: numericAmount,
+              walletId,
+              monthKey: occurredDate.slice(0, 7),
+            }
+          : null;
       closeQuickEntry();
+      if (savedIncomeOffer) {
+        setBerkahOffer(savedIncomeOffer);
+      }
     } else {
       setRecoveryError(res.message || 'Gagal menyimpan transaksi. Tekan Coba Lagi.');
     }
@@ -464,6 +498,7 @@ export function TransactionDrawer() {
       : 'Catat Transaksi';
 
   return (
+    <>
     <AnimatePresence>
       {drawerOpen && (
         <motion.div
@@ -632,7 +667,7 @@ export function TransactionDrawer() {
                   </div>
                 </div>
 
-                {/* Oversized Editable Rupiah Amount + Reset */}
+                {/* Oversized Editable Rupiah Amount + Inline Calculator + Numpad Toggle */}
                 <div className="flex items-baseline justify-between gap-2">
                   <div className="flex min-w-0 flex-1 items-baseline gap-1.5">
                     <span className="text-[28px] font-bold leading-9 tracking-[-0.25px] text-ink tabular-nums sm:text-[40px] sm:leading-[48px] sm:tracking-[-0.5px]">
@@ -641,22 +676,69 @@ export function TransactionDrawer() {
                     <input
                       id="tx-amount"
                       type="text"
-                      inputMode="numeric"
-                      placeholder="0"
-                      value={numericAmount > 0 ? numericAmount.toLocaleString('id-ID') : ''}
+                      inputMode={numpadOpen ? 'none' : 'decimal'}
+                      placeholder="0 atau 18500+12000"
+                      value={
+                        amountHasFormula
+                          ? amountInput
+                          : numericAmount > 0
+                          ? numericAmount.toLocaleString('id-ID')
+                          : amountInput
+                      }
                       onChange={(e) => setAmountInput(e.target.value)}
-                      className="w-full min-w-0 border-0 bg-transparent p-0 text-[28px] font-bold leading-9 tracking-[-0.25px] text-ink outline-none placeholder:text-ink/40 focus:ring-0 tabular-nums sm:text-[40px] sm:leading-[48px] sm:tracking-[-0.5px]"
+                      className="w-full min-w-0 border-0 bg-transparent p-0 text-[26px] font-bold leading-9 tracking-[-0.25px] text-ink outline-none placeholder:text-base placeholder:font-normal placeholder:text-ink/40 focus:ring-0 tabular-nums sm:text-[36px] sm:leading-[46px] sm:tracking-[-0.5px]"
                       required
                     />
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setAmountInput('')}
-                    className="shrink-0 rounded-full bg-elevated px-2.5 py-1 text-[11px] font-medium text-muted transition-colors hover:text-ink sm:px-3"
-                  >
-                    Reset
-                  </button>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setNumpadOpen((v) => !v)}
+                      aria-expanded={numpadOpen}
+                      aria-label={numpadOpen ? 'Sembunyikan numpad kalkulator' : 'Buka numpad kalkulator'}
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                        numpadOpen
+                          ? 'bg-accent text-accent-on'
+                          : 'bg-elevated text-muted hover:text-ink'
+                      }`}
+                    >
+                      <MatIcon name="dialpad" size={14} />
+                      <span>Numpad</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAmountInput('')}
+                      className="shrink-0 rounded-full bg-elevated px-2.5 py-1 text-[11px] font-medium text-muted transition-colors hover:text-ink sm:px-3"
+                    >
+                      Reset
+                    </button>
+                  </div>
                 </div>
+
+                {amountHasFormula && (
+                  <div className="flex items-center justify-between gap-2 rounded-xl bg-elevated/80 px-3 py-1.5 text-xs">
+                    {amountEval.ok ? (
+                      <>
+                        <span className="font-medium text-muted">Hasil hitungan:</span>
+                        <span className="font-bold text-accent tabular-nums">
+                          = {formatIdr(amountEval.value)}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="font-medium text-warning">
+                        {amountEval.error || 'Format hitungan belum lengkap.'}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {numpadOpen && (
+                  <OneThumbNumpad
+                    expression={amountInput}
+                    onChangeExpression={setAmountInput}
+                    disabled={saving}
+                  />
+                )}
 
                 {/* 4 Quick-Amount Chips */}
                 <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
@@ -1276,5 +1358,17 @@ export function TransactionDrawer() {
         </motion.div>
       )}
     </AnimatePresence>
+    {berkahOffer && (
+      <PostIncomeBerkahSheet
+        open={Boolean(berkahOffer)}
+        incomeAmountIdr={berkahOffer.incomeAmountIdr}
+        walletId={berkahOffer.walletId}
+        monthKey={berkahOffer.monthKey}
+        onClose={() => setBerkahOffer(null)}
+        onActionDone={() => triggerRefresh()}
+        showToast={showToast}
+      />
+    )}
+    </>
   );
 }

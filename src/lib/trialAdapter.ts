@@ -9,17 +9,28 @@ import type {
   GasResponseEnvelope,
   GoalMilestoneSummary,
   GoalRecord,
+  InboxDraftRecord,
   MilestoneItem,
   OwnershipType,
+  PartnerPersonalAllocationSummary,
   ScopeFilter,
   TransactionRecord,
   TransactionType,
   UserProfile,
   WalletRecord,
+  WalletVisibility,
 } from '../types/contract';
-import { getCurrentMonthKey } from './format';
-import { fetchMySupabaseProfile, getSupabaseSession, supabase } from './supabaseClient';
-import { mapSupabaseProfile } from './profileMapper';
+import { getCurrentMonthKey } from './format.ts';
+import { fetchMySupabaseProfile, getSupabaseSession, supabase } from './supabaseClient.ts';
+import { mapSupabaseProfile } from './profileMapper.ts';
+import { handleTrialObligationAction } from './trialObligationsHandler.ts';
+import {
+  canActorWriteWallet,
+  filterVisibleDraftsForActor,
+  filterVisibleTransactionsForActor,
+  filterVisibleWalletsForActor,
+  normalizeWalletVisibility,
+} from './walletVisibility.ts';
 
 export interface TrialQuotaState {
   used: number;
@@ -98,6 +109,7 @@ interface RawTrialWallet {
   family_id: string;
   name: string;
   ownership_type: OwnershipType;
+  visibility?: WalletVisibility | null;
   owner_user_id: string;
   currency: string;
   initial_balance: number;
@@ -163,6 +175,7 @@ function mapWallet(w: RawTrialWallet): WalletRecord {
     wallet_id: w.id,
     name: w.name,
     ownership_type: w.ownership_type === 'PERSONAL' ? 'PERSONAL' : 'SHARED',
+    visibility: normalizeWalletVisibility(w.visibility),
     owner_user_id: w.owner_user_id,
     currency: 'IDR',
     initial_balance: Number(w.initial_balance || 0),
@@ -171,6 +184,32 @@ function mapWallet(w: RawTrialWallet): WalletRecord {
     created_at: w.created_at,
     updated_at: w.updated_at,
   };
+}
+
+async function loadPartnerPersonalAllocation(
+  monthKey?: string
+): Promise<PartnerPersonalAllocationSummary> {
+  const empty: PartnerPersonalAllocationSummary = {
+    wallet_count: 0,
+    total_allocated_balance: 0,
+    monthly_allocation_inflow: 0,
+  };
+  try {
+    const { data, error } = await supabase.rpc('trial_get_partner_personal_allocation', {
+      p_month_key: monthKey || null,
+    });
+    if (error || !data) return empty;
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row || typeof row !== 'object') return empty;
+    const rec = row as Record<string, unknown>;
+    return {
+      wallet_count: Math.max(0, Math.round(Number(rec.wallet_count || 0))),
+      total_allocated_balance: Math.max(0, Math.round(Number(rec.total_allocated_balance || 0))),
+      monthly_allocation_inflow: Math.max(0, Math.round(Number(rec.monthly_allocation_inflow || 0))),
+    };
+  } catch {
+    return empty;
+  }
 }
 
 function mapGoal(g: RawTrialGoal): GoalRecord {
@@ -329,7 +368,8 @@ function buildDashboardSummary(
   wallets: WalletRecord[],
   transactions: TransactionRecord[],
   goals: GoalRecord[],
-  config: AppConfigData
+  config: AppConfigData,
+  partnerPersonalAllocation?: PartnerPersonalAllocationSummary
 ): DashboardSummaryData {
   const scopedWallets = wallets.filter(
     (w) => w.status === 'ACTIVE' && (scope === 'ALL' || w.ownership_type === scope)
@@ -388,6 +428,7 @@ function buildDashboardSummary(
     budgets: budgetRows,
     goals: goals.filter((g) => g.status !== 'ARCHIVED'),
     recent_transactions: scopedTx.slice(0, 12),
+    partner_personal_allocation: partnerPersonalAllocation,
   };
 }
 
@@ -421,14 +462,26 @@ export async function callTrialSupabase<TData = unknown>(
       return ok({ logged_out: true } as unknown as TData);
 
     case 'app.bootstrap': {
-      const [wallets, config, goals, transactions] = await Promise.all([
+      const actor = { userId: user.user_id, familyRole: user.family_role };
+      const [rawWallets, config, goals, rawTransactions, partnerAlloc] = await Promise.all([
         loadTrialWallets(familyId),
         loadTrialConfig(familyId),
         loadTrialGoals(familyId),
         loadTrialTransactions(familyId, monthKey, false),
+        loadPartnerPersonalAllocation(monthKey),
         refreshTrialQuota(),
       ]);
-      const dashboard = buildDashboardSummary(monthKey, scope, wallets, transactions, goals, config);
+      const wallets = filterVisibleWalletsForActor(rawWallets, actor);
+      const transactions = filterVisibleTransactionsForActor(rawTransactions, rawWallets, actor);
+      const dashboard = buildDashboardSummary(
+        monthKey,
+        scope,
+        wallets,
+        transactions,
+        goals,
+        config,
+        partnerAlloc
+      );
       const data: AppBootstrapData = {
         user,
         month_key: monthKey,
@@ -442,40 +495,62 @@ export async function callTrialSupabase<TData = unknown>(
     }
 
     case 'dashboard.summary': {
-      const [wallets, config, goals, transactions] = await Promise.all([
+      const actor = { userId: user.user_id, familyRole: user.family_role };
+      const [rawWallets, config, goals, rawTransactions, partnerAlloc] = await Promise.all([
         loadTrialWallets(familyId),
         loadTrialConfig(familyId),
         loadTrialGoals(familyId),
         loadTrialTransactions(familyId, monthKey, false),
+        loadPartnerPersonalAllocation(monthKey),
         refreshTrialQuota(),
       ]);
+      const wallets = filterVisibleWalletsForActor(rawWallets, actor);
+      const transactions = filterVisibleTransactionsForActor(rawTransactions, rawWallets, actor);
       return ok(
-        buildDashboardSummary(monthKey, scope, wallets, transactions, goals, config) as unknown as TData
+        buildDashboardSummary(
+          monthKey,
+          scope,
+          wallets,
+          transactions,
+          goals,
+          config,
+          partnerAlloc
+        ) as unknown as TData
       );
     }
 
     case 'wallet.list': {
-      const wallets = await loadTrialWallets(familyId);
-      return ok({ wallets } as unknown as TData);
+      const actor = { userId: user.user_id, familyRole: user.family_role };
+      const [rawWallets, partnerAlloc] = await Promise.all([
+        loadTrialWallets(familyId),
+        loadPartnerPersonalAllocation(monthKey),
+      ]);
+      const wallets = filterVisibleWalletsForActor(rawWallets, actor);
+      return ok({ wallets, partner_personal_allocation: partnerAlloc } as unknown as TData);
     }
 
     case 'wallet.create': {
       const name = String(payload.name || '').trim();
+      const visibility: WalletVisibility =
+        user.family_role === 'ANAK'
+          ? 'PERSONAL'
+          : normalizeWalletVisibility(payload.visibility ?? payload.ownership_type);
       const ownership: OwnershipType =
         user.family_role === 'ANAK'
           ? 'PERSONAL'
-          : String(payload.ownership_type || 'SHARED').toUpperCase() === 'PERSONAL'
+          : payload.ownership_type === 'PERSONAL' || visibility !== 'SHARED'
           ? 'PERSONAL'
           : 'SHARED';
       const initialBalance = Math.round(Number(payload.initial_balance || 0));
       if (!name) return err('ERR_VALIDATION', 'Nama dompet wajib diisi.');
 
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from('trial_wallets')
         .insert({
           family_id: familyId,
           name,
           ownership_type: ownership,
+          visibility,
           owner_user_id: user.user_id,
           currency: 'IDR',
           initial_balance: initialBalance,
@@ -484,6 +559,26 @@ export async function callTrialSupabase<TData = unknown>(
         })
         .select('*')
         .single();
+
+      // Fallback mulus jika migrasi SQL v3.1.4 (kolom visibility) belum dijalankan di produksi
+      if (error && /visibility/i.test(error.message || '')) {
+        const retry = await supabase
+          .from('trial_wallets')
+          .insert({
+            family_id: familyId,
+            name,
+            ownership_type: ownership,
+            owner_user_id: user.user_id,
+            currency: 'IDR',
+            initial_balance: initialBalance,
+            current_balance: initialBalance,
+            status: 'ACTIVE',
+          })
+          .select('*')
+          .single();
+        data = retry.data;
+        error = retry.error;
+      }
 
       if (error || !data) {
         const rawMsg = error?.message || 'Gagal membuat dompet uji coba.';
@@ -499,23 +594,63 @@ export async function callTrialSupabase<TData = unknown>(
     }
 
     case 'wallet.update_meta': {
+      const actor = { userId: user.user_id, familyRole: user.family_role };
       const walletId = String(payload.wallet_id || '').trim();
       const name = String(payload.name || '').trim();
       if (!walletId || !name) return err('ERR_VALIDATION', 'ID dan nama dompet wajib diisi.');
-      const { data, error } = await supabase
+      const existingWallets = await loadTrialWallets(familyId);
+      const targetWallet = existingWallets.find((w) => w.wallet_id === walletId);
+      if (targetWallet && !canActorWriteWallet(targetWallet, actor)) {
+        return err('FORBIDDEN', 'Dompet ini berstatus hanya-lihat dan hanya dapat diubah oleh pemiliknya.');
+      }
+
+      const updatePatch: Record<string, unknown> = {
+        name,
+        updated_at: new Date().toISOString(),
+      };
+      if (payload.visibility !== undefined) {
+        const nextVis: WalletVisibility =
+          user.family_role === 'ANAK' ? 'PERSONAL' : normalizeWalletVisibility(payload.visibility);
+        // Hanya pemilik dompet yang boleh mengubah tingkat visibilitas dompetnya
+        if (!targetWallet || targetWallet.owner_user_id === user.user_id) {
+          updatePatch.visibility = nextVis;
+        }
+      }
+
+      let { data, error } = await supabase
         .from('trial_wallets')
-        .update({ name, updated_at: new Date().toISOString() })
+        .update(updatePatch)
         .eq('id', walletId)
         .eq('family_id', familyId)
         .select('*')
         .single();
+
+      if (error && /visibility/i.test(error.message || '')) {
+        delete updatePatch.visibility;
+        const retry = await supabase
+          .from('trial_wallets')
+          .update(updatePatch)
+          .eq('id', walletId)
+          .eq('family_id', familyId)
+          .select('*')
+          .single();
+        data = retry.data;
+        error = retry.error;
+      }
+
       if (error || !data) return err('ERR_DB', error?.message || 'Gagal memperbarui dompet.');
       return ok({ wallet: mapWallet(data as RawTrialWallet) } as unknown as TData);
     }
 
     case 'wallet.archive': {
+      const actor = { userId: user.user_id, familyRole: user.family_role };
       const walletId = String(payload.wallet_id || '').trim();
       if (!walletId) return err('ERR_VALIDATION', 'ID dompet wajib diisi.');
+      const existingWallets = await loadTrialWallets(familyId);
+      const targetWallet = existingWallets.find((w) => w.wallet_id === walletId);
+      if (targetWallet && !canActorWriteWallet(targetWallet, actor)) {
+        return err('FORBIDDEN', 'Dompet ini hanya dapat diarsipkan oleh pemiliknya.');
+      }
       const { data, error } = await supabase
         .from('trial_wallets')
         .update({ status: 'ARCHIVED', updated_at: new Date().toISOString() })
@@ -528,17 +663,23 @@ export async function callTrialSupabase<TData = unknown>(
     }
 
     case 'tx.list': {
+      const actor = { userId: user.user_id, familyRole: user.family_role };
       const includeArchived = Boolean(payload.include_archived);
-      const txs = await loadTrialTransactions(
-        familyId,
-        payload.month_key ? String(payload.month_key) : undefined,
-        includeArchived
-      );
-      await refreshTrialQuota();
+      const [rawWallets, rawTxs] = await Promise.all([
+        loadTrialWallets(familyId),
+        loadTrialTransactions(
+          familyId,
+          payload.month_key ? String(payload.month_key) : undefined,
+          includeArchived
+        ),
+        refreshTrialQuota(),
+      ]);
+      const txs = filterVisibleTransactionsForActor(rawTxs, rawWallets, actor);
       return ok({ transactions: txs } as unknown as TData);
     }
 
     case 'tx.create': {
+      const actor = { userId: user.user_id, familyRole: user.family_role };
       const txType = String(payload.tx_type || 'EXPENSE').toUpperCase();
       const walletId = String(payload.wallet_id || '').trim();
       const toWalletId = payload.to_wallet_id ? String(payload.to_wallet_id).trim() : null;
@@ -554,6 +695,12 @@ export async function callTrialSupabase<TData = unknown>(
       if (!walletId) return err('ERR_VALIDATION', 'Pilih dompet terlebih dahulu.');
       if (!Number.isFinite(amount) || amount <= 0) {
         return err('ERR_VALIDATION', 'Nominal transaksi harus lebih dari 0.');
+      }
+
+      const existingWallets = await loadTrialWallets(familyId);
+      const srcWallet = existingWallets.find((w) => w.wallet_id === walletId);
+      if (srcWallet && !canActorWriteWallet(srcWallet, actor)) {
+        return err('FORBIDDEN', 'Dompet ini berstatus hanya-lihat (TRANSPARENT/PERSONAL) milik pasangan.');
       }
 
       const cfg = await loadTrialConfig(familyId);
@@ -780,6 +927,13 @@ export async function callTrialSupabase<TData = unknown>(
       return ok({ summaries } as unknown as TData);
     }
 
+    case 'obligation.list':
+    case 'obligation.upsert':
+    case 'obligation.toggle_paid':
+    case 'obligation.delete': {
+      return handleTrialObligationAction<TData>(familyId, user.user_id, action, payload);
+    }
+
     case 'draft.list':
     case 'draft.create':
     case 'draft.approve':
@@ -819,8 +973,11 @@ export async function callTrialSupabase<TData = unknown>(
       };
 
       if (action === 'draft.list') {
+        const actor = { userId: user.user_id, familyRole: user.family_role };
+        const rawWallets = await loadTrialWallets(familyId);
         const statusFilter = String(payload.status || 'PENDING').toUpperCase();
-        const filtered = statusFilter === 'ALL' ? list : list.filter((d) => d.status === statusFilter);
+        const byStatus = statusFilter === 'ALL' ? list : list.filter((d) => d.status === statusFilter);
+        const filtered = filterVisibleDraftsForActor(byStatus as unknown as InboxDraftRecord[], rawWallets, actor);
         return ok({ drafts: filtered, migration_required: false } as unknown as TData);
       }
 

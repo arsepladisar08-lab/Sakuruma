@@ -5,14 +5,14 @@ import {
   buildWhatsAppInviteUrl,
   extractInviteCodeFromSearch,
   normalizeInviteCode,
-} from './inviteLink';
+} from './inviteLink.ts';
 
 // Polyfill minimal WebSocket untuk Node <22 agar @supabase/supabase-js tidak melempar saat import
 if (typeof (globalThis as Record<string, unknown>).WebSocket === 'undefined') {
   (globalThis as Record<string, unknown>).WebSocket = class DummyWebSocket {};
 }
 
-const { translateSupabaseAuthError } = await import('./supabaseClient');
+const { translateSupabaseAuthError } = await import('./supabaseClient.ts');
 
 test('inviteLink normalizes, extracts, and builds shareable family invite URLs accurately', () => {
   assert.equal(normalizeInviteCode('  skrm-a1b2c3  '), 'SKRM-A1B2C3');

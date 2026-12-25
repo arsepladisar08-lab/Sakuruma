@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import {
+  HONEST_PIN_BOUNDARY_NOTE,
   MAX_PIN_FAILURES,
   getPinFailureCount,
   getPinLockoutRemainingMs,
@@ -354,6 +355,9 @@ export function PinLockScreen({
               </button>
             )
           )}
+          <p className="mt-2 max-w-[320px] text-center text-[11px] leading-relaxed text-muted">
+            {HONEST_PIN_BOUNDARY_NOTE}
+          </p>
         </div>
       </main>
     </div>

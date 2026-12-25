@@ -1,5 +1,7 @@
-import { supabase } from './supabaseClient';
-import { callGas, isGasSuccess } from './gasClient';
+import { supabase } from './supabaseClient.ts';
+import { callGas, getActiveStorageMode, isGasSuccess } from './gasClient.ts';
+import { prepareScrapbookPayloadForDrive, pickNewerScrapbookState } from './driveMemoryPayload.ts';
+import type { StorageMode } from '../types/contract';
 
 export interface LoveMilestone {
   id: string;
@@ -107,54 +109,110 @@ export async function backupBerduaPhotoToDrive(
 }
 
 /**
- * Memuat scrapbook & foto Halaman Berdua dari Supabase agar otomatis sinkron antara Suami & Istri.
+ * TAHAP 7.1 — Memuat scrapbook & catatan syukur Halaman Berdua.
+ * Pada mode Google Drive (BYO_OAUTH_DRIVE), membaca langsung dari tab COUPLE_MEMORIES
+ * di Spreadsheet Google Drive keluarga (terbaca oleh Suami & Istri), dengan fallback
+ * aman ke salinan lama Supabase bila belum dimigrasi.
  */
 export async function fetchBerduaScrapbookFromCloud(
-  familyId: string
+  familyId: string,
+  storageMode?: StorageMode
 ): Promise<Partial<BerduaScrapbookState> | null> {
   if (!familyId || familyId.startsWith('fam_harmoni')) return null;
-  try {
-    const { data, error } = await supabase
-      .from('family_berdua_scrapbook')
-      .select('scrapbook_json, updated_at')
-      .eq('family_id', familyId)
-      .maybeSingle();
-    if (error || !data || !data.scrapbook_json) return null;
-    return {
-      ...(data.scrapbook_json as Partial<BerduaScrapbookState>),
-      updatedAt: data.updated_at || undefined,
-    };
-  } catch {
-    return null;
+  const effectiveMode = storageMode || getActiveStorageMode();
+
+  let driveState: Partial<BerduaScrapbookState> | null = null;
+  if (effectiveMode === 'BYO_OAUTH_DRIVE') {
+    try {
+      const res = await callGas<{
+        record?: { payload?: Partial<BerduaScrapbookState> | null; updated_at?: string } | null;
+      }>('couple.memory_read', {
+        record_type: 'BERDUA_SCRAPBOOK',
+        record_key: 'default',
+      });
+      if (isGasSuccess(res) && res.data?.record?.payload) {
+        driveState = {
+          ...res.data.record.payload,
+          updatedAt: res.data.record.updated_at || res.data.record.payload.updatedAt,
+        };
+      }
+    } catch {
+      // Lanjut fallback baca salinan lama Supabase agar data lama tetap tampil
+    }
   }
+
+  let supabaseState: Partial<BerduaScrapbookState> | null = null;
+  if (!driveState || effectiveMode !== 'BYO_OAUTH_DRIVE') {
+    try {
+      const { data, error } = await supabase
+        .from('family_berdua_scrapbook')
+        .select('scrapbook_json, updated_at')
+        .eq('family_id', familyId)
+        .maybeSingle();
+      if (!error && data && data.scrapbook_json) {
+        supabaseState = {
+          ...(data.scrapbook_json as Partial<BerduaScrapbookState>),
+          updatedAt: data.updated_at || undefined,
+        };
+      }
+    } catch {
+      // Abaikan kegagalan jaringan
+    }
+  }
+
+  return pickNewerScrapbookState(driveState, supabaseState);
 }
 
 /**
- * Menyimpan scrapbook & foto Halaman Berdua ke Supabase (upsert per family_id).
+ * TAHAP 7.1 — Menyimpan scrapbook & catatan syukur Halaman Berdua.
+ * - Mode Google Drive (BYO_OAUTH_DRIVE): menulis ke tab COUPLE_MEMORIES di Spreadsheet
+ *   keluarga (terbaca kedua pasangan) tanpa menghapus salinan lama Supabase secara otomatis.
+ * - Mode Trial: menulis ke tabel Supabase `family_berdua_scrapbook`.
  */
 export async function saveBerduaScrapbookToCloud(
   familyId: string,
   userId: string | undefined,
-  state: BerduaScrapbookState
-): Promise<{ ok: boolean; error?: string }> {
+  state: BerduaScrapbookState,
+  storageMode?: StorageMode
+): Promise<{ ok: boolean; source?: 'GOOGLE_DRIVE' | 'SUPABASE'; error?: string }> {
   if (!familyId || familyId.startsWith('fam_harmoni')) {
     return { ok: false, error: 'Mode lokal/simulasi' };
   }
+  const effectiveMode = storageMode || getActiveStorageMode();
+  const stamped: BerduaScrapbookState = {
+    ...state,
+    updatedAt: new Date().toISOString(),
+  };
+
+  if (effectiveMode === 'BYO_OAUTH_DRIVE') {
+    try {
+      const drivePayload = prepareScrapbookPayloadForDrive(stamped);
+      const res = await callGas('couple.memory_write', {
+        record_type: 'BERDUA_SCRAPBOOK',
+        record_key: 'default',
+        data: drivePayload,
+      });
+      if (isGasSuccess(res)) {
+        return { ok: true, source: 'GOOGLE_DRIVE' };
+      }
+      return { ok: false, error: res.message || 'Gagal menyimpan ke Google Drive.' };
+    } catch {
+      return { ok: false, error: 'Koneksi penyimpanan Google Drive terputus.' };
+    }
+  }
+
   try {
     const payload = {
       family_id: familyId,
-      scrapbook_json: {
-        ...state,
-        updatedAt: new Date().toISOString(),
-      },
+      scrapbook_json: stamped,
       updated_by: userId || null,
-      updated_at: new Date().toISOString(),
+      updated_at: stamped.updatedAt,
     };
     const { error } = await supabase
       .from('family_berdua_scrapbook')
       .upsert(payload, { onConflict: 'family_id' });
     if (error) return { ok: false, error: error.message };
-    return { ok: true };
+    return { ok: true, source: 'SUPABASE' };
   } catch {
     return { ok: false, error: 'Koneksi sinkronisasi cloud terputus.' };
   }

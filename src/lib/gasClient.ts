@@ -19,16 +19,34 @@ import type {
   UserProfile,
   WalletRecord,
 } from '../types/contract';
-import { getCurrentMonthKey, newIdempotencyKey } from './format';
+import { getCurrentMonthKey, newIdempotencyKey } from './format.ts';
 import type { DailyDaySnapshot, FamilyDailyStateData } from '../types/family';
-import { getLocalDateKey, pickDailyPromptByDate } from '../data/familyPrompts';
-import { callTrialSupabase } from './trialAdapter';
-import { callDriveOAuthProxy } from './driveOAuthAdapter';
+import { getLocalDateKey, pickDailyPromptByDate } from '../data/familyPrompts.ts';
+import { callTrialSupabase } from './trialAdapter.ts';
+import { callDriveOAuthProxy } from './driveOAuthAdapter.ts';
+import { handleLocalObligationAction } from './obligationsAndSinkingFund.ts';
+import {
+  enqueueOfflineTransaction,
+  flushOfflineTxQueue,
+  isTransientNetworkFailure,
+  readOfflineTxQueue,
+  type OfflineFlushSummary,
+} from './offlineTxQueue.ts';
+import {
+  canActorWriteWallet,
+  computePartnerPersonalAllocation,
+  filterVisibleDraftsForActor,
+  filterVisibleTransactionsForActor,
+  filterVisibleWalletsForActor,
+  normalizeWalletVisibility,
+} from './walletVisibility.ts';
 
 const SESSION_KEY = 'sakuruma_session_token';
 const REQUEST_TIMEOUT_MS = 20000;
 
-const DEFAULT_GAS_API_URL = (import.meta.env.VITE_GAS_API_URL || '').trim();
+const DEFAULT_GAS_API_URL = (
+  (typeof import.meta.env !== 'undefined' ? import.meta.env.VITE_GAS_API_URL : '') || ''
+).trim();
 const BYO_GAS_URL_KEY = 'sakuruma_byo_gas_url_v1';
 const STORAGE_MODE_KEY = 'sakuruma_storage_mode_v1';
 let activeStorageMode: StorageMode = (() => {
@@ -40,6 +58,10 @@ let activeStorageMode: StorageMode = (() => {
     return 'TRIAL';
   }
 })();
+
+export function getActiveStorageMode(): StorageMode {
+  return activeStorageMode;
+}
 
 export function setActiveStorageMode(mode: StorageMode): void {
   const changed = activeStorageMode !== mode;
@@ -80,8 +102,12 @@ export function setActiveGasApiUrl(url: string | null): void {
   if (changed) invalidateGasCache();
 }
 
-export const IS_SIMULATION_MODE = !import.meta.env.PROD && DEFAULT_GAS_API_URL.length === 0;
-export const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
+export const IS_SIMULATION_MODE =
+  !(typeof import.meta.env !== 'undefined' && Boolean(import.meta.env.PROD)) &&
+  DEFAULT_GAS_API_URL.length === 0;
+export const GOOGLE_CLIENT_ID = (
+  (typeof import.meta.env !== 'undefined' ? import.meta.env.VITE_GOOGLE_CLIENT_ID : '') || ''
+).trim();
 
 let memoryToken: string | null = null;
 let onSessionExpiredHandler: (() => void) | null = null;
@@ -150,6 +176,8 @@ const READ_CACHE_ACTIONS = new Set<GasAction>([
   'family.daily_state',
   'family.favorites_get',
   'draft.list',
+  'obligation.list',
+  'couple.memory_read',
 ]);
 
 const MUTATION_ACTIONS = new Set<GasAction>([
@@ -173,6 +201,10 @@ const MUTATION_ACTIONS = new Set<GasAction>([
   'draft.create',
   'draft.approve',
   'draft.ignore',
+  'obligation.upsert',
+  'obligation.toggle_paid',
+  'obligation.delete',
+  'couple.memory_write',
 ]);
 
 interface CacheEntry<T = unknown> {
@@ -313,13 +345,69 @@ export function primeCacheFromDashboardSummary(
 export function isGasSuccess<T>(
   res: GasResponseEnvelope<T>
 ): res is GasResponseEnvelope<T> & { status: 'success'; data: T } {
-  return res.status === 'success' && (res.code === 'OK' || res.code === 'IDEMPOTENT_REPLAY');
+  return (
+    res.status === 'success' &&
+    (res.code === 'OK' || res.code === 'IDEMPOTENT_REPLAY' || res.code === 'QUEUED_OFFLINE')
+  );
+}
+
+function buildQueuedOfflineResponse<TData>(
+  payloadObj: Record<string, unknown>,
+  idempotencyKey?: string | null
+): GasResponseEnvelope<TData> {
+  const item = enqueueOfflineTransaction({
+    idempotencyKey,
+    payload: payloadObj,
+  });
+  return {
+    status: 'success',
+    code: 'QUEUED_OFFLINE',
+    message:
+      'Sinyal sedang terputus — transaksi disimpan di antrean offline dan otomatis terkirim saat koneksi kembali.',
+    data: {
+      queued_offline: true,
+      idempotency_key: item.idempotencyKey,
+    } as unknown as TData,
+  };
+}
+
+let flushInFlightPromise: Promise<OfflineFlushSummary> | null = null;
+
+export async function flushPendingOfflineTransactions(): Promise<OfflineFlushSummary> {
+  if (flushInFlightPromise) return flushInFlightPromise;
+  flushInFlightPromise = flushOfflineTxQueue(async (payload, idempotencyKey) => {
+    return callGas('tx.create', payload, {
+      idempotencyKey,
+      skipOfflineQueue: true,
+    });
+  })
+    .then((result) => {
+      if (result.sent + result.replayed > 0) invalidateGasCache();
+      return result;
+    })
+    .finally(() => {
+      flushInFlightPromise = null;
+    });
+  return flushInFlightPromise;
+}
+
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('online', () => {
+    if (readOfflineTxQueue().length > 0) {
+      void flushPendingOfflineTransactions();
+    }
+  });
 }
 
 export async function callGas<TData = unknown, TPayload = Record<string, unknown>>(
   action: GasAction,
   payload: TPayload = {} as TPayload,
-  options?: { idempotencyKey?: string | null; pin?: string | null; forceRefresh?: boolean }
+  options?: {
+    idempotencyKey?: string | null;
+    pin?: string | null;
+    forceRefresh?: boolean;
+    skipOfflineQueue?: boolean;
+  }
 ): Promise<GasResponseEnvelope<TData>> {
   const token = getSessionToken();
   const payloadObj = (payload || {}) as Record<string, unknown>;
@@ -381,6 +469,17 @@ export async function callGas<TData = unknown, TPayload = Record<string, unknown
       return simRes;
     }
 
+    // Mode offline-first untuk tx.create: jika browser offline, langsung simpan ke antrean dengan idempotencyKey yang sama
+    if (
+      action === 'tx.create' &&
+      !options?.skipOfflineQueue &&
+      isLiveRemote &&
+      typeof navigator !== 'undefined' &&
+      navigator.onLine === false
+    ) {
+      return buildQueuedOfflineResponse<TData>(payloadObj, options?.idempotencyKey);
+    }
+
     // Jalur 0: Mode 1-Klik Google Drive (BYO_OAUTH_DRIVE) -> lewat Supabase Edge Function google-drive-proxy
     if (isSupabaseJwt && activeStorageMode === 'BYO_OAUTH_DRIVE') {
       const driveRes = await callDriveOAuthProxy<TData>(action, payloadObj, options);
@@ -395,6 +494,12 @@ export async function callGas<TData = unknown, TPayload = Record<string, unknown
         } else if (MUTATION_ACTIONS.has(action)) {
           invalidateGasCache();
         }
+      } else if (
+        action === 'tx.create' &&
+        !options?.skipOfflineQueue &&
+        isTransientNetworkFailure(driveRes)
+      ) {
+        return buildQueuedOfflineResponse<TData>(payloadObj, options?.idempotencyKey);
       } else if (isRead && isSheetsQuotaResponse(driveRes)) {
         quotaCooldownUntil = Date.now() + QUOTA_COOLDOWN_MS;
         const staleData = getCachedGas<TData>(action, payloadObj);
@@ -422,13 +527,19 @@ export async function callGas<TData = unknown, TPayload = Record<string, unknown
         } else if (MUTATION_ACTIONS.has(action)) {
           invalidateGasCache();
         }
+      } else if (
+        action === 'tx.create' &&
+        !options?.skipOfflineQueue &&
+        isTransientNetworkFailure(trialRes)
+      ) {
+        return buildQueuedOfflineResponse<TData>(payloadObj, options?.idempotencyKey);
       }
       return trialRes;
     }
 
     // Jalur 2: Mode BYO_SHEETS atau GAS klasik -> wajib punya URL Apps Script
     if (activeGasUrl.length === 0) {
-      if (import.meta.env.PROD) {
+      if (typeof import.meta.env !== 'undefined' && import.meta.env.PROD) {
         return {
           status: 'error',
           code: 'ERR_CONFIG_MISSING',
@@ -503,11 +614,22 @@ export async function callGas<TData = unknown, TPayload = Record<string, unknown
         } else if (MUTATION_ACTIONS.has(action)) {
           invalidateGasCache();
         }
+      } else if (
+        action.startsWith('obligation.') &&
+        (parsed.code === 'ERR_UNKNOWN_ACTION' || parsed.code === 'ERR_UNSUPPORTED')
+      ) {
+        // Fallback ramah jika Apps Script (code.gs) pengguna belum diperbarui untuk aksi obligation.*
+        const localRes = handleLocalObligationAction<TData>(`sheets_${activeGasUrl}`, action, payloadObj);
+        if (isGasSuccess(localRes) && isRead) setCachedGas(action, payloadObj, localRes.data);
+        return localRes;
       }
 
       return parsed;
     } catch (err) {
       const isAbort = err instanceof DOMException && err.name === 'AbortError';
+      if (action === 'tx.create' && !options?.skipOfflineQueue) {
+        return buildQueuedOfflineResponse<TData>(payloadObj, options?.idempotencyKey);
+      }
       return {
         status: 'error',
         code: isAbort ? 'ERR_LOCK_TIMEOUT' : 'ERR_NETWORK', // ERR_LOCK_TIMEOUT dipertahankan demi kontrak GASLY (VERIFY.md RECOVERY_U08)
@@ -992,12 +1114,20 @@ async function runLocalSimulation<TData>(
   }
 
   const isChildActor = actor.family_role === 'ANAK';
+  const simActorCtx = { userId: actor.user_id, familyRole: actor.family_role };
 
   if (action === 'wallet.list') {
+    const activeAll = simState.wallets.filter((w) => w.status === 'ACTIVE');
+    const wallets = filterVisibleWalletsForActor(activeAll, simActorCtx);
+    const partnerPersonalAllocation = computePartnerPersonalAllocation(
+      activeAll,
+      simState.transactions,
+      simActorCtx,
+      String(payload.month_key || SIM_MONTH)
+    );
     return ok({
-      wallets: simState.wallets.filter(
-        (w) => w.status === 'ACTIVE' && (!isChildActor || w.owner_user_id === actor.user_id)
-      ),
+      wallets,
+      partner_personal_allocation: partnerPersonalAllocation,
     } as TData);
   }
 
@@ -1005,10 +1135,18 @@ async function runLocalSimulation<TData>(
     const cleanName = String(payload.name || '').trim();
     if (!cleanName) return fail('ERR_VALIDATION', 'Nama dompet wajib diisi.');
     const initial = Math.max(0, Math.round(Number(payload.initial_balance || 0)));
+    const vis = isChildActor
+      ? 'PERSONAL'
+      : normalizeWalletVisibility(payload.visibility ?? payload.ownership_type);
     const newWallet: WalletRecord = {
       wallet_id: `wal_${newIdempotencyKey().slice(0, 8)}`,
       name: cleanName,
-      ownership_type: isChildActor ? 'PERSONAL' : payload.ownership_type === 'PERSONAL' ? 'PERSONAL' : 'SHARED',
+      ownership_type: isChildActor
+        ? 'PERSONAL'
+        : payload.ownership_type === 'PERSONAL' || vis === 'PERSONAL'
+        ? 'PERSONAL'
+        : 'SHARED',
+      visibility: vis,
       owner_user_id: actor.user_id,
       currency: 'IDR',
       initial_balance: initial,
@@ -1024,9 +1162,15 @@ async function runLocalSimulation<TData>(
   if (action === 'wallet.update_meta') {
     const w = simState.wallets.find((x) => x.wallet_id === payload.wallet_id);
     if (!w) return fail('ERR_NOT_FOUND', 'Dompet tidak ditemukan.');
+    if (!canActorWriteWallet(w, simActorCtx)) {
+      return fail('FORBIDDEN', 'Dompet ini hanya dapat dilihat. Hanya pemilik dompet yang dapat mengubahnya.');
+    }
     if (typeof payload.name === 'string' && payload.name.trim()) w.name = payload.name.trim();
     if (payload.ownership_type === 'SHARED' || payload.ownership_type === 'PERSONAL') {
       w.ownership_type = payload.ownership_type;
+    }
+    if (typeof payload.visibility === 'string') {
+      w.visibility = isChildActor ? 'PERSONAL' : normalizeWalletVisibility(payload.visibility);
     }
     w.updated_at = new Date().toISOString();
     return ok({ wallet: w } as TData, 'Info dompet diperbarui.');
@@ -1038,6 +1182,9 @@ async function runLocalSimulation<TData>(
     if (pinErr) return pinErr as GasResponseEnvelope<TData>;
     const w = simState.wallets.find((x) => x.wallet_id === payload.wallet_id);
     if (!w) return fail('ERR_NOT_FOUND', 'Dompet tidak ditemukan.');
+    if (!canActorWriteWallet(w, simActorCtx)) {
+      return fail('FORBIDDEN', 'Hanya pemilik dompet yang dapat mengarsipkan dompet ini.');
+    }
     w.status = 'ARCHIVED';
     w.updated_at = new Date().toISOString();
     return ok({ wallet: w } as TData, 'Dompet diarsipkan.');
@@ -1057,15 +1204,17 @@ async function runLocalSimulation<TData>(
   if (action === 'tx.list') {
     const monthKey = String(payload.month_key || SIM_MONTH);
     const includeArchived = Boolean(payload.include_archived);
-    const list = simState.transactions
-      .filter(
+    const visibleTxs = filterVisibleTransactionsForActor(
+      simState.transactions.filter(
         (t) =>
           t.month_key === monthKey &&
           (includeArchived || !t.is_archived) &&
           (!isChildActor || t.created_by === actor.user_id)
-      )
-      .sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
-    return ok({ transactions: list } as TData);
+      ),
+      simState.wallets,
+      simActorCtx
+    ).sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
+    return ok({ transactions: visibleTxs } as TData);
   }
 
   if (action === 'tx.create') {
@@ -1081,6 +1230,9 @@ async function runLocalSimulation<TData>(
 
     const src = simState.wallets.find((w) => w.wallet_id === payload.wallet_id && w.status === 'ACTIVE');
     if (!src) return fail('ERR_NOT_FOUND', 'Dompet sumber tidak ditemukan.');
+    if (!canActorWriteWallet(src, simActorCtx)) {
+      return fail('FORBIDDEN', 'Dompet sumber hanya bisa dilihat oleh pasangan; transaksi tidak diizinkan.');
+    }
 
     // DELTA_LOCK_ONLY simulation
     if (txType === 'INCOME') {
@@ -1091,6 +1243,9 @@ async function runLocalSimulation<TData>(
       const dst = simState.wallets.find((w) => w.wallet_id === payload.to_wallet_id && w.status === 'ACTIVE');
       if (!dst || dst.wallet_id === src.wallet_id) {
         return fail('ERR_VALIDATION', 'Pilih dompet tujuan yang berbeda.');
+      }
+      if (!canActorWriteWallet(dst, simActorCtx)) {
+        return fail('FORBIDDEN', 'Dompet tujuan tidak menerima transaksi dari akun ini.');
       }
       src.current_balance -= amount;
       dst.current_balance += amount;
@@ -1351,8 +1506,19 @@ async function runLocalSimulation<TData>(
 
   if (action === 'dashboard.summary') {
     const monthKey = String(payload.month_key || SIM_MONTH);
-    const activeWallets = simState.wallets.filter((w) => w.status === 'ACTIVE');
-    const monthTxs = simState.transactions.filter((t) => t.month_key === monthKey && !t.is_archived);
+    const allActiveWallets = simState.wallets.filter((w) => w.status === 'ACTIVE');
+    const activeWallets = filterVisibleWalletsForActor(allActiveWallets, simActorCtx);
+    const partnerPersonalAllocation = computePartnerPersonalAllocation(
+      allActiveWallets,
+      simState.transactions,
+      simActorCtx,
+      monthKey
+    );
+    const monthTxs = filterVisibleTransactionsForActor(
+      simState.transactions.filter((t) => t.month_key === monthKey && !t.is_archived),
+      simState.wallets,
+      simActorCtx
+    );
     const totalIncome = monthTxs.filter((t) => t.tx_type === 'INCOME').reduce((s, t) => s + t.amount, 0);
     const totalExpense = monthTxs.filter((t) => t.tx_type === 'EXPENSE').reduce((s, t) => s + t.amount, 0);
     const totalActiveBalance = activeWallets.reduce((s, w) => s + w.current_balance, 0);
@@ -1388,6 +1554,7 @@ async function runLocalSimulation<TData>(
       total_budget_spent: totalBudgetSpent,
       total_budget_remaining: totalBudgetLimit - totalBudgetSpent,
       wallets: activeWallets,
+      partner_personal_allocation: partnerPersonalAllocation,
       budgets: budgetRows,
       goals: simState.goals.filter((g) => g.status !== 'ARCHIVED'),
       recent_transactions: monthTxs.slice(0, 8),
@@ -1615,9 +1782,11 @@ async function runLocalSimulation<TData>(
 
   if (action === 'draft.list') {
     const st = String(payload.status || 'PENDING').toUpperCase();
-    const list = simState.inboxDrafts
-      .filter((d) => st === 'ALL' || d.status === st)
-      .sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
+    const list = filterVisibleDraftsForActor(
+      simState.inboxDrafts.filter((d) => st === 'ALL' || d.status === st),
+      simState.wallets,
+      simActorCtx
+    ).sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
     return ok({ drafts: list, migration_required: false } as TData);
   }
 
@@ -1652,6 +1821,15 @@ async function runLocalSimulation<TData>(
     if (!target) return fail('ERR_NOT_FOUND', 'Draft transaksi tidak ditemukan.');
     target.status = 'IGNORED';
     return ok({ draft_id: id, status: 'IGNORED' } as TData);
+  }
+
+  if (
+    action === 'obligation.list' ||
+    action === 'obligation.upsert' ||
+    action === 'obligation.toggle_paid' ||
+    action === 'obligation.delete'
+  ) {
+    return handleLocalObligationAction<TData>('sim_sandbox', action, payload);
   }
 
   return fail('ERR_UNKNOWN_ACTION', `Action tidak dikenal: ${action}`);

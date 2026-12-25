@@ -12,6 +12,18 @@ import {
   GoogleTokenRevokedError,
   refreshGoogleAccessToken,
 } from '../_shared/crypto.ts';
+import { handleDriveObligationAction } from './obligations.ts';
+import { handleCoupleDriveMemoryAction } from './coupleDriveSync.ts';
+import {
+  canDriveActorReadWallet,
+  canDriveActorWriteWallet,
+  computeDrivePartnerPersonalAllocation,
+  filterDriveTransactionsForActor,
+  filterDriveWalletsForActor,
+  normalizeDriveVisibility,
+  type DriveTxItem,
+  type DriveWalletItem,
+} from './visibility.ts';
 
 function okEnv(data: unknown, code = 'OK', message = 'OK') {
   return jsonResp({
@@ -431,23 +443,22 @@ Deno.serve(async (req) => {
     const accessToken = await getCachedGoogleAccessToken(prof.family_id, { refreshToken, clientId, clientSecret });
     const ssId = conn.spreadsheet_id;
 
-    const mapWallets = (wRows: Record<string, string>[]) =>
-      wRows
-        .map((w) => ({
-          wallet_id: w.wallet_id,
-          name: w.name,
-          ownership_type: w.ownership_type === 'PERSONAL' ? 'PERSONAL' : 'SHARED',
-          owner_user_id: w.owner_user_id || uid,
-          currency: 'IDR' as const,
-          initial_balance: parseSheetNumber(w.initial_balance),
-          current_balance: parseSheetNumber(w.current_balance),
-          status: w.status === 'ARCHIVED' ? 'ARCHIVED' : 'ACTIVE',
-          created_at: w.created_at || new Date().toISOString(),
-          updated_at: w.updated_at || new Date().toISOString(),
-        }))
-        .filter((w) => !isChild || w.owner_user_id === uid);
+    const mapAllWallets = (wRows: Record<string, string>[]): DriveWalletItem[] =>
+      wRows.map((w) => ({
+        wallet_id: w.wallet_id,
+        name: w.name,
+        ownership_type: w.ownership_type === 'PERSONAL' ? 'PERSONAL' : 'SHARED',
+        visibility: normalizeDriveVisibility(w.visibility),
+        owner_user_id: w.owner_user_id || uid,
+        currency: 'IDR' as const,
+        initial_balance: parseSheetNumber(w.initial_balance),
+        current_balance: parseSheetNumber(w.current_balance),
+        status: w.status === 'ARCHIVED' ? 'ARCHIVED' : 'ACTIVE',
+        created_at: w.created_at || new Date().toISOString(),
+        updated_at: w.updated_at || new Date().toISOString(),
+      }));
 
-    const mapTransactions = (tRows: Record<string, string>[]) =>
+    const mapAllTransactions = (tRows: Record<string, string>[]): DriveTxItem[] =>
       tRows
         .map((t) => ({
           tx_id: t.tx_id,
@@ -470,7 +481,6 @@ Deno.serve(async (req) => {
           archived_at: t.archived_at || null,
           archived_by: null,
         }))
-        .filter((t) => !isChild || t.created_by === uid)
         .sort((a, b) => (b.occurred_at || '').localeCompare(a.occurred_at || ''));
 
     const mapCategories = (cRows: Record<string, string>[]) =>
@@ -515,16 +525,20 @@ Deno.serve(async (req) => {
     const loadAll = async () => {
       // 1 SINGLE Google Sheets Read request (values:batchGet) untuk 5 tab sekaligus!
       const batch = await batchReadSheets(accessToken, ssId, [
-        'WALLETS!A:J',
+        'WALLETS!A:K',
         'TRANSACTIONS!A:R',
         'CATEGORIES!A:E',
         'BUDGETS!A:C',
         'GOALS!A:J',
       ]);
 
+      const allWallets = mapAllWallets(batch.get('WALLETS!A:K') || []);
+      const allTransactions = mapAllTransactions(batch.get('TRANSACTIONS!A:R') || []);
       return {
-        wallets: mapWallets(batch.get('WALLETS!A:J') || []),
-        transactions: mapTransactions(batch.get('TRANSACTIONS!A:R') || []),
+        allWallets,
+        allTransactions,
+        wallets: filterDriveWalletsForActor(allWallets, uid, isChild),
+        transactions: filterDriveTransactionsForActor(allTransactions, allWallets, uid, isChild),
         categories: mapCategories(batch.get('CATEGORIES!A:E') || []),
         budgets: mapBudgets(batch.get('BUDGETS!A:C') || []),
         goals: mapGoals(batch.get('GOALS!A:J') || []),
@@ -570,6 +584,13 @@ Deno.serve(async (req) => {
         });
       const totalLimit = budgets.reduce((s, b) => s + b.monthly_limit, 0);
       const totalSpent = budgets.reduce((s, b) => s + b.spent_amount, 0);
+      const partnerPersonalAllocation = computeDrivePartnerPersonalAllocation(
+        data.allWallets,
+        data.allTransactions,
+        uid,
+        isChild,
+        monthKey
+      );
       return {
         month_key: monthKey,
         total_active_balance: scopedWallets.reduce((s, w) => s + w.current_balance, 0),
@@ -583,6 +604,7 @@ Deno.serve(async (req) => {
         budgets,
         goals: data.goals.filter((g) => g.status !== 'ARCHIVED'),
         recent_transactions: scopedTx.slice(0, 12),
+        partner_personal_allocation: partnerPersonalAllocation,
       };
     };
 
@@ -623,28 +645,44 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'wallet.list') {
-      const wRows = await readSheet(accessToken, ssId, 'WALLETS!A:J');
-      return okEnv({ wallets: mapWallets(wRows) });
+      const batch = await batchReadSheets(accessToken, ssId, ['WALLETS!A:K', 'TRANSACTIONS!A:R']);
+      const allWallets = mapAllWallets(batch.get('WALLETS!A:K') || []);
+      const allTxs = mapAllTransactions(batch.get('TRANSACTIONS!A:R') || []);
+      return okEnv({
+        wallets: filterDriveWalletsForActor(allWallets, uid, isChild),
+        partner_personal_allocation: computeDrivePartnerPersonalAllocation(
+          allWallets,
+          allTxs,
+          uid,
+          isChild,
+          monthKey
+        ),
+      });
     }
 
     if (action === 'wallet.create') {
       const name = String(payload.name || '').trim();
       if (!name) return errEnv('ERR_VALIDATION', 'Nama dompet wajib diisi.');
+      const visibility = isChild
+        ? 'PERSONAL'
+        : normalizeDriveVisibility(payload.visibility ?? payload.ownership_type);
       const ownership = isChild
         ? 'PERSONAL'
-        : String(payload.ownership_type || 'SHARED').toUpperCase() === 'PERSONAL'
+        : String(payload.ownership_type || 'SHARED').toUpperCase() === 'PERSONAL' || visibility !== 'SHARED'
         ? 'PERSONAL'
         : 'SHARED';
       const initBal = Math.round(Number(payload.initial_balance || 0));
       const nowIso = new Date().toISOString();
       const wId = `w_${crypto.randomUUID().slice(0, 8)}`;
-      await appendRow(accessToken, ssId, 'WALLETS!A:J', [
-        wId, name, ownership, uid, 'IDR', initBal, initBal, 'ACTIVE', nowIso, nowIso,
+      // Pastikan header kolom K ('visibility') terpasang pada Sheet lama tanpa merusak kolom A:J
+      await updateRange(accessToken, ssId, 'WALLETS!K1:K1', [['visibility']]);
+      await appendRow(accessToken, ssId, 'WALLETS!A:K', [
+        wId, name, ownership, uid, 'IDR', initBal, initBal, 'ACTIVE', nowIso, nowIso, visibility,
       ]);
       return okEnv({
         wallet: {
-          wallet_id: wId, name, ownership_type: ownership, owner_user_id: uid,
-          currency: 'IDR', initial_balance: initBal, current_balance: initBal,
+          wallet_id: wId, name, ownership_type: ownership, visibility, is_read_only: false,
+          owner_user_id: uid, currency: 'IDR', initial_balance: initBal, current_balance: initBal,
           status: 'ACTIVE', created_at: nowIso, updated_at: nowIso,
         },
       });
@@ -653,26 +691,41 @@ Deno.serve(async (req) => {
     if (action === 'wallet.update_meta' || action === 'wallet.archive') {
       const walletId = String(payload.wallet_id || '').trim();
       if (!walletId) return errEnv('ERR_VALIDATION', 'ID dompet wajib diisi.');
-      const rawWallets = await readSheet(accessToken, ssId, 'WALLETS!A:J');
+      const rawWallets = await readSheet(accessToken, ssId, 'WALLETS!A:K');
       const idx = rawWallets.findIndex((w) => w.wallet_id === walletId);
       if (idx < 0) return errEnv('ERR_NOT_FOUND', 'Dompet tidak ditemukan.');
       const target = rawWallets[idx];
-      if (isChild && target.owner_user_id !== uid) {
-        return errEnv('FORBIDDEN', 'Anda hanya dapat mengubah dompet milik sendiri.');
+      const currentVisibility = normalizeDriveVisibility(target.visibility);
+      const targetOwner = target.owner_user_id || uid;
+      if (
+        !canDriveActorWriteWallet(
+          { owner_user_id: targetOwner, visibility: currentVisibility },
+          uid,
+          isChild
+        )
+      ) {
+        return errEnv('FORBIDDEN', 'Dompet ini berstatus hanya-lihat dan hanya dapat diubah oleh pemiliknya.');
       }
       const nowIso = new Date().toISOString();
       const nextName = action === 'wallet.update_meta' ? String(payload.name || '').trim() || target.name : target.name;
       const nextStatus = action === 'wallet.archive' ? 'ARCHIVED' : target.status || 'ACTIVE';
-      await updateRange(accessToken, ssId, `WALLETS!A${idx + 2}:J${idx + 2}`, [[
-        target.wallet_id, nextName, target.ownership_type || 'SHARED', target.owner_user_id || uid,
+      const nextVisibility =
+        action === 'wallet.update_meta' && payload.visibility !== undefined && targetOwner === uid
+          ? (isChild ? 'PERSONAL' : normalizeDriveVisibility(payload.visibility))
+          : currentVisibility;
+      await updateRange(accessToken, ssId, 'WALLETS!K1:K1', [['visibility']]);
+      await updateRange(accessToken, ssId, `WALLETS!A${idx + 2}:K${idx + 2}`, [[
+        target.wallet_id, nextName, target.ownership_type || 'SHARED', targetOwner,
         target.currency || 'IDR', parseSheetNumber(target.initial_balance), parseSheetNumber(target.current_balance),
-        nextStatus, target.created_at || nowIso, nowIso,
+        nextStatus, target.created_at || nowIso, nowIso, nextVisibility,
       ]]);
       return okEnv({
         wallet: {
           wallet_id: target.wallet_id, name: nextName,
           ownership_type: target.ownership_type === 'PERSONAL' ? 'PERSONAL' : 'SHARED',
-          owner_user_id: target.owner_user_id || uid, currency: 'IDR',
+          visibility: nextVisibility,
+          is_read_only: false,
+          owner_user_id: targetOwner, currency: 'IDR',
           initial_balance: parseSheetNumber(target.initial_balance),
           current_balance: parseSheetNumber(target.current_balance),
           status: nextStatus, created_at: target.created_at || nowIso, updated_at: nowIso,
@@ -681,9 +734,11 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'tx.list') {
-      const tRows = await readSheet(accessToken, ssId, 'TRANSACTIONS!A:R');
+      const batch = await batchReadSheets(accessToken, ssId, ['WALLETS!A:K', 'TRANSACTIONS!A:R']);
+      const allWallets = mapAllWallets(batch.get('WALLETS!A:K') || []);
+      const allTxs = mapAllTransactions(batch.get('TRANSACTIONS!A:R') || []);
       const includeArchived = Boolean(payload.include_archived);
-      const list = mapTransactions(tRows).filter(
+      const list = filterDriveTransactionsForActor(allTxs, allWallets, uid, isChild).filter(
         (t) =>
           (includeArchived || !t.is_archived) &&
           (!payload.month_key || t.month_key === String(payload.month_key))
@@ -705,22 +760,29 @@ Deno.serve(async (req) => {
       }
 
       // 1 SINGLE batchGet untuk TRANSACTIONS + WALLETS (+ GOALS jika perlu)
-      const neededRanges = ['TRANSACTIONS!A:R', 'WALLETS!A:J'];
+      const neededRanges = ['TRANSACTIONS!A:R', 'WALLETS!A:K'];
       if (goalId && (txType === 'GOAL_CONTRIBUTION' || txType === 'GOAL_WITHDRAWAL')) {
         neededRanges.push('GOALS!A:J');
       }
       const batch = await batchReadSheets(accessToken, ssId, neededRanges, true);
       if (idempotencyKey) {
-        const existingTxs = mapTransactions(batch.get('TRANSACTIONS!A:R') || []);
+        const existingTxs = mapAllTransactions(batch.get('TRANSACTIONS!A:R') || []);
         const dup = existingTxs.find((t) => t.idempotency_key === idempotencyKey);
         if (dup) return okEnv({ transaction: dup }, 'IDEMPOTENT_REPLAY', 'Transaksi sudah tercatat.');
       }
 
-      const rawWallets = batch.get('WALLETS!A:J') || [];
+      const rawWallets = batch.get('WALLETS!A:K') || [];
       const srcWallet = rawWallets.find((w) => w.wallet_id === walletId);
       if (!srcWallet) return errEnv('ERR_NOT_FOUND', 'Dompet sumber tidak ditemukan.');
-      if (isChild && srcWallet.owner_user_id !== uid) {
-        return errEnv('FORBIDDEN', 'Anda hanya dapat mencatat pada dompet pribadi milik sendiri.');
+      const srcVis = normalizeDriveVisibility(srcWallet.visibility);
+      if (
+        !canDriveActorWriteWallet(
+          { owner_user_id: srcWallet.owner_user_id || uid, visibility: srcVis },
+          uid,
+          isChild
+        )
+      ) {
+        return errEnv('FORBIDDEN', 'Dompet ini berstatus hanya-lihat (TRANSPARENT/PERSONAL) milik pasangan.');
       }
 
       const nowIso = new Date().toISOString();
@@ -792,15 +854,30 @@ Deno.serve(async (req) => {
       const archBatch = await batchReadSheets(
         accessToken,
         ssId,
-        ['TRANSACTIONS!A:R', 'WALLETS!A:J', 'GOALS!A:J'],
+        ['TRANSACTIONS!A:R', 'WALLETS!A:K', 'GOALS!A:J'],
         true
       );
       const rawTxs = archBatch.get('TRANSACTIONS!A:R') || [];
       const idx = rawTxs.findIndex((t) => t.tx_id === txId);
       if (idx < 0) return errEnv('ERR_NOT_FOUND', 'Transaksi tidak ditemukan.');
       const t = rawTxs[idx];
+      const rawWalletsArch = archBatch.get('WALLETS!A:K') || [];
+      const srcWalArch = rawWalletsArch.find((w) => w.wallet_id === t.wallet_id);
       if (isChild && t.created_by !== uid) {
         return errEnv('FORBIDDEN', 'Anda hanya dapat mengarsipkan transaksi milik sendiri.');
+      }
+      if (
+        srcWalArch &&
+        !canDriveActorWriteWallet(
+          {
+            owner_user_id: srcWalArch.owner_user_id || uid,
+            visibility: normalizeDriveVisibility(srcWalArch.visibility),
+          },
+          uid,
+          isChild
+        )
+      ) {
+        return errEnv('FORBIDDEN', 'Transaksi pada dompet hanya-lihat milik pasangan tidak dapat diubah.');
       }
       const alreadyArchived = String(t.is_archived || '').toUpperCase() === 'TRUE';
       const nowIso = new Date().toISOString();
@@ -812,7 +889,7 @@ Deno.serve(async (req) => {
         await updateRange(accessToken, ssId, `TRANSACTIONS!Q${idx + 2}:R${idx + 2}`, [['TRUE', nowIso]]);
 
         // Rollback saldo dompet
-        const rawWallets = archBatch.get('WALLETS!A:J') || [];
+        const rawWallets = rawWalletsArch;
         const updatedWallets = rawWallets.map((w) => {
           let bal = parseSheetNumber(w.current_balance);
           if (w.wallet_id === t.wallet_id) {
@@ -1052,8 +1129,14 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'draft.list') {
+      if (isChild) return okEnv({ drafts: [], migration_required: false });
       const statusFilter = String(payload.status || 'PENDING').toUpperCase();
-      const rawDrafts = await readOrInitInboxDrafts(accessToken, ssId);
+      const [rawDrafts, rawWallets] = await Promise.all([
+        readOrInitInboxDrafts(accessToken, ssId),
+        readSheet(accessToken, ssId, 'WALLETS!A:K'),
+      ]);
+      const allWallets = mapAllWallets(rawWallets);
+      const walletMap = new Map(allWallets.map((w) => [w.wallet_id, w]));
       const drafts = rawDrafts
         .map((r) => ({
           draft_id: r.draft_id || '',
@@ -1070,7 +1153,15 @@ Deno.serve(async (req) => {
           status: (r.status === 'APPROVED' || r.status === 'IGNORED' ? r.status : 'PENDING') as 'PENDING' | 'APPROVED' | 'IGNORED',
           created_at: r.created_at || new Date().toISOString(),
         }))
-        .filter((d) => d.draft_id && (statusFilter === 'ALL' || d.status === statusFilter))
+        .filter((d) => {
+          if (!d.draft_id) return false;
+          if (statusFilter !== 'ALL' && d.status !== statusFilter) return false;
+          if (d.detected_wallet_id) {
+            const w = walletMap.get(d.detected_wallet_id);
+            if (w && !canDriveActorReadWallet(w, uid, isChild)) return false;
+          }
+          return true;
+        })
         .sort((a, b) => (b.occurred_at || b.created_at).localeCompare(a.occurred_at || a.created_at));
       return okEnv({ drafts, migration_required: false });
     }
@@ -1175,9 +1266,22 @@ Deno.serve(async (req) => {
         return errEnv('ERR_VALIDATION', 'Dompet dan nominal wajib valid sebelum menyetujui draft.');
       }
 
-      const rawWallets = await readSheet(accessToken, ssId, 'WALLETS!A:J');
+      const rawWallets = await readSheet(accessToken, ssId, 'WALLETS!A:K');
       const wIdx = rawWallets.findIndex((w) => w.wallet_id === walletId);
       if (wIdx < 0) return errEnv('ERR_NOT_FOUND', 'Dompet sumber tidak ditemukan.');
+      const draftWal = rawWallets[wIdx];
+      if (
+        !canDriveActorWriteWallet(
+          {
+            owner_user_id: draftWal.owner_user_id || uid,
+            visibility: normalizeDriveVisibility(draftWal.visibility),
+          },
+          uid,
+          isChild
+        )
+      ) {
+        return errEnv('FORBIDDEN', 'Draft tidak dapat disahkan ke dompet hanya-lihat milik pasangan.');
+      }
 
       const nowIso = new Date().toISOString();
       const txId = `tx_${crypto.randomUUID().slice(0, 12)}`;
@@ -1498,6 +1602,39 @@ Deno.serve(async (req) => {
       }));
       return okEnv({ users });
     }
+
+    const obligationResp = await handleDriveObligationAction(action, payload, {
+      accessToken,
+      spreadsheetId: ssId,
+      readSheet,
+      appendRow,
+      updateRange,
+      sheetsApi,
+      okEnv,
+      errEnv,
+    });
+    if (obligationResp) return obligationResp;
+
+    const coupleMemoryResp = await handleCoupleDriveMemoryAction(
+      action,
+      payload,
+      {
+        userId: prof.id,
+        displayName: prof.display_name || 'Anggota',
+        familyRole: String(prof.family_role || 'KEPALA_KELUARGA'),
+      },
+      {
+        accessToken,
+        spreadsheetId: ssId,
+        readSheet,
+        appendRow,
+        updateRange,
+        sheetsApi,
+        okEnv,
+        errEnv,
+      }
+    );
+    if (coupleMemoryResp) return coupleMemoryResp;
 
     return errEnv('ERR_UNSUPPORTED', `Action ${action} belum didukung pada mode 1-Klik Google Drive.`);
   } catch (e) {

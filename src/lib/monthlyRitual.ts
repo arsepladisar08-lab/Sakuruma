@@ -1,4 +1,6 @@
-import { supabase } from './supabaseClient';
+import { supabase } from './supabaseClient.ts';
+import { callGas, getActiveStorageMode, isGasSuccess } from './gasClient.ts';
+import type { StorageMode } from '../types/contract';
 import type { LifePhase } from './journeyStore';
 
 export interface MonthlyRitualNote {
@@ -89,10 +91,43 @@ export function readLocalRitualNote(familyId: string, monthKey: string): Monthly
 
 export async function loadMonthlyRitualNote(
   familyId: string,
-  monthKey: string
+  monthKey: string,
+  storageMode?: StorageMode
 ): Promise<MonthlyRitualNote | null> {
   const local = readLocalRitualNote(familyId, monthKey);
-  if (!supabase || !familyId) return local;
+  if (!familyId) return local;
+  const effectiveMode = storageMode || getActiveStorageMode();
+
+  if (effectiveMode === 'BYO_OAUTH_DRIVE' && !familyId.startsWith('fam_harmoni')) {
+    try {
+      const res = await callGas<{
+        record?: { payload?: Partial<MonthlyRitualNote> | null; updated_at?: string } | null;
+      }>('couple.memory_read', {
+        record_type: 'MONTHLY_RITUAL',
+        record_key: monthKey,
+      });
+      if (isGasSuccess(res) && res.data?.record?.payload) {
+        const p = res.data.record.payload;
+        const note: MonthlyRitualNote = {
+          month_key: p.month_key || monthKey,
+          gratitude_note: p.gratitude_note || '',
+          adjustment_note: p.adjustment_note || '',
+          next_focus_note: p.next_focus_note || '',
+          updated_at: res.data.record.updated_at || p.updated_at || new Date().toISOString(),
+        };
+        try {
+          localStorage.setItem(ritualKey(familyId, monthKey), JSON.stringify(note));
+        } catch {
+          // ignore
+        }
+        return note;
+      }
+    } catch {
+      // Lanjut fallback baca salinan lama Supabase bila belum dimigrasi
+    }
+  }
+
+  if (!supabase) return local;
 
   try {
     const { data, error } = await supabase
@@ -126,7 +161,8 @@ export async function loadMonthlyRitualNote(
 export async function saveMonthlyRitualNote(
   familyId: string,
   userId: string,
-  note: Omit<MonthlyRitualNote, 'updated_at'>
+  note: Omit<MonthlyRitualNote, 'updated_at'>,
+  storageMode?: StorageMode
 ): Promise<MonthlyRitualNote> {
   const full: MonthlyRitualNote = {
     ...note,
@@ -138,6 +174,21 @@ export async function saveMonthlyRitualNote(
       localStorage.setItem(ritualKey(familyId, note.month_key), JSON.stringify(full));
     } catch {
       // ignore
+    }
+  }
+
+  const effectiveMode = storageMode || getActiveStorageMode();
+  if (effectiveMode === 'BYO_OAUTH_DRIVE' && familyId && !familyId.startsWith('fam_harmoni')) {
+    try {
+      await callGas('couple.memory_write', {
+        record_type: 'MONTHLY_RITUAL',
+        record_key: note.month_key,
+        data: full,
+      });
+      return full;
+    } catch {
+      // non-fatal, sudah tersimpan lokal
+      return full;
     }
   }
 

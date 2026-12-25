@@ -1,5 +1,5 @@
 // Native PWA Web Push & Notification Manager for Sakuruma (Zero-cost, no app store fees)
-import { IS_SUPABASE_ENABLED, supabase } from './supabaseClient';
+import { IS_SUPABASE_ENABLED, supabase } from './supabaseClient.ts';
 
 export interface NotificationStatusInfo {
   supported: boolean;
@@ -57,7 +57,9 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
 
 export async function getPwaNotificationStatus(): Promise<NotificationStatusInfo> {
   const supported = typeof window !== 'undefined' && 'Notification' in window && 'serviceWorker' in navigator;
-  const vapidKey = (import.meta.env.VITE_VAPID_PUBLIC_KEY || '').trim();
+  const vapidKey = (
+    (typeof import.meta.env !== 'undefined' ? import.meta.env.VITE_VAPID_PUBLIC_KEY : '') || ''
+  ).trim();
   if (!supported) {
     return { supported: false, permission: 'unsupported', hasPushSubscription: false, vapidConfigured: Boolean(vapidKey) };
   }
@@ -98,7 +100,9 @@ export async function enablePwaNotifications(familyId?: string | null): Promise<
   }
 
   let pushRegistered = false;
-  const vapidKey = (import.meta.env.VITE_VAPID_PUBLIC_KEY || '').trim();
+  const vapidKey = (
+    (typeof import.meta.env !== 'undefined' ? import.meta.env.VITE_VAPID_PUBLIC_KEY : '') || ''
+  ).trim();
 
   try {
     const reg = await navigator.serviceWorker.ready;

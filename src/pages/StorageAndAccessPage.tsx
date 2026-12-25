@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { formatDateTimeId, formatIdr } from '../lib/format';
 import { buildFamilyInviteUrl, buildWhatsAppInviteUrl } from '../lib/inviteLink';
-import { callGas, isGasSuccess, setActiveGasApiUrl } from '../lib/gasClient';
+import { callGas, getSessionToken, isDevSandboxToken, isGasSuccess, setActiveGasApiUrl } from '../lib/gasClient';
 import type { WalletRecord } from '../types/contract';
 import {
   disconnectGoogleDriveOAuth,
@@ -17,6 +17,7 @@ import { AdminGameTopicsPanel } from '../components/security/AdminGameTopicsPane
 import { SuperAdminLicensePanel } from '../components/security/SuperAdminLicensePanel';
 import { SmartIntegrationsCard } from '../components/integrations/SmartIntegrationsCard';
 import { LifePhaseAndLifetimePanel } from '../components/settings/LifePhaseAndLifetimePanel';
+import { DriveMemoryMigrationCard } from '../components/storage/DriveMemoryMigrationCard';
 import { getCachedGas } from '../lib/gasClient';
 import type { AppConfigData } from '../types/contract';
 import {
@@ -578,6 +579,17 @@ export default function StorageAndAccessPage() {
         </section>
       )}
 
+      {/* TAHAP 7.2: Migrasi 2 Langkah Aman (Salin & Verifikasi Berdua, Syukur & Ritual ke Google Drive) */}
+      {user?.family_id && user?.user_id && (
+        <DriveMemoryMigrationCard
+          familyId={user.family_id}
+          userId={user.user_id}
+          isDriveMode={storageMode === 'BYO_OAUTH_DRIVE' || storageMode === 'BYO_SHEETS'}
+          isSandbox={isDevSandboxToken(getSessionToken())}
+          showToast={showToast}
+        />
+      )}
+
       {/* Wizard Hubungkan Google Sheets & Drive Pribadi (Khusus Kepala Keluarga) */}
       {isHead && (
         <section className="card-surface flex flex-col gap-4 rounded-2xl border border-line bg-surface p-5">
@@ -588,8 +600,10 @@ export default function StorageAndAccessPage() {
                 <span>Hubungkan Google Sheets &amp; Drive Pribadi (Gratis Selamanya)</span>
               </h2>
               <p className="mt-1 text-xs leading-relaxed text-muted">
-                Data transaksi 100% tinggal di Google Sheets &amp; Drive milik Anda sendiri—tanpa batas
-                kuota dan tidak dapat dilihat siapa pun di luar keluarga Anda.
+                Data transaksi, dompet, anggaran, target, dan foto struk disimpan di Google Sheets &amp; Drive Anda sendiri.
+                Akun, keanggotaan rumah, status lisensi, serta salinan lama scrapbook/ritual (hingga dipindah &amp; disetujui
+                hapus oleh keluarga) dikelola lewat Supabase. Pemilik akun Google Drive tetap dapat membuka file Spreadsheet
+                secara langsung.
               </p>
             </div>
           </div>
@@ -662,6 +676,11 @@ export default function StorageAndAccessPage() {
                   <MatIcon name="download" size={18} className="text-accent" />
                   <span>Unduh CSV Data Uji Coba ({trialRows.length})</span>
                 </button>
+              )}
+              {trialRows.length > 0 && (
+                <p className="w-full text-[11px] text-muted">
+                  Ekspor CSV hanya menyertakan transaksi yang dapat dilihat oleh akun Anda sesuai pengaturan visibilitas dompet.
+                </p>
               )}
 
               {storageMode === 'BYO_SHEETS' && (

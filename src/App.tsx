@@ -1,8 +1,7 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { AppProvider, useApp } from './context/AppContext';
 import { AppShell } from './components/layout/AppShell';
-import { TransactionDrawer } from './components/tx/TransactionDrawer';
 import { PinLockScreen } from './components/security/PinLockScreen';
 import { VersionUpdateBanner } from './components/pwa/VersionUpdateBanner';
 import { LoginPage } from './pages/LoginPage';
@@ -13,8 +12,11 @@ import { EASE_PREMIUM } from './components/ui/MotionPrimitives';
 import { extractInviteCodeFromSearch, savePendingInviteCode } from './lib/inviteLink';
 import { captureReferralFromUrl } from './lib/lifetimeAndSyiar';
 
-// cloudflare_prod: Lazy-load secondary tabs & public landing page for optimal bundle splitting
+// cloudflare_prod: Lazy-load secondary tabs, TransactionDrawer, & public landing page for optimal bundle splitting
 const LandingPage = lazy(() => import('./pages/LandingPage'));
+const TransactionDrawer = lazy(() =>
+  import('./components/tx/TransactionDrawer').then((m) => ({ default: m.TransactionDrawer }))
+);
 const TransactionsPage = lazy(() => import('./pages/TransactionsPage'));
 const InboxDraftsPage = lazy(() => import('./pages/InboxDraftsPage'));
 const WalletsPage = lazy(() => import('./pages/WalletsPage'));
@@ -68,8 +70,15 @@ function TabFallback() {
 }
 
 function SakurumaRouter() {
-  const { user, authLoading, activeTab, pinLocked, pinSetupOpen, unlockWithPin, completePinSetup, skipPinSetup, logout, journey, journeyLoading } = useApp();
+  const { user, authLoading, activeTab, drawerOpen, pinLocked, pinSetupOpen, unlockWithPin, completePinSetup, skipPinSetup, logout, journey, journeyLoading } = useApp();
   const [showLogin, setShowLogin] = useState<boolean>(() => shouldBypassLandingInitially());
+  const [hasOpenedDrawer, setHasOpenedDrawer] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (drawerOpen && !hasOpenedDrawer) {
+      setHasOpenedDrawer(true);
+    }
+  }, [drawerOpen, hasOpenedDrawer]);
 
   if (authLoading) {
     return (
@@ -162,7 +171,11 @@ function SakurumaRouter() {
           </motion.div>
         </AnimatePresence>
       </Suspense>
-      <TransactionDrawer />
+      {(drawerOpen || hasOpenedDrawer) && (
+        <Suspense fallback={null}>
+          <TransactionDrawer />
+        </Suspense>
+      )}
       <VersionUpdateBanner />
       {pinSetupOpen && (
         <PinLockScreen

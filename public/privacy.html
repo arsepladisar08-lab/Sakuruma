@@ -22,34 +22,46 @@
     <main>
       <span class="badge">Sakuruma — Ruang Keuangan Serumah</span>
       <h1>Kebijakan Privasi</h1>
-      <p class="meta">Terakhir diperbarui: 10 Desember 2026</p>
+      <p class="meta">Terakhir diperbarui: 25 Desember 2026</p>
 
-      <p>Sakuruma menghormati privasi data keuangan keluarga Anda. Dokumen ini menjelaskan data apa yang dikumpulkan, bagaimana data digunakan, dan bagaimana Anda memegang kendali penuh atas data Anda.</p>
+      <p>Sakuruma menghormati privasi data keuangan keluarga Anda. Dokumen ini menjelaskan secara jujur pemisahan data yang tersimpan di <strong>Google Drive Anda sendiri</strong>, data akun &amp; layanan yang dikelola di <strong>Supabase</strong>, serta pemrosesan sementara pada fitur opsional <strong>Scan Struk AI (Google Gemini API)</strong>.</p>
 
-      <h2>1. Data Akun yang Kami Kumpulkan</h2>
+      <h2>1. Data yang Disimpan di Supabase (Akun, Lisensi &amp; Layanan Aplikasi)</h2>
+      <p>Sakuruma menggunakan <strong>Supabase</strong> (basis data PostgreSQL dengan perlindungan <em>Row Level Security</em>) untuk menjalankan akun dan layanan inti aplikasi. Data yang disimpan di Supabase meliputi:</p>
       <ul>
-        <li><strong>Identitas Login:</strong> Alamat email dan nama tampilan dari Google Sign-In atau pendaftaran email/kata sandi (dikelola melalui Supabase Auth).</li>
-        <li><strong>Keanggotaan Rumah:</strong> Nama rumah keluarga, peran anggota (Kepala Keluarga, Istri, Anak), dan kode undangan rumah.</li>
-        <li><strong>Mode Uji Coba (Opsional):</strong> Catatan transaksi uji coba (maksimal 100 transaksi) selama Anda belum menghubungkan Google Drive pribadi.</li>
+        <li><strong>Identitas Login &amp; Profil:</strong> Alamat email, nama tampilan, dan peran akun dari Google Sign-In atau pendaftaran email/kata sandi (dikelola melalui Supabase Auth).</li>
+        <li><strong>Keanggotaan Rumah, Lisensi &amp; Syiar:</strong> Nama rumah keluarga, peran anggota (Kepala Keluarga, Istri/Pasangan, Anak), kode undangan rumah, kode Syiar, status lisensi Lifetime, dan status pengajuan apresiasi Syiar.</li>
+        <li><strong>Progres Aplikasi &amp; Kuota Harian:</strong> Fase hidup, level/progres perjalanan (<em>journey</em>), kuota harian scan struk AI di sisi server, serta langganan notifikasi perangkat.</li>
+        <li><strong>Salinan Lama Scrapbook, Syukur &amp; Ritual:</strong> Untuk pengguna yang pernah menyimpan scrapbook Berdua, catatan syukur, atau ritual bulanan sebelum berpindah ke Google Drive, salinan lama tersebut <strong>masih tersimpan di Supabase</strong> sampai keluarga memindahkannya melalui fitur Salin &amp; Verifikasi 2 Langkah dan keluarga pemilik data menyetujui penghapusannya.</li>
+        <li><strong>Mode Uji Coba (Opsional):</strong> Catatan transaksi, dompet, anggaran, kewajiban bulanan, dan target uji coba (maksimal 100 transaksi aktif per rumah, ditegakkan di sisi server) selama Anda belum menghubungkan Google Drive pribadi.</li>
+        <li><strong>Koneksi Google Drive:</strong> Jika Anda memilih mode 1-Klik Google Drive, token penyegaran (<em>refresh token</em>) disimpan terenkripsi AES-256-GCM di server Supabase agar aplikasi dapat menulis dan membaca file Spreadsheet milik Anda untuk seluruh anggota serumah.</li>
       </ul>
 
-      <h2>2. Penggunaan Google API &amp; Scope <code>drive.file</code> (Limited Use)</h2>
-      <p>Saat Kepala Keluarga memilih opsi <strong>Hubungkan Google Drive (1-Klik)</strong>, Sakuruma hanya meminta izin non-sensitif <code>https://www.googleapis.com/auth/drive.file</code>:</p>
+      <h2>2. Data di Google Drive Sendiri &amp; Scope <code>drive.file</code> (Limited Use)</h2>
+      <p>Saat Kepala Keluarga memilih opsi <strong>Hubungkan Google Drive (1-Klik)</strong>, data transaksi, dompet, anggaran, kewajiban bulanan, target, foto struk, serta catatan Berdua, syukur, dan ritual bulanan (setelah aktif/dimigrasi) disimpan langsung di akun Google Drive milik Anda menggunakan izin non-sensitif <code>https://www.googleapis.com/auth/drive.file</code>:</p>
       <ul>
-        <li>Sakuruma <strong>hanya</strong> dapat membuat, membaca, dan memperbarui 1 folder kerja (<em>Sakuruma</em>), 1 file Google Sheets database keluarga, serta file foto struk yang dibuat langsung oleh Sakuruma.</li>
+        <li>Sakuruma <strong>hanya</strong> dapat membuat, membaca, dan memperbarui 1 folder kerja (<em>Sakuruma</em>), 1 file Google Sheets catatan keuangan &amp; kenangan keluarga (termasuk tab <code>COUPLE_MEMORIES</code>), serta file foto yang dibuat langsung oleh Sakuruma.</li>
         <li>Sakuruma <strong>tidak dapat melihat, membaca, mengubah, atau menghapus</strong> file maupun folder lain di Google Drive Anda.</li>
-        <li>Token penyegaran (<em>refresh token</em>) disimpan terenkripsi AES-256-GCM di server dan hanya digunakan untuk sinkronisasi catatan keuangan anggota keluarga Anda ke Spreadsheet milik Anda sendiri.</li>
-        <li>Penggunaan dan pemindahan informasi yang diterima Sakuruma dari Google API mematuhi <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, termasuk persyaratan <em>Limited Use</em>. Kami tidak pernah menjual data Anda, tidak menggunakannya untuk iklan, dan tidak melatih model AI dengan data Google Drive Anda.</li>
+        <li><strong>Transparansi Akses:</strong> Karena file Google Sheets tersimpan di akun Google Drive pemilik rumah, pemilik akun Google Drive tetap dapat membuka file Spreadsheet tersebut secara langsung melalui Google Drive. Fitur visibilitas dompet, PIN Cepat, dan Kunci Anak hanya mengunci tampilan di dalam aplikasi Sakuruma.</li>
+        <li>Penggunaan dan pemindahan informasi yang diterima Sakuruma dari Google API mematuhi <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, termasuk persyaratan <em>Limited Use</em>. Sakuruma tidak menjual data Anda dan tidak menggunakannya untuk iklan.</li>
       </ul>
 
-      <h2>3. Keamanan PIN Cepat</h2>
-      <p>PIN Cepat 6 digit dienkripsi lokal di perangkat Anda menggunakan PBKDF2-SHA256 dengan salt acak dan tidak dikirim maupun disimpan di server Sakuruma.</p>
+      <h2>3. Pemrosesan Struk &amp; Teks Bank oleh Google Gemini AI (Opsional)</h2>
+      <p>Fitur <strong>Scan Struk AI</strong> dan pembacaan otomatis teks notifikasi bank bersifat opsional:</p>
+      <ul>
+        <li>Saat Anda menekan tombol pindai struk atau memindai teks notifikasi bank dengan AI, gambar struk atau teks notifikasi tersebut diteruskan melalui server proxy Sakuruma (Edge Function) ke layanan <strong>Google Gemini API</strong> untuk mengekstrak nominal, tanggal, nama toko/catatan, dan usulan kategori.</li>
+        <li>Penggunaan layanan ini dibatasi di sisi server sebanyak <strong>5 kali/pengguna/hari</strong> untuk Sakuruma Dasar (Gratis Selamanya) dan <strong>30 kali/pengguna/hari</strong> untuk Sakuruma Serumah Lifetime serta selama masa transisi ramah 30 hari pertama. Sakuruma tidak menyimpan permanen gambar struk di server pemroses AI; jika Anda melampirkan foto struk pada transaksi, lampiran disimpan di Google Drive Anda.</li>
+        <li>Pemrosesan konten yang dikirim ke Google Gemini API tunduk pada ketentuan layanan dan kebijakan privasi Google AI/Gemini API yang berlaku pada paket API yang digunakan. Jika Anda tidak ingin mengirim gambar struk atau teks notifikasi ke layanan AI pihak ketiga, Anda selalu dapat mencatat transaksi secara manual atau memakai parser teks lokal di perangkat.</li>
+      </ul>
 
-      <h2>4. Hak Pencabutan Akses &amp; Penghapusan Data</h2>
-      <p>Anda dapat memutuskan koneksi Google Drive kapan saja melalui menu <strong>Penyimpanan &amp; Keluarga</strong> di dalam aplikasi, atau mencabut izin langsung melalui <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">Google Account Permissions</a>. File Spreadsheet dan struk di Google Drive tetap sepenuhnya menjadi milik Anda.</p>
+      <h2>4. Keamanan PIN Cepat &amp; Mode Anak</h2>
+      <p>PIN Cepat 6 digit dienkripsi secara lokal menggunakan PBKDF2-SHA256 dengan salt acak. Catatan penting: Kunci Anak dan PIN Cepat berfungsi untuk menjaga kenyamanan privasi di dalam antarmuka aplikasi Sakuruma pada perangkat yang digunakan, bukan penguncian tingkat sistem operasi atau Google Drive.</p>
 
-      <h2>5. Kontak</h2>
-      <p>Pertanyaan mengenai privasi atau permintaan penghapusan akun dapat dikirim ke pengelola Sakuruma melalui halaman kontak resmi aplikasi. <a href="/">Kembali ke Sakuruma</a></p>
+      <h2>5. Hak Pencabutan Akses &amp; Penghapusan Data</h2>
+      <p>Anda dapat memutuskan koneksi Google Drive kapan saja melalui menu <strong>Penyimpanan &amp; Akses</strong> di dalam aplikasi, atau mencabut izin langsung melalui <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">Google Account Permissions</a>. File Spreadsheet, foto struk, dan catatan yang telah dipindahkan ke Google Drive tetap menjadi milik Anda. Salinan lama di Supabase tidak pernah dihapus otomatis tanpa persetujuan eksplisit keluarga pemilik data.</p>
+
+      <h2>6. Kontak</h2>
+      <p>Pertanyaan mengenai privasi atau permintaan penghapusan akun Supabase dapat dikirim ke pengelola Sakuruma melalui halaman kontak resmi aplikasi. <a href="/">Kembali ke Sakuruma</a></p>
     </main>
   </body>
 </html>

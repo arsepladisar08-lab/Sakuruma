@@ -16,11 +16,13 @@ import { completeGoogleDriveOAuth, parseDriveOAuthStateFlag } from '../lib/drive
 import {
   dismissQuickPinPrompt,
   hasQuickPin,
+  isChildRestrictedTab,
   isQuickPinPromptDismissed,
   isSessionUnlocked,
   lockSessionNow,
   markSessionUnlocked,
   isQuickPinSupported,
+  shouldAutoRelockOnReturn,
 } from '../lib/appPinLock';
 import {
   fetchMySupabaseProfile,
@@ -611,9 +613,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (document.visibilityState === 'hidden') {
         hiddenAt = Date.now();
       } else if (document.visibilityState === 'visible' && hiddenAt > 0) {
-        const elapsed = Date.now() - hiddenAt;
+        const returnNow = Date.now();
+        const startedHiddenAt = hiddenAt;
         hiddenAt = 0;
-        if (elapsed >= 5 * 60 * 1000) {
+        if (shouldAutoRelockOnReturn(startedHiddenAt, returnNow)) {
           lockSessionNow(user.user_id);
           setPinLocked(true);
         }
@@ -650,6 +653,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const setActiveTab = useCallback(
     (tab: NavTab) => {
+      if (isChildRestrictedTab(tab, user?.family_role)) {
+        showToast('Menu ini khusus ruang orang tua di dalam aplikasi Sakuruma.', 'info');
+        return;
+      }
       const check = isTabUnlockedForJourney(tab, journey, user?.role === 'ADMIN');
       if (!check.unlocked) {
         if (check.hiddenByPhase) {
@@ -676,7 +683,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       }
     },
-    [journey, user?.role, user?.user_id, showToast]
+    [journey, user?.family_role, user?.role, user?.user_id, showToast]
   );
 
   const completeJourneyOnboarding = useCallback(

@@ -1,4 +1,4 @@
-import { supabase } from './supabaseClient';
+import { supabase } from './supabaseClient.ts';
 import type { NavTab } from '../context/AppContext';
 
 export type LifePhase = 'SINGLE' | 'NEWLYWED' | 'YOUNG_FAMILY' | 'PRIVACY_FIRST';
@@ -442,10 +442,23 @@ export async function saveUserJourney(userId: string, state: UserJourneyState): 
 // SAFE-TO-SPEND ("UANG AMAN HARI INI") CALCULATOR
 // ============================================================================
 
+export interface SafeToSpendObligationInput {
+  amount: number;
+  is_paid?: boolean;
+  included_in_budget?: boolean;
+}
+
 export interface SafeToSpendResult {
   safePerDay: number;
+  safePerWeek: number;
+  weekWindowDays: number;
   remainingPool: number;
   remainingDays: number;
+  totalObligations: number;
+  obligationsInBasis: number;
+  rawBasis: number;
+  netBasis: number;
+  liquidAfterObligations: number;
   basisLabel: string;
   tone: 'AMAN' | 'WASPADA' | 'KETAT';
 }
@@ -456,6 +469,9 @@ export function computeSafeToSpend(params: {
   monthIncome: number;
   monthExpense: number;
   liquidBalance: number;
+  obligations?: readonly SafeToSpendObligationInput[];
+  unpaidObligationsTotal?: number;
+  unpaidObligationsInBasis?: number;
   now?: Date;
 }): SafeToSpendResult {
   const now = params.now || new Date();
@@ -467,27 +483,62 @@ export function computeSafeToSpend(params: {
   const isCurrentMonth = year === now.getFullYear() && monthIdx === now.getMonth();
   const remainingDays = isCurrentMonth ? Math.max(1, daysInMonth - now.getDate() + 1) : daysInMonth;
 
-  let poolBase = 0;
+  // Hitung total kewajiban (tagihan + setoran target + pos berbagi) yang belum lunas bulan ini
+  let computedTotalObligations = 0;
+  let computedObligationsInBasis = 0;
+  if (Array.isArray(params.obligations)) {
+    for (const item of params.obligations) {
+      if (item.is_paid) continue;
+      const amt = Math.max(0, Math.round(Number(item.amount || 0)));
+      computedTotalObligations += amt;
+      if (item.included_in_budget !== false) {
+        computedObligationsInBasis += amt;
+      }
+    }
+  }
+
+  const totalObligations =
+    typeof params.unpaidObligationsTotal === 'number'
+      ? Math.max(0, Math.round(params.unpaidObligationsTotal))
+      : computedTotalObligations;
+
+  const obligationsInBasisRaw =
+    typeof params.unpaidObligationsInBasis === 'number'
+      ? Math.max(0, Math.round(params.unpaidObligationsInBasis))
+      : computedObligationsInBasis;
+
+  let rawBasis = 0;
   let basisLabel = 'sisa anggaran bulan ini';
+  let usesLiquidAsBasis = false;
 
   if (params.totalBudgetLimit > 0) {
-    poolBase = params.totalBudgetLimit - params.monthExpense;
+    rawBasis = params.totalBudgetLimit - params.monthExpense;
     basisLabel = 'sisa anggaran bulan ini';
   } else if (params.monthIncome > 0) {
     // Sisihkan 20% sebagai penyangga aman otomatis jika user belum set anggaran
     const spendableIncome = Math.round(params.monthIncome * 0.8);
-    poolBase = spendableIncome - params.monthExpense;
+    rawBasis = spendableIncome - params.monthExpense;
     basisLabel = '80% pemasukan bulan ini (20% disisihkan)';
   } else {
-    poolBase = params.liquidBalance;
-    basisLabel = 'saldo dompet aktif';
+    rawBasis = params.liquidBalance;
+    basisLabel = 'saldo cair dompet aktif';
+    usesLiquidAsBasis = true;
   }
 
-  const remainingPool = Math.max(0, Math.round(poolBase));
+  // Jika dasar jatuh ke saldo cair, semua kewajiban belum dibayar masih ada di dalam saldo cair
+  const obligationsInBasis = usesLiquidAsBasis
+    ? totalObligations
+    : Math.min(totalObligations, obligationsInBasisRaw);
+
+  const netBasis = Math.round(rawBasis - obligationsInBasis);
+  const liquidAfterObligations = Math.round(params.liquidBalance - totalObligations);
+  const remainingPool = Math.max(0, Math.min(netBasis, liquidAfterObligations));
   const safePerDay = Math.max(0, Math.floor(remainingPool / remainingDays));
+  const weekWindowDays = Math.min(7, remainingDays);
+  const safePerWeek = safePerDay * weekWindowDays;
 
   let tone: 'AMAN' | 'WASPADA' | 'KETAT' = 'AMAN';
-  if (poolBase <= 0 || safePerDay < 35000) {
+  if (remainingPool <= 0 || safePerDay < 35000) {
     tone = 'KETAT';
   } else if (safePerDay < 100000) {
     tone = 'WASPADA';
@@ -495,8 +546,15 @@ export function computeSafeToSpend(params: {
 
   return {
     safePerDay,
+    safePerWeek,
+    weekWindowDays,
     remainingPool,
     remainingDays,
+    totalObligations,
+    obligationsInBasis,
+    rawBasis: Math.round(rawBasis),
+    netBasis,
+    liquidAfterObligations,
     basisLabel,
     tone,
   };

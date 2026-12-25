@@ -54,7 +54,7 @@ export function MonthlyRitualAndBerkahCard({
 
   useEffect(() => {
     let active = true;
-    void loadMonthlyRitualNote(familyId, monthKey).then((note) => {
+    void loadMonthlyRitualNote(familyId, monthKey, user?.storage_mode).then((note) => {
       if (!active) return;
       if (note) {
         setGratitude(note.gratitude_note);
@@ -71,7 +71,7 @@ export function MonthlyRitualAndBerkahCard({
     return () => {
       active = false;
     };
-  }, [familyId, monthKey]);
+  }, [familyId, monthKey, user?.storage_mode]);
 
   useEffect(() => {
     if (berkahOpen) {
@@ -111,12 +111,17 @@ export function MonthlyRitualAndBerkahCard({
     e.preventDefault();
     setSavingRitual(true);
     try {
-      const saved = await saveMonthlyRitualNote(familyId, userId, {
-        month_key: monthKey,
-        gratitude_note: gratitude.trim(),
-        adjustment_note: adjustment.trim(),
-        next_focus_note: nextFocus.trim(),
-      });
+      const saved = await saveMonthlyRitualNote(
+        familyId,
+        userId,
+        {
+          month_key: monthKey,
+          gratitude_note: gratitude.trim(),
+          adjustment_note: adjustment.trim(),
+          next_focus_note: nextFocus.trim(),
+        },
+        user?.storage_mode
+      );
       setRitualSavedAt(saved.updated_at);
       setRitualOpen(false);
       showToast(`Catatan Ritual ${monthLabel} berhasil disimpan.`, 'success');

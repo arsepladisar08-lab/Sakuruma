@@ -3,7 +3,15 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useApp } from '../context/AppContext';
 import { callGas, getCachedGas, isGasSuccess } from '../lib/gasClient';
 import { buildWalletShareSegments } from '../lib/chartData';
-import type { OwnershipType, WalletRecord } from '../types/contract';
+import type {
+  OwnershipType,
+  PartnerPersonalAllocationSummary,
+  WalletRecord,
+  WalletVisibility,
+} from '../types/contract';
+import { getWalletVisibilityMeta, normalizeWalletVisibility } from '../lib/walletVisibility';
+import { WalletVisibilitySelector } from '../components/wallets/WalletVisibilitySelector';
+import { PartnerPersonalAllocationCard } from '../components/wallets/PartnerPersonalAllocationCard';
 import { MoneyText } from '../components/ui/MoneyText';
 import { PinStepUpModal } from '../components/security/PinStepUpModal';
 import { MatIcon, PocketWalletIllustration, SectionHeaderBadge } from '../components/ui/StitchGraphics';
@@ -26,12 +34,15 @@ export default function WalletsPage() {
     user,
     scope,
     maskAmounts,
+    toggleMaskAmounts,
     refreshTick,
     triggerRefresh,
     openQuickEntry,
     showToast,
   } = useApp();
   const [wallets, setWallets] = useState<WalletRecord[]>([]);
+  const [partnerAllocation, setPartnerAllocation] =
+    useState<PartnerPersonalAllocationSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [deckIdx, setDeckIdx] = useState(0);
 
@@ -39,6 +50,7 @@ export default function WalletsPage() {
   const [editing, setEditing] = useState<WalletRecord | null>(null);
   const [name, setName] = useState('');
   const [ownership, setOwnership] = useState<OwnershipType>('SHARED');
+  const [visibility, setVisibility] = useState<WalletVisibility>('SHARED');
   const [initialBalance, setInitialBalance] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -46,17 +58,31 @@ export default function WalletsPage() {
   const [pinBusy, setPinBusy] = useState(false);
   const [pinError, setPinError] = useState<string | null>(null);
 
+  const isChildRole = user?.family_role === 'ANAK';
+  const isSheetsMode =
+    user?.storage_mode === 'BYO_OAUTH_DRIVE' || user?.storage_mode === 'BYO_SHEETS';
+
   const load = async () => {
-    const cached = getCachedGas<{ wallets: WalletRecord[] }>('wallet.list');
+    const cached = getCachedGas<{
+      wallets: WalletRecord[];
+      partner_personal_allocation?: PartnerPersonalAllocationSummary;
+    }>('wallet.list');
     if (cached?.wallets) {
       setWallets(cached.wallets);
+      setPartnerAllocation(cached.partner_personal_allocation ?? null);
       setLoading(false);
     } else {
       setLoading(true);
     }
-    const res = await callGas<{ wallets: WalletRecord[] }>('wallet.list');
+    const res = await callGas<{
+      wallets: WalletRecord[];
+      partner_personal_allocation?: PartnerPersonalAllocationSummary;
+    }>('wallet.list');
     setLoading(false);
-    if (isGasSuccess(res) && res.data) setWallets(res.data.wallets);
+    if (isGasSuccess(res) && res.data) {
+      setWallets(res.data.wallets);
+      setPartnerAllocation(res.data.partner_personal_allocation ?? null);
+    }
   };
 
   useEffect(() => {
@@ -66,32 +92,48 @@ export default function WalletsPage() {
   const openCreate = () => {
     setEditing(null);
     setName('');
-    setOwnership('SHARED');
+    setOwnership(isChildRole ? 'PERSONAL' : 'SHARED');
+    setVisibility(isChildRole ? 'PERSONAL' : 'SHARED');
     setInitialBalance('');
     setModalOpen(true);
   };
 
   const openEdit = (w: WalletRecord) => {
+    if (w.is_read_only) {
+      showToast('Dompet transparan milik pasangan hanya dapat dilihat.', 'info');
+      return;
+    }
     setEditing(w);
     setName(w.name);
     setOwnership(w.ownership_type);
+    setVisibility(normalizeWalletVisibility(w.visibility));
     setInitialBalance(String(w.initial_balance));
     setModalOpen(true);
+  };
+
+  const handleVisibilityChange = (nextVis: WalletVisibility) => {
+    setVisibility(nextVis);
+    if (!editing) {
+      setOwnership(nextVis === 'SHARED' ? 'SHARED' : 'PERSONAL');
+    }
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
     setSaving(true);
+    const effectiveVisibility: WalletVisibility = isChildRole ? 'PERSONAL' : visibility;
     const res = editing
       ? await callGas('wallet.update_meta', {
           wallet_id: editing.wallet_id,
           name: name.trim(),
           ownership_type: ownership,
+          visibility: effectiveVisibility,
         })
       : await callGas('wallet.create', {
           name: name.trim(),
-          ownership_type: ownership,
+          ownership_type: effectiveVisibility === 'SHARED' ? 'SHARED' : 'PERSONAL',
+          visibility: effectiveVisibility,
           initial_balance: Math.max(0, Math.round(Number(initialBalance.replace(/\D/g, '') || 0))),
         });
     setSaving(false);
@@ -133,12 +175,19 @@ export default function WalletsPage() {
   const safeIdx = visible.length > 0 ? deckIdx % visible.length : 0;
 
   const renderWalletCard = (w: WalletRecord) => {
-    const isShared = w.ownership_type === 'SHARED';
+    const vis = normalizeWalletVisibility(w.visibility);
+    const visMeta = getWalletVisibilityMeta(vis);
+    const isShared = vis === 'SHARED';
+    const isTransparent = vis === 'TRANSPARENT';
     const cardAccent = isShared
       ? 'border-pastel-sky-line/80 bg-pastel-sky/45'
+      : isTransparent
+      ? 'border-pastel-sage-line/80 bg-pastel-sage/35'
       : 'border-pastel-lavender-line/80 bg-pastel-lavender/45';
     const badgeClass = isShared
       ? 'bg-pastel-sky text-pastel-sky-ink border border-pastel-sky-line'
+      : isTransparent
+      ? 'bg-pastel-sage text-pastel-sage-ink border border-pastel-sage-line'
       : 'bg-pastel-lavender text-pastel-lavender-ink border border-pastel-lavender-line';
     return (
       <StaggerItem key={w.wallet_id} interactive className="h-full">
@@ -155,8 +204,9 @@ export default function WalletsPage() {
                 </span>
               </div>
             </div>
-            <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${badgeClass}`}>
-              {isShared ? 'Bersama' : 'Pribadi'}
+            <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${badgeClass}`}>
+              <MatIcon name={visMeta.icon} size={13} />
+              <span>{visMeta.badgeLabel}</span>
             </span>
           </div>
 
@@ -165,25 +215,34 @@ export default function WalletsPage() {
           </span>
 
           <div className="flex items-center justify-between gap-2 border-t border-line/70 pt-2.5">
-            <button
-              type="button"
-              onClick={() => openEdit(w)}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline"
-            >
-              <MatIcon name="edit" size={16} />
-              <span>Edit Info</span>
-            </button>
-            {user?.role === 'ADMIN' && (
-              <button
-                type="button"
-                onClick={() => {
-                  setPinError(null);
-                  setArchiveTarget(w);
-                }}
-                className="text-xs font-semibold text-muted hover:text-expense"
-              >
-                Arsipkan
-              </button>
+            {w.is_read_only ? (
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted">
+                <MatIcon name="visibility" size={14} />
+                <span>Hanya lihat · Milik pasangan</span>
+              </span>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => openEdit(w)}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline"
+                >
+                  <MatIcon name="edit" size={16} />
+                  <span>Edit Info</span>
+                </button>
+                {user?.role === 'ADMIN' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPinError(null);
+                      setArchiveTarget(w);
+                    }}
+                    className="text-xs font-semibold text-muted hover:text-expense"
+                  >
+                    Arsipkan
+                  </button>
+                )}
+              </>
             )}
           </div>
         </article>
@@ -244,11 +303,28 @@ export default function WalletsPage() {
 
               <div className="relative z-10 flex items-center justify-between gap-4">
                 <div className="flex min-w-0 flex-col gap-1">
-                  <span className="text-[28px] font-bold leading-[36px] text-dark-on-surface tabular-nums sm:text-[40px] sm:leading-[48px]">
-                    <AnimatedMoneyText amount={totalBalance} />
-                  </span>
+                  <button
+                    type="button"
+                    onClick={toggleMaskAmounts}
+                    aria-pressed={maskAmounts}
+                    aria-label={
+                      maskAmounts
+                        ? 'Ketuk untuk menampilkan semua nominal'
+                        : 'Ketuk untuk menyembunyikan semua nominal'
+                    }
+                    className="group flex w-fit max-w-full items-center gap-2 rounded-xl text-left transition-opacity hover:opacity-90"
+                  >
+                    <span className="truncate text-[28px] font-bold leading-[36px] text-dark-on-surface tabular-nums sm:text-[40px] sm:leading-[48px]">
+                      <AnimatedMoneyText amount={totalBalance} />
+                    </span>
+                    <MatIcon
+                      name={maskAmounts ? 'visibility_off' : 'visibility'}
+                      size={20}
+                      className="shrink-0 text-dark-on-surface-variant opacity-75 group-hover:opacity-100"
+                    />
+                  </button>
                   <span className="text-xs text-dark-on-surface-variant">
-                    Tersinkron otomatis untuk transaksi berdua
+                    Ketuk saldo untuk sembunyikan/tampilkan semua nominal
                   </span>
                 </div>
                 <PocketWalletIllustration width={96} height={78} className="hidden sm:block" />
@@ -301,21 +377,30 @@ export default function WalletsPage() {
                       footer={
                         <>
                           <div className="flex items-center gap-4">
-                            <button
-                              type="button"
-                              onClick={() => openEdit(wallet)}
-                              className="inline-flex items-center gap-1 text-xs font-semibold text-white hover:underline"
-                            >
-                              <MatIcon name="edit" size={16} />
-                              <span>Edit Info</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openQuickEntry({ txType: 'TRANSFER' })}
-                              className="text-xs font-semibold text-white/85 hover:text-white"
-                            >
-                              Transfer
-                            </button>
+                            {wallet.is_read_only ? (
+                              <span className="inline-flex items-center gap-1 text-xs font-medium text-white/85">
+                                <MatIcon name="visibility" size={15} />
+                                <span>Hanya Lihat</span>
+                              </span>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => openEdit(wallet)}
+                                  className="inline-flex items-center gap-1 text-xs font-semibold text-white hover:underline"
+                                >
+                                  <MatIcon name="edit" size={16} />
+                                  <span>Edit Info</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openQuickEntry({ txType: 'TRANSFER' })}
+                                  className="text-xs font-semibold text-white/85 hover:text-white"
+                                >
+                                  Transfer
+                                </button>
+                              </>
+                            )}
                           </div>
 
                           {visible.length > 1 && (
@@ -429,12 +514,15 @@ export default function WalletsPage() {
             </section>
           )}
 
+          {/* Alokasi Pribadi Pasangan (Hanya total agregat) */}
+          <PartnerPersonalAllocationCard allocation={partnerAllocation} />
+
           {/* Dompet Pribadi (2 cols) */}
           {personal.length > 0 && (
             <section className="flex flex-col gap-3">
               <div className="flex items-center gap-2">
                 <span className="h-2.5 w-2.5 rounded-full bg-pastel-lavender-ink" />
-                <h2 className="text-lg font-semibold text-ink">Dompet Pribadi</h2>
+                <h2 className="text-lg font-semibold text-ink">Dompet Pribadi &amp; Transparan</h2>
               </div>
               <StaggerContainer className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-2">
                 {personal.map(renderWalletCard)}
@@ -515,20 +603,12 @@ export default function WalletsPage() {
                   </div>
                 </div>
 
-                <div>
-                  <label htmlFor="wal-own" className="mb-1 block text-xs font-semibold text-muted">
-                    Kepemilikan Pos
-                  </label>
-                  <select
-                    id="wal-own"
-                    value={ownership}
-                    onChange={(e) => setOwnership(e.target.value as OwnershipType)}
-                    className="min-h-[44px] w-full rounded-xl border border-line bg-canvas px-3 text-sm text-ink"
-                  >
-                    <option value="SHARED">Bersama (Keluarga)</option>
-                    <option value="PERSONAL">Pribadi</option>
-                  </select>
-                </div>
+                <WalletVisibilitySelector
+                  value={visibility}
+                  onChange={handleVisibilityChange}
+                  isChildRole={isChildRole}
+                  isSheetsMode={isSheetsMode}
+                />
 
                 {!editing && (
                   <div>

@@ -130,3 +130,105 @@ export function computeEmergencyFundTarget(
       };
   }
 }
+
+export const NISAB_REFERENCE_SOURCE =
+  'Acuan: Fatwa MUI No. 3 Tahun 2003 & SK Ketua BAZNAS — nisab zakat penghasilan setara 85 gram emas per tahun (dibagi 12 untuk acuan bulanan), kadar 2,5%. Harga emas acuan bisa Anda sesuaikan kapan saja.';
+
+export interface PostIncomeBerkahOption {
+  id: 'ZAKAT' | 'SEDEKAH' | 'BAKTI_ORANG_TUA';
+  title: string;
+  suggestedAmountIdr: number;
+  categoryKey: string;
+  defaultNote: string;
+  helperText: string;
+  isObligatoryHint: boolean;
+}
+
+export interface PostIncomeBerkahOffer {
+  incomeAmountIdr: number;
+  monthlyIncomeBasisIdr: number;
+  goldPricePerGramIdr: number;
+  nisabGoldGrams: number;
+  yearlyNisabIdr: number;
+  monthlyNisabIdr: number;
+  isAboveMonthlyNisab: boolean;
+  nisabFormulaText: string;
+  sourceCitation: string;
+  options: PostIncomeBerkahOption[];
+}
+
+/**
+ * Menyusun tawaran opsional yang lembut setelah pengguna mencatat pemasukan
+ * untuk menyisihkan zakat penghasilan, sedekah/infaq, atau bakti orang tua,
+ * lengkap dengan acuan nisab dan sumber hitungannya secara transparan (TAHAP 2.4).
+ */
+export function buildPostIncomeBerkahOffer(input: {
+  incomeAmountIdr: number;
+  monthlyTotalIncomeIdr?: number;
+  goldPricePerGramIdr?: number;
+}): PostIncomeBerkahOffer {
+  const incomeAmountIdr = Math.max(0, Math.round(Number(input.incomeAmountIdr || 0)));
+  const monthlyIncomeBasisIdr = Math.max(
+    incomeAmountIdr,
+    Math.round(Number(input.monthlyTotalIncomeIdr || 0))
+  );
+  const goldPricePerGramIdr = Math.max(
+    100_000,
+    Math.round(Number(input.goldPricePerGramIdr || DEFAULT_GOLD_PRICE_PER_GRAM_IDR))
+  );
+
+  const yearlyNisabIdr = NISAB_GOLD_GRAMS * goldPricePerGramIdr;
+  const monthlyNisabIdr = Math.round(yearlyNisabIdr / 12);
+  const isAboveMonthlyNisab = monthlyIncomeBasisIdr >= monthlyNisabIdr;
+
+  const zakatAmount = Math.round(incomeAmountIdr * ZAKAT_RATE);
+  const sedekahAmount = Math.max(10_000, Math.round((incomeAmountIdr * 0.025) / 1000) * 1000);
+  const baktiAmount = Math.max(25_000, Math.round((incomeAmountIdr * 0.05) / 5000) * 5000);
+
+  const nisabFormulaText = `${NISAB_GOLD_GRAMS} gr emas × Rp ${goldPricePerGramIdr.toLocaleString('id-ID')} ÷ 12 = Rp ${monthlyNisabIdr.toLocaleString('id-ID')}/bulan`;
+
+  const options: PostIncomeBerkahOption[] = [
+    {
+      id: 'ZAKAT',
+      title: 'Zakat Penghasilan (2,5%)',
+      suggestedAmountIdr: zakatAmount,
+      categoryKey: 'sedekah_zakat',
+      defaultNote: 'Zakat penghasilan (2,5%)',
+      helperText: isAboveMonthlyNisab
+        ? 'Total pemasukan bulan ini telah mencapai acuan nisab bulanan (2,5% × pemasukan).'
+        : 'Pemasukan bulan ini belum mencapai acuan nisab bulanan — belum wajib zakat, tetap bisa disalurkan sebagai sedekah.',
+      isObligatoryHint: isAboveMonthlyNisab,
+    },
+    {
+      id: 'SEDEKAH',
+      title: 'Sedekah / Infaq Sukarela',
+      suggestedAmountIdr: Math.min(incomeAmountIdr, sedekahAmount),
+      categoryKey: 'sedekah_zakat',
+      defaultNote: 'Sedekah syukur pemasukan',
+      helperText: 'Nominal sukarela seikhlasnya (usulan awal ~2,5%, bebas diubah).',
+      isObligatoryHint: false,
+    },
+    {
+      id: 'BAKTI_ORANG_TUA',
+      title: 'Bakti Orang Tua',
+      suggestedAmountIdr: Math.min(incomeAmountIdr, baktiAmount),
+      categoryKey: 'keluarga_orangtua',
+      defaultNote: 'Kiriman bakti untuk orang tua',
+      helperText: 'Sisihkan lembut untuk orang tua / mertua (usulan awal ~5%, bebas disesuaikan).',
+      isObligatoryHint: false,
+    },
+  ];
+
+  return {
+    incomeAmountIdr,
+    monthlyIncomeBasisIdr,
+    goldPricePerGramIdr,
+    nisabGoldGrams: NISAB_GOLD_GRAMS,
+    yearlyNisabIdr,
+    monthlyNisabIdr,
+    isAboveMonthlyNisab,
+    nisabFormulaText,
+    sourceCitation: NISAB_REFERENCE_SOURCE,
+    options,
+  };
+}

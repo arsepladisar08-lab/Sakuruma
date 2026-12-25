@@ -12,11 +12,16 @@ import {
 } from '../lib/stitchHelpers';
 import { buildCategoryDonutSegments } from '../lib/chartData';
 import { buildBudgetCalendarMonth, getDefaultSelectedDay } from '../lib/budgetCalendar';
-import type { AppConfigData, DashboardSummaryData, TransactionRecord } from '../types/contract';
+import type { AppConfigData, DashboardSummaryData, ObligationRecord, TransactionRecord } from '../types/contract';
 import { BudgetPlanRabPanel } from '../components/budgets/BudgetPlanRabPanel';
+import { ObligationsAndSinkingFundPanel } from '../components/budgets/ObligationsAndSinkingFundPanel';
+import { BudgetsUangAmanBanner } from '../components/budgets/BudgetsUangAmanBanner';
 import {
+  buildObligationPayloadFromRabItem,
   loadBudgetPlan,
   saveBudgetPlan,
+  type BudgetPlanGroup,
+  type BudgetPlanItem,
   type BudgetPlanState,
 } from '../lib/budgetPlanStore';
 import { MoneyText } from '../components/ui/MoneyText';
@@ -80,6 +85,12 @@ export default function BudgetsPage() {
   const [budgetPlan, setBudgetPlan] = useState<BudgetPlanState>(() =>
     loadBudgetPlan(user?.family_id)
   );
+  const [obligations, setObligations] = useState<ObligationRecord[]>(() => {
+    const c = getCachedGas<{ obligations: ObligationRecord[] }>('obligation.list', {
+      month_key: monthKey,
+    });
+    return c?.obligations || [];
+  });
 
   const load = async () => {
     const cached = getCachedGas<DashboardSummaryData>('dashboard.summary', { month_key: monthKey });
@@ -89,18 +100,20 @@ export default function BudgetsPage() {
     } else {
       setLoading(true);
     }
-    const [sumRes, txRes, cfgRes] = await Promise.all([
+    const [sumRes, txRes, cfgRes, obRes] = await Promise.all([
       callGas<DashboardSummaryData>('dashboard.summary', { month_key: monthKey }),
       callGas<{ transactions: TransactionRecord[] }>('tx.list', {
         month_key: monthKey,
         include_archived: false,
       }),
       callGas<AppConfigData>('config.get'),
+      callGas<{ obligations: ObligationRecord[] }>('obligation.list', { month_key: monthKey }),
     ]);
     setLoading(false);
     if (isGasSuccess(sumRes) && sumRes.data) setSummary(sumRes.data);
     if (isGasSuccess(txRes) && txRes.data?.transactions) setTxs(txRes.data.transactions);
     if (isGasSuccess(cfgRes) && cfgRes.data) setConfig(cfgRes.data);
+    if (isGasSuccess(obRes) && obRes.data?.obligations) setObligations(obRes.data.obligations);
   };
 
   useEffect(() => {
@@ -185,6 +198,28 @@ export default function BudgetsPage() {
       triggerRefresh();
     } else {
       showToast(res.message || 'Gagal menyinkronkan batas anggaran.', 'error');
+    }
+  };
+
+  const handleSyncRabItemToObligation = async (
+    item: BudgetPlanItem,
+    group: BudgetPlanGroup
+  ) => {
+    const payload = buildObligationPayloadFromRabItem(item, group, monthKey, budgetPlan.monthsSpan);
+    if (payload.amount <= 0) {
+      showToast('Nominal item RAB harus lebih dari Rp 0 untuk dicatat sebagai kewajiban.', 'info');
+      return;
+    }
+    const res = await callGas('obligation.upsert', payload);
+    if (isGasSuccess(res)) {
+      showToast(
+        `"${payload.title}" masuk ke Kewajiban Bulan Ini & langsung tersambung ke Uang Aman.`,
+        'success'
+      );
+      triggerRefresh();
+      void load();
+    } else {
+      showToast(res.message || 'Gagal memasukkan item RAB ke Kewajiban.', 'error');
     }
   };
 
@@ -703,6 +738,20 @@ export default function BudgetsPage() {
                 })}
               </StaggerContainer>
             )}
+
+            <BudgetsUangAmanBanner
+              monthKey={monthKey}
+              summary={summary}
+              obligations={obligations}
+            />
+
+            <ObligationsAndSinkingFundPanel
+              monthKey={monthKey}
+              onChanged={() => {
+                triggerRefresh();
+                void load();
+              }}
+            />
           </motion.div>
         )}
 
@@ -720,6 +769,7 @@ export default function BudgetsPage() {
               onChangePlan={setBudgetPlan}
               expenseCategories={expenseCategories}
               onApplyGroupToBudget={handleApplyRabGroupToBudget}
+              onSyncItemToObligation={handleSyncRabItemToObligation}
               showToast={showToast}
             />
           </motion.div>

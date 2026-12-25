@@ -4,8 +4,8 @@ import {
   DEFAULT_MAINTENANCE_ASSETS,
   computeMaintenanceItemStatus,
   extractMaintenanceCalendarEvents,
-} from './maintenanceStore';
-import { compareSemver } from './appVersion';
+} from './maintenanceStore.ts';
+import { compareSemver } from './appVersion.ts';
 
 describe('maintenanceStore', () => {
   it('computes AMAN, SEGERA, and BELUM_ADA_DATA statuses accurately', () => {

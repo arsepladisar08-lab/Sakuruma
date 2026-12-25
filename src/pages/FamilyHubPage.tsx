@@ -35,6 +35,7 @@ import {
   type FamilyGameTopicRecord,
 } from '../lib/gameTopicsService';
 import { FamilyTopicManagerModal } from '../components/family/FamilyTopicManagerModal';
+import { ChildModeHonestBoundaryBanner } from '../components/family/ChildModeHonestBoundaryBanner';
 import {
   playDiceRattle,
   playLadderFanfare,
@@ -115,7 +116,7 @@ function saveLocalFavorites(ids: string[]): void {
 }
 
 export default function FamilyHubPage() {
-  const { user, refreshTick, triggerRefresh, showToast } = useApp();
+  const { user, hasRegisteredPin, lockAppNow, openPinSetup, refreshTick, triggerRefresh, showToast } = useApp();
   // todayKey harus ikut berganti saat PWA dibiarkan terbuka melewati tengah malam;
   // jika beku, jawaban & streak masuk ke tanggal kemarin.
   const [todayKey, setTodayKey] = useState<string>(() => getLocalDateKey());
@@ -609,6 +610,13 @@ export default function FamilyHubPage() {
           ]}
         />
       </section>
+
+      <ChildModeHonestBoundaryBanner
+        isChildRole={user?.family_role === 'ANAK'}
+        hasRegisteredPin={hasRegisteredPin}
+        onLockNow={lockAppNow}
+        onSetupPin={openPinSetup}
+      />
 
       {/* Info migrasi bila sheet baru belum dibuat */}
       {dailyState?.migration_required && (
