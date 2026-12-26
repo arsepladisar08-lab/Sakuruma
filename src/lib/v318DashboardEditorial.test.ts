@@ -17,7 +17,7 @@ test('v3.1.8: getGoalCoverTheme memetakan judul target Indonesia ke tema sampul 
   assert.equal(getGoalCoverTheme('Target Umum Lainnya'), 'general');
 });
 
-test('v3.1.8 & v3.1.12: DashboardPage menerapkan 3-Tier Calm Layout, Stack Swipe Hero & Target, serta on-demand analytics', () => {
+test('v3.1.8 & v3.1.13: DashboardPage menerapkan 3-Tier Calm Layout, Stack Swipe Hero & Target, serta on-demand analytics', () => {
   const src = fs.readFileSync(path.join(ROOT, 'src/pages/DashboardPage.tsx'), 'utf8');
 
   // Swipeable stack on Hero and Goal cards
@@ -36,7 +36,7 @@ test('v3.1.8 & v3.1.12: DashboardPage menerapkan 3-Tier Calm Layout, Stack Swipe
   assert.match(src, /defaultExpanded=\{false\}/);
 });
 
-test('v3.1.12: Plus Jakarta Sans bersih penuh tanpa Newsreader atau font-serif di seluruh codebase', () => {
+test('v3.1.13: Plus Jakarta Sans bersih penuh tanpa Newsreader atau font-serif di seluruh codebase', () => {
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   const tailwind = fs.readFileSync(path.join(ROOT, 'tailwind.config.js'), 'utf8');
   const css = fs.readFileSync(path.join(ROOT, 'src/index.css'), 'utf8');
@@ -56,7 +56,7 @@ test('v3.1.12: Plus Jakarta Sans bersih penuh tanpa Newsreader atau font-serif d
   }
 });
 
-test('v3.1.12: ModalPortal & scroll lock aktif di seluruh modal utama untuk desktop dan mobile', () => {
+test('v3.1.13: ModalPortal & scroll lock aktif di seluruh modal utama untuk desktop dan mobile', () => {
   const portal = fs.readFileSync(path.join(ROOT, 'src/components/ui/ModalPortal.tsx'), 'utf8');
   const css = fs.readFileSync(path.join(ROOT, 'src/index.css'), 'utf8');
   const txDrawer = fs.readFileSync(path.join(ROOT, 'src/components/tx/TransactionDrawer.tsx'), 'utf8');
@@ -72,7 +72,7 @@ test('v3.1.12: ModalPortal & scroll lock aktif di seluruh modal utama untuk desk
   assert.match(pinModal, /<ModalPortal>/);
 });
 
-test('v3.1.12: AppShell menyematkan tombol Kalender di navbar bawah dan menjadikan logo Sakuruma shortcut Beranda', () => {
+test('v3.1.13: AppShell menyematkan tombol Kalender di navbar bawah dan menjadikan logo Sakuruma shortcut Beranda', () => {
   const shell = fs.readFileSync(path.join(ROOT, 'src/components/layout/AppShell.tsx'), 'utf8');
   assert.match(shell, /aria-label="Kembali ke Beranda Sakuruma"/);
   assert.match(shell, /onClick=\{\(\) => setActiveTab\('calendar'\)\}/);
@@ -80,7 +80,7 @@ test('v3.1.12: AppShell menyematkan tombol Kalender di navbar bawah dan menjadik
   assert.doesNotMatch(shell, /font-serif/);
 });
 
-test('v3.1.12: TransactionsPage dan FinanceCharts memakai satu strip ringkasan & frame grafik proporsional', () => {
+test('v3.1.13: TransactionsPage dan FinanceCharts memakai satu strip ringkasan & frame grafik proporsional', () => {
   const tx = fs.readFileSync(path.join(ROOT, 'src/pages/TransactionsPage.tsx'), 'utf8');
   const charts = fs.readFileSync(path.join(ROOT, 'src/components/charts/FinanceCharts.tsx'), 'utf8');
 

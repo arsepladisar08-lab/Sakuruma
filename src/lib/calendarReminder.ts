@@ -67,7 +67,7 @@ export function buildGoogleCalendarUrl(input: CalendarReminderInput, now: Date =
     dates: `${startStr}/${endStr}`,
     ctz: 'Asia/Jakarta',
     details: input.description,
-    location: input.location || 'https://sakuruma.levelupmedia.workers.dev',
+    location: input.location || 'https://sakuruma.pages.dev',
   });
 
   if (input.repeatMonthly !== false) {
@@ -111,7 +111,7 @@ export function buildIcsContent(input: CalendarReminderInput, now: Date = new Da
     ...(input.repeatMonthly !== false ? [`RRULE:FREQ=MONTHLY;BYMONTHDAY=${start.day}`] : []),
     `SUMMARY:${escapeIcsText(input.title)}`,
     `DESCRIPTION:${escapeIcsText(input.description)}`,
-    `LOCATION:${escapeIcsText(input.location || 'https://sakuruma.levelupmedia.workers.dev')}`,
+    `LOCATION:${escapeIcsText(input.location || 'https://sakuruma.pages.dev')}`,
     'BEGIN:VALARM',
     'TRIGGER:-PT30M',
     'ACTION:DISPLAY',

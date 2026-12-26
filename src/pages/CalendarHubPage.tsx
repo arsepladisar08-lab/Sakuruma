@@ -11,6 +11,7 @@ import {
   SectionHeaderBadge,
 } from '../components/ui/StitchGraphics';
 import { StaggerContainer, StaggerItem } from '../components/ui/MotionPrimitives';
+import { SwipeableCardStack } from '../components/ui/SwipeableCardStack';
 import { AnimatedCounter, AnimatedMoneyText } from '../components/ui/TextEffects';
 import type { CheckinRecord, ObligationRecord, TransactionRecord } from '../types/contract';
 
@@ -273,28 +274,6 @@ export default function CalendarHubPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center gap-1 rounded-full border border-line bg-surface p-1 shadow-xs">
-            <button
-              type="button"
-              onClick={() => setMonthKey(shiftMonthKey(monthKey, -1))}
-              aria-label="Bulan sebelumnya"
-              className="flex h-8 w-8 items-center justify-center rounded-full text-ink hover:bg-elevated"
-            >
-              <MatIcon name="chevron_left" size={18} />
-            </button>
-            <span className="min-w-[116px] text-center text-xs font-bold text-ink">
-              {formatMonthLabel(monthKey)}
-            </span>
-            <button
-              type="button"
-              onClick={() => setMonthKey(shiftMonthKey(monthKey, 1))}
-              aria-label="Bulan berikutnya"
-              className="flex h-8 w-8 items-center justify-center rounded-full text-ink hover:bg-elevated"
-            >
-              <MatIcon name="chevron_right" size={18} />
-            </button>
-          </div>
-
           <button
             type="button"
             onClick={handleExportMonthlyMoneyDate}
@@ -373,64 +352,102 @@ export default function CalendarHubPage() {
         </StaggerItem>
       </StaggerContainer>
 
-      {/* Main Split: Calendar Grid (7 cols) + Selected Day Recap (5 cols) */}
-      <div className="grid gap-5 lg:grid-cols-12">
-        <section className="card-surface rounded-3xl border border-line bg-surface p-4 shadow-xs sm:p-5 lg:col-span-7">
-          <div className="mb-3 grid grid-cols-7 text-center text-[11px] font-bold text-muted">
-            {WEEKDAYS.map((d) => (
-              <div key={d} className="py-1">
-                {d}
-              </div>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-7 gap-1.5">
-            {calendarCells.map((cell, idx) => {
-              if (!cell.dateIso || !cell.dayNum) {
-                return <div key={`empty_${idx}`} className="aspect-square" />;
-              }
-              const dayItems = itemsByDate.get(cell.dateIso) || [];
-              const isSelected = cell.dateIso === selectedDay;
-              const uniqueKinds = Array.from(new Set(dayItems.map((i) => i.kind))).slice(0, 4);
-
-              return (
-                <button
-                  key={cell.dateIso}
-                  type="button"
-                  onClick={() => setSelectedDay(cell.dateIso!)}
-                  className={`flex aspect-square flex-col items-center justify-between rounded-2xl border p-1.5 transition-all ${
-                    isSelected
-                      ? 'border-accent bg-pastel-peach/80 shadow-xs'
-                      : 'border-transparent bg-canvas/70 hover:border-line hover:bg-elevated/60'
-                  }`}
-                >
-                  <span
-                    className={`text-xs font-bold tabular-nums ${
-                      isSelected ? 'text-accent' : 'text-ink'
-                    }`}
-                  >
-                    {cell.dayNum}
-                  </span>
-                  <div className="flex items-center gap-1">
-                    {uniqueKinds.map((k) => (
-                      <span key={k} className={`h-1.5 w-1.5 rounded-full ${kindStyle(k).dot}`} />
-                    ))}
+      {/* Main Split: Swipeable Calendar Stack (7 cols) + Selected Day Recap (5 cols) */}
+      <div className="grid items-start gap-5 lg:grid-cols-12">
+        <div className="lg:col-span-7">
+          <SwipeableCardStack
+            items={[shiftMonthKey(monthKey, -1), monthKey, shiftMonthKey(monthKey, 1)]}
+            activeIndex={1}
+            onIndexChange={(nextIdx) => {
+              if (nextIdx === 2) setMonthKey(shiftMonthKey(monthKey, 1));
+              else if (nextIdx === 0) setMonthKey(shiftMonthKey(monthKey, -1));
+            }}
+            getKey={(mk) => mk}
+            layerThemes={['peach', 'sage', 'sky']}
+            minHeightClass="min-h-[420px]"
+            ariaLabel="Tumpukan kartu kalender keluarga dapat digeser antar bulan"
+            leftCueLabel="Bulan Berikutnya"
+            rightCueLabel="Bulan Sebelumnya"
+            leftCueIcon="arrow_forward"
+            rightCueIcon="arrow_back"
+            showControls={false}
+            showArrows={false}
+            testId="calendar-month-stack"
+            renderCard={(activeMk) => (
+              <section className="rounded-3xl bg-surface p-4 sm:p-5">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-line/60 pb-2.5">
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex h-7 w-7 items-center justify-center rounded-xl bg-pastel-sky/75 text-pastel-sky-ink">
+                      <MatIcon name="calendar_today" size={15} />
+                    </span>
+                    <span className="text-sm font-extrabold tracking-tight text-ink">
+                      {formatMonthLabel(activeMk)}
+                    </span>
                   </div>
-                </button>
-              );
-            })}
-          </div>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-canvas px-2.5 py-1 text-[10px] font-semibold text-muted">
+                    <MatIcon name="swipe" size={13} className="text-accent" />
+                    <span>Geser kartu untuk ganti bulan</span>
+                  </span>
+                </div>
 
-          {/* Legend */}
-          <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-3 text-[11px] text-muted">
-            <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-income" />Pemasukan</span>
-            <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-accent" />Pengeluaran</span>
-            <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#0284C7]" />Sinking Fund</span>
-            <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#DC2626]" />Tagihan</span>
-            <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#D97706]" />Servis / STNK</span>
-            <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#8E4F57]" />Date Night</span>
-          </div>
-        </section>
+                <div className="mb-2.5 grid grid-cols-7 text-center text-[11px] font-bold text-muted">
+                  {WEEKDAYS.map((d) => (
+                    <div key={d} className="py-1">
+                      {d}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-7 gap-1.5" onPointerDown={(e) => e.stopPropagation()}>
+                  {calendarCells.map((cell, idx) => {
+                    if (!cell.dateIso || !cell.dayNum) {
+                      return <div key={`empty_${idx}`} className="aspect-square" />;
+                    }
+                    const dayItems = itemsByDate.get(cell.dateIso) || [];
+                    const isSelected = cell.dateIso === selectedDay;
+                    const uniqueKinds = Array.from(new Set(dayItems.map((i) => i.kind))).slice(0, 4);
+
+                    return (
+                      <button
+                        key={cell.dateIso}
+                        type="button"
+                        onClick={() => setSelectedDay(cell.dateIso!)}
+                        className={`flex aspect-square flex-col items-center justify-between rounded-2xl border p-1.5 transition-all ${
+                          isSelected
+                            ? 'border-accent bg-pastel-peach/80 shadow-xs'
+                            : 'border-transparent bg-canvas/70 hover:border-line hover:bg-elevated/60'
+                        }`}
+                      >
+                        <span
+                          className={`text-xs font-bold tabular-nums ${
+                            isSelected ? 'text-accent' : 'text-ink'
+                          }`}
+                        >
+                          {cell.dayNum}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          {uniqueKinds.map((k) => (
+                            <span key={k} className={`h-1.5 w-1.5 rounded-full ${kindStyle(k).dot}`} />
+                          ))}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Legend */}
+                <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-3 text-[11px] text-muted">
+                  <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-income" />Pemasukan</span>
+                  <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-accent" />Pengeluaran</span>
+                  <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#0284C7]" />Sinking Fund</span>
+                  <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#DC2626]" />Tagihan</span>
+                  <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#D97706]" />Servis / STNK</span>
+                  <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#8E4F57]" />Date Night</span>
+                </div>
+              </section>
+            )}
+          />
+        </div>
 
         {/* Right: Selected Day Detail & 1-Click Google Calendar Reminder */}
         <section className="card-surface flex flex-col justify-between gap-4 rounded-3xl border border-line bg-surface p-5 shadow-xs lg:col-span-5">

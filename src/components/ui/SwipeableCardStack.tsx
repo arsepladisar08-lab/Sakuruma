@@ -96,6 +96,8 @@ export interface SwipeableCardStackProps<T> {
   rightCueIcon?: string;
   /** Tampilkan bar kontrol premium (dot interaktif + prev/next + counter) di bawah tumpukan. */
   showControls?: boolean;
+  /** Tampilkan tombol panah kiri/kanan pada dock kontrol (default: true). */
+  showArrows?: boolean;
   /** Tampilkan garis handle tipis di sisi atas kartu sebagai isyarat visual bisa digeser. */
   showGrabHandle?: boolean;
 }
@@ -361,6 +363,7 @@ export function SwipeableCardStack<T>({
   leftCueIcon,
   rightCueIcon,
   showControls = false,
+  showArrows = true,
   showGrabHandle = true,
 }: SwipeableCardStackProps<T>) {
   const reducedMotion = Boolean(useReducedMotion());
@@ -548,19 +551,21 @@ export function SwipeableCardStack<T>({
       {/* Optional Premium Deck Control Dock */}
       {showControls && count > 1 && (
         <div
-          className="mt-8 flex items-center justify-between gap-3 px-1"
+          className={`mt-5 flex items-center gap-3 px-1 ${showArrows ? 'justify-between' : 'justify-center'}`}
           onPointerDown={(e) => e.stopPropagation()}
         >
-          <motion.button
-            type="button"
-            whileTap={reducedMotion ? undefined : { scale: 0.92 }}
-            transition={SPRING_SNAPPY}
-            onClick={goPrev}
-            aria-label="Kartu sebelumnya"
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-ink shadow-xs transition hover:bg-elevated"
-          >
-            <MatIcon name="chevron_left" size={20} />
-          </motion.button>
+          {showArrows && (
+            <motion.button
+              type="button"
+              whileTap={reducedMotion ? undefined : { scale: 0.92 }}
+              transition={SPRING_SNAPPY}
+              onClick={goPrev}
+              aria-label="Kartu sebelumnya"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-ink shadow-xs transition hover:bg-elevated"
+            >
+              <MatIcon name="chevron_left" size={20} />
+            </motion.button>
+          )}
 
           <div className="flex flex-col items-center gap-1">
             <div className="flex items-center gap-1.5" role="tablist" aria-label="Pilih kartu">
@@ -582,20 +587,22 @@ export function SwipeableCardStack<T>({
               })}
             </div>
             <span className="text-[11px] font-semibold text-muted tabular-nums">
-              {safeIndex + 1} / {count} · Geser atau klik
+              {safeIndex + 1} / {count} · Geser kartu
             </span>
           </div>
 
-          <motion.button
-            type="button"
-            whileTap={reducedMotion ? undefined : { scale: 0.92 }}
-            transition={SPRING_SNAPPY}
-            onClick={goNext}
-            aria-label="Kartu berikutnya"
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-ink shadow-xs transition hover:bg-elevated"
-          >
-            <MatIcon name="chevron_right" size={20} />
-          </motion.button>
+          {showArrows && (
+            <motion.button
+              type="button"
+              whileTap={reducedMotion ? undefined : { scale: 0.92 }}
+              transition={SPRING_SNAPPY}
+              onClick={goNext}
+              aria-label="Kartu berikutnya"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-ink shadow-xs transition hover:bg-elevated"
+            >
+              <MatIcon name="chevron_right" size={20} />
+            </motion.button>
+          )}
         </div>
       )}
     </div>

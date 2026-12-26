@@ -1,8 +1,8 @@
 // Sakuruma Version & Update Detection System (Dual-Layer: version.json + Service Worker)
 
-export const CURRENT_APP_VERSION = '3.1.12';
+export const CURRENT_APP_VERSION = '3.1.13';
 export const CURRENT_RELEASE_TITLE =
-  'Sakuruma v3.1.12 — Plus Jakarta Sans Penuh, Modal Portal Anti-Scroll, Stack Swipe & Navbar Kalender';
+  'Sakuruma v3.1.13 — Domain sakuruma.pages.dev, Desktop FAB Klik/Tahan, Papan Misi Petualangan & Kalender Stack Swipe';
 export const CURRENT_RELEASE_HIGHLIGHTS: string[] = [
   'Tipografi kembali penuh ke Plus Jakarta Sans di seluruh halaman dan navigasi untuk tampilan yang tajam dan konsisten.',
   'Perbaikan menyeluruh seluruh modal via ModalPortal: posisi otomatis di tengah layar dan latar belakang terkunci (tidak ikut ter-scroll) di desktop maupun mobile.',

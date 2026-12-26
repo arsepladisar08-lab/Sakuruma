@@ -144,76 +144,124 @@ export function MonthlyRitualAndBerkahCard({
 
   return (
     <>
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+        {/* Card 1: Money Date / Refleksi Bulanan — Warm Blush Sanctuary */}
         <button
           type="button"
           onClick={() => (lifePhase === 'SINGLE' ? setRitualOpen(true) : setMoneyDateOpen(true))}
-          className="tactile group flex items-center justify-between gap-3 rounded-2xl border border-line/70 bg-surface/85 px-4 py-3.5 text-left transition-colors hover:border-accent/40 hover:bg-surface"
+          className="tactile group relative flex flex-col justify-between overflow-hidden rounded-3xl border border-pastel-blush-line/90 bg-gradient-to-br from-pastel-blush/55 via-surface to-pastel-peach/35 p-4 text-left shadow-xs transition-all hover:-translate-y-0.5 hover:border-accent/45 hover:shadow-md"
         >
-          <div className="flex min-w-0 items-center gap-3">
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 120 90"
+            className="pointer-events-none absolute -bottom-2 -right-2 h-24 w-28 opacity-25"
+            fill="none"
+          >
+            <circle cx="88" cy="64" r="34" fill="#AE421F" fillOpacity="0.24" />
+            <path d="M72 56C72 48 80 44 86 50C92 44 100 48 100 56C100 66 86 75 86 75C86 75 72 66 72 56Z" fill="#8E4F57" fillOpacity="0.55" />
+          </svg>
+          <div className="relative z-10 flex items-start justify-between gap-2">
             <span
-              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl shadow-xs ${
                 hasRitualDone
                   ? 'bg-pastel-sage text-pastel-sage-ink'
                   : 'bg-pastel-blush text-pastel-blush-ink'
               }`}
             >
-              <MatIcon name={hasRitualDone ? 'task_alt' : lifePhase === 'SINGLE' ? 'self_improvement' : 'favorite'} size={19} />
+              <MatIcon name={hasRitualDone ? 'task_alt' : lifePhase === 'SINGLE' ? 'self_improvement' : 'favorite'} size={20} filled />
             </span>
-            <div className="min-w-0">
-              <div className="truncate text-sm font-semibold text-ink">
-                {lifePhase === 'SINGLE' ? prompts.title : 'Money Date (4 Langkah)'}
-              </div>
-              <p className="truncate text-xs text-muted">
-                {hasRitualDone
-                  ? `Refleksi ${monthLabel} sudah tercatat`
-                  : lifePhase === 'SINGLE'
-                  ? `Refleksi syukur & fokus ${monthLabel}`
-                  : 'Syukur, ringkasan tenang, RAB, & 1 foto'}
-              </p>
-            </div>
+            <span className="rounded-full bg-surface/85 px-2.5 py-0.5 text-[10px] font-extrabold text-pastel-blush-ink">
+              {hasRitualDone ? 'Tercatat ✓' : 'Ritual Bulanan'}
+            </span>
           </div>
-          <MatIcon name="chevron_right" size={18} className="shrink-0 text-muted group-hover:text-accent" />
+          <div className="relative z-10 mt-3.5">
+            <div className="text-sm font-extrabold tracking-tight text-ink">
+              {lifePhase === 'SINGLE' ? prompts.title : 'Money Date (4 Langkah)'}
+            </div>
+            <p className="mt-1 text-[11px] leading-relaxed text-muted">
+              {hasRitualDone
+                ? `Refleksi ${monthLabel} sudah tersimpan rapi`
+                : lifePhase === 'SINGLE'
+                ? `Refleksi syukur & fokus tenang ${monthLabel}`
+                : 'Syukur, ringkasan tenang, RAB, & 1 foto kenangan'}
+            </p>
+            <span className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-extrabold text-pastel-blush-ink">
+              <span>{hasRitualDone ? 'Lihat Catatan' : 'Mulai Sesi'}</span>
+              <MatIcon name="arrow_forward" size={14} />
+            </span>
+          </div>
         </button>
 
+        {/* Card 2: Alokasi Gaji 1 Layar — Calm Sky Ocean */}
         <button
           type="button"
           onClick={() => setPaydayOpen(true)}
-          className="tactile group flex items-center justify-between gap-3 rounded-2xl border border-line/70 bg-surface/85 px-4 py-3.5 text-left transition-colors hover:border-accent/40 hover:bg-surface"
+          className="tactile group relative flex flex-col justify-between overflow-hidden rounded-3xl border border-pastel-sky-line/90 bg-gradient-to-br from-pastel-sky/55 via-surface to-pastel-lavender/30 p-4 text-left shadow-xs transition-all hover:-translate-y-0.5 hover:border-accent/45 hover:shadow-md"
         >
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-pastel-sky/80 text-pastel-sky-ink">
-              <MatIcon name="pie_chart" size={19} />
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 120 90"
+            className="pointer-events-none absolute -bottom-2 -right-2 h-24 w-28 opacity-25"
+            fill="none"
+          >
+            <circle cx="86" cy="60" r="28" stroke="#215F9A" strokeWidth="10" strokeDasharray="58 24 38 60" strokeOpacity="0.45" />
+            <circle cx="86" cy="60" r="12" fill="#215F9A" fillOpacity="0.18" />
+          </svg>
+          <div className="relative z-10 flex items-start justify-between gap-2">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-pastel-sky text-pastel-sky-ink shadow-xs">
+              <MatIcon name="pie_chart" size={20} filled />
             </span>
-            <div className="min-w-0">
-              <div className="truncate text-sm font-semibold text-ink">Alokasi Gaji (1 Layar)</div>
-              <p className="truncate text-xs text-muted">
-                Zakat, tagihan, darurat, rumah, &amp; pribadi
-              </p>
-            </div>
+            <span className="rounded-full bg-surface/85 px-2.5 py-0.5 text-[10px] font-extrabold text-pastel-sky-ink">
+              Pos Gajian
+            </span>
           </div>
-          <MatIcon name="chevron_right" size={18} className="shrink-0 text-muted group-hover:text-accent" />
+          <div className="relative z-10 mt-3.5">
+            <div className="text-sm font-extrabold tracking-tight text-ink">Alokasi Gaji (1 Layar)</div>
+            <p className="mt-1 text-[11px] leading-relaxed text-muted">
+              Bagi pos zakat, tagihan, dana darurat, kebutuhan rumah, &amp; ruang pribadi secara seimbang.
+            </p>
+            <span className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-extrabold text-pastel-sky-ink">
+              <span>Atur Pembagian</span>
+              <MatIcon name="arrow_forward" size={14} />
+            </span>
+          </div>
         </button>
 
+        {/* Card 3: Zakat & Dana Darurat — Botanical Sage Sanctuary */}
         <button
           type="button"
           onClick={() => setBerkahOpen(true)}
-          className="tactile group flex items-center justify-between gap-3 rounded-2xl border border-line/70 bg-surface/85 px-4 py-3.5 text-left transition-colors hover:border-accent/40 hover:bg-surface sm:col-span-2 lg:col-span-1"
+          className="tactile group relative flex flex-col justify-between overflow-hidden rounded-3xl border border-pastel-sage-line/90 bg-gradient-to-br from-pastel-sage/55 via-surface to-pastel-butter/30 p-4 text-left shadow-xs transition-all hover:-translate-y-0.5 hover:border-accent/45 hover:shadow-md sm:col-span-2 lg:col-span-1"
         >
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-pastel-sage/80 text-pastel-sage-ink">
-              <MatIcon name="volunteer_activism" size={19} />
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 120 90"
+            className="pointer-events-none absolute -bottom-2 -right-2 h-24 w-28 opacity-25"
+            fill="none"
+          >
+            <path d="M58 82C60 52 84 36 108 34C106 62 88 80 58 82Z" fill="#2E7D5B" fillOpacity="0.45" />
+            <path d="M62 78C74 64 86 52 102 42" stroke="#2E7D5B" strokeWidth="2.5" strokeLinecap="round" strokeOpacity="0.65" />
+          </svg>
+          <div className="relative z-10 flex items-start justify-between gap-2">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-pastel-sage text-pastel-sage-ink shadow-xs">
+              <MatIcon name="volunteer_activism" size={20} filled />
             </span>
-            <div className="min-w-0">
-              <div className="truncate text-sm font-semibold text-ink">
-                Zakat &amp; Dana Darurat
-              </div>
-              <p className="truncate text-xs text-muted">
-                Hitung zakat 2,5% &amp; target aman {emergencyTarget.multiplierMonths}× bulanan
-              </p>
-            </div>
+            <span className="rounded-full bg-surface/85 px-2.5 py-0.5 text-[10px] font-extrabold text-pastel-sage-ink">
+              Berkah &amp; Aman
+            </span>
           </div>
-          <MatIcon name="chevron_right" size={18} className="shrink-0 text-muted group-hover:text-accent" />
+          <div className="relative z-10 mt-3.5">
+            <div className="text-sm font-extrabold tracking-tight text-ink">
+              Zakat &amp; Dana Darurat
+            </div>
+            <p className="mt-1 text-[11px] leading-relaxed text-muted">
+              Kalkulator zakat 2,5% &amp; target jaring pengaman {emergencyTarget.multiplierMonths}× pengeluaran bulanan.
+            </p>
+            <span className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-extrabold text-pastel-sage-ink">
+              <span>Hitung Sekarang</span>
+              <MatIcon name="arrow_forward" size={14} />
+            </span>
+          </div>
         </button>
       </section>
 

@@ -20,10 +20,10 @@ test('inviteLink normalizes, extracts, and builds shareable family invite URLs a
   assert.equal(extractInviteCodeFromSearch('?kode=skr-8241'), 'SKR-8241');
   assert.equal(extractInviteCodeFromSearch('?login=1'), '');
 
-  const url = buildFamilyInviteUrl('skrm-7711bb', 'https://sakuruma.levelupmedia.workers.dev/');
-  assert.equal(url, 'https://sakuruma.levelupmedia.workers.dev/?invite=SKRM-7711BB');
+  const url = buildFamilyInviteUrl('skrm-7711bb', 'https://sakuruma.pages.dev/');
+  assert.equal(url, 'https://sakuruma.pages.dev/?invite=SKRM-7711BB');
 
-  const wa = buildWhatsAppInviteUrl('Keluarga Pratama', 'SKRM-7711BB', 'https://sakuruma.levelupmedia.workers.dev');
+  const wa = buildWhatsAppInviteUrl('Keluarga Pratama', 'SKRM-7711BB', 'https://sakuruma.pages.dev');
   assert.match(wa, /^https:\/\/wa\.me\/\?text=/);
   assert.match(decodeURIComponent(wa), /Keluarga Pratama/);
   assert.match(decodeURIComponent(wa), /\?invite=SKRM-7711BB/);

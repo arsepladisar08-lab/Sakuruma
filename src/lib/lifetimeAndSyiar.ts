@@ -296,7 +296,7 @@ export function clearPendingReferralCode(): void {
 export function buildSyiarShareUrl(referralCode: string, origin?: string): string {
   const base = (
     origin ||
-    (typeof window !== 'undefined' ? window.location.origin : 'https://sakuruma.levelupmedia.workers.dev')
+    (typeof window !== 'undefined' ? window.location.origin : 'https://sakuruma.pages.dev')
   ).replace(/\/+$/, '');
   return `${base}/?ref=${encodeURIComponent(referralCode)}`;
 }

@@ -251,6 +251,7 @@ export default function GoalsPage() {
               leftCueIcon="arrow_forward"
               rightCueIcon="arrow_back"
               showControls={goals.length > 1}
+              showArrows={false}
               testId="goals-card-stack"
               renderCard={(goal, idx, { goNext, goPrev }) => {
                 const pct =

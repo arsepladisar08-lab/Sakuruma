@@ -72,7 +72,7 @@ export function buildFamilyInviteUrl(inviteCode: string, origin?: string): strin
   const clean = normalizeInviteCode(inviteCode);
   const base = (
     origin ||
-    (typeof window !== 'undefined' ? window.location.origin : 'https://sakuruma.levelupmedia.workers.dev')
+    (typeof window !== 'undefined' ? window.location.origin : 'https://sakuruma.pages.dev')
   ).replace(/\/+$/, '');
   if (!clean) return `${base}/?login=1`;
   return `${base}/?invite=${encodeURIComponent(clean)}`;

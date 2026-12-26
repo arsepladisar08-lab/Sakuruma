@@ -12,7 +12,6 @@ import { MatIcon } from '../ui/StitchGraphics';
 import { WalletBrandBadge } from '../ui/WalletBrandVisuals';
 import { EASE_PREMIUM, SPRING_SNAPPY } from '../ui/MotionPrimitives';
 import { PostIncomeBerkahSheet } from './PostIncomeBerkahSheet';
-import { OneThumbNumpad } from './OneThumbNumpad';
 import { ReceiptItemSplitPanel } from './ReceiptItemSplitPanel';
 import { evaluateSafeAmountExpression, hasArithmeticOperator } from '../../lib/safeAmountCalc';
 import type { ScannedReceiptLineItem } from '../../lib/receiptEnhancer';
@@ -125,9 +124,6 @@ export function TransactionDrawer() {
     walletId: string;
     monthKey: string;
   } | null>(null);
-  const [numpadOpen, setNumpadOpen] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth < 640 : false
-  );
   const [scannedItems, setScannedItems] = useState<ScannedReceiptLineItem[]>([]);
   const [aiScanEnabled, setAiScanEnabled] = useState<boolean>(() => isAiReceiptScanEnabled());
 
@@ -780,7 +776,7 @@ export function TransactionDrawer() {
                     <input
                       id="tx-amount"
                       type="text"
-                      inputMode={numpadOpen ? 'none' : 'decimal'}
+                      inputMode="decimal"
                       placeholder="0 atau 18500+12000"
                       value={
                         amountHasFormula
@@ -795,20 +791,7 @@ export function TransactionDrawer() {
                     />
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setNumpadOpen((v) => !v)}
-                      aria-expanded={numpadOpen}
-                      aria-label={numpadOpen ? 'Sembunyikan numpad kalkulator' : 'Buka numpad kalkulator'}
-                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                        numpadOpen
-                          ? 'bg-accent text-accent-on'
-                          : 'bg-elevated text-muted hover:text-ink'
-                      }`}
-                    >
-                      <MatIcon name="dialpad" size={14} />
-                      <span>Numpad</span>
-                    </button>
+
                     <button
                       type="button"
                       onClick={() => setAmountInput('')}
@@ -836,13 +819,7 @@ export function TransactionDrawer() {
                   </div>
                 )}
 
-                {numpadOpen && (
-                  <OneThumbNumpad
-                    expression={amountInput}
-                    onChangeExpression={setAmountInput}
-                    disabled={saving}
-                  />
-                )}
+
 
                 {/* 4 Quick-Amount Chips */}
                 <div className="grid grid-cols-4 gap-1.5 sm:gap-2">

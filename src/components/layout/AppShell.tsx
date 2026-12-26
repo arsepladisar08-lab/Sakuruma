@@ -16,6 +16,7 @@ import { TOUR_CONFIG } from '../tour/tourConfig';
 import { OfflineQueueBanner } from './OfflineQueueBanner';
 import { LogoutPendingQueueModal } from './LogoutPendingQueueModal';
 import { QuickEntryFloatingBar } from '../tx/QuickEntryFloatingBar';
+import { DesktopQuickFab } from './DesktopQuickFab';
 
 const ProductTourOverlay = lazy(() =>
   import('../tour/ProductTourOverlay').then((m) => ({ default: m.ProductTourOverlay }))
@@ -534,25 +535,7 @@ export function AppShell({ children }: AppShellProps) {
               <span>Rp •••</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setQuickBarOpen((prev) => !prev)}
-              title="Catat Cepat 1-Baris (Ctrl/Cmd+K)"
-              className="tactile inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-line bg-elevated px-3 text-xs font-semibold text-ink hover:bg-accent-soft hover:text-accent"
-            >
-              <MatIcon name="bolt" size={18} className="text-accent" />
-              <span>Kilat</span>
-            </button>
 
-            <button
-              type="button"
-              data-tour="quick-entry-desktop"
-              onClick={() => openQuickEntry({ txType: 'EXPENSE' })}
-              className="tactile inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-accent-on hover:opacity-95"
-            >
-              <MatIcon name="add" size={20} />
-              <span>Catat Transaksi</span>
-            </button>
           </div>
         </header>
 
@@ -1006,6 +989,12 @@ export function AppShell({ children }: AppShellProps) {
           <span className="max-w-full truncate text-[10px] font-semibold">Lainnya</span>
         </button>
       </nav>
+
+      <DesktopQuickFab
+        activeTab={activeTab}
+        onOpenTransaction={() => openQuickEntry({ txType: 'EXPENSE' })}
+        onOpenQuickBar={() => setQuickBarOpen((prev) => !prev)}
+      />
 
       <QuickEntryFloatingBar
         open={quickBarOpen}

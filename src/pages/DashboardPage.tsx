@@ -31,6 +31,7 @@ import { DashboardSecondaryDrawer } from '../components/dashboard/DashboardSecon
 import { JourneyQuestCard } from '../components/dashboard/JourneyQuestCard';
 import { MonthlyRitualAndBerkahCard } from '../components/dashboard/MonthlyRitualAndBerkahCard';
 import { CalmInsightsStrip } from '../components/dashboard/CalmInsightsStrip';
+import { SupportDonationCard } from '../components/dashboard/SupportDonationCard';
 import { SyiarAchievementCardModal } from '../components/dashboard/SyiarAchievementCardModal';
 import {
   EditorialGoalCover,
@@ -517,6 +518,7 @@ export function DashboardPage() {
             leftCueIcon="arrow_forward"
             rightCueIcon="arrow_back"
             showControls={!isChildRole}
+            showArrows={false}
             testId="dashboard-hero-stack"
             renderCard={(slideKey) => {
               const netFlow = scopeMetrics.income - scopeMetrics.expense;
@@ -829,6 +831,7 @@ export function DashboardPage() {
               leftCueIcon="arrow_forward"
               rightCueIcon="arrow_back"
               showControls={goals.length > 1}
+              showArrows={false}
               testId="dashboard-goal-stack"
               renderCard={(goalItem) => {
                 const itemPct =
@@ -1217,6 +1220,7 @@ export function DashboardPage() {
                   readLocalRitualNote(user?.family_id || 'local', monthKey)?.next_focus_note
               )}
             />
+            <SupportDonationCard />
           </DashboardSecondaryDrawer>
         </section>
       )}
