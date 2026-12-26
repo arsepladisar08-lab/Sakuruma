@@ -1,3 +1,4 @@
+import { ModalPortal } from '../components/ui/ModalPortal';
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useApp } from '../context/AppContext';
@@ -305,7 +306,7 @@ export default function WalletsPage() {
           <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-accent">
             Saldo &amp; Rekening
           </span>
-          <h1 className="font-serif text-[28px] font-medium leading-[1.15] tracking-tight text-ink sm:text-[32px]">
+          <h1 className="text-[28px] font-bold leading-[1.15] tracking-tight text-ink sm:text-[32px]">
             {isSinglePhase ? 'Dompet Mandirimu' : 'Dompet & Privasi'}
           </h1>
           <p className="text-xs text-muted sm:text-[13px]">
@@ -585,13 +586,14 @@ export default function WalletsPage() {
       {/* Create/Edit Wallet Modal */}
       <AnimatePresence>
         {modalOpen && (
+          <ModalPortal>
           <motion.div
             key="wallet-modal-backdrop"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18, ease: EASE_PREMIUM }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
+            className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto overscroll-contain bg-black/50 p-4 backdrop-blur-[2px] sm:p-6"
             role="dialog"
             aria-modal="true"
             onClick={() => setModalOpen(false)}
@@ -602,7 +604,7 @@ export default function WalletsPage() {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 12, scale: 0.96 }}
               transition={SPRING_SNAPPY}
-              className="card-surface w-full max-w-md rounded-2xl p-6 shadow-2xl"
+              className="card-surface my-auto max-h-[90dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-3xl p-6 shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             >
               <h2 className="text-base font-bold text-ink">
@@ -702,6 +704,7 @@ export default function WalletsPage() {
               </form>
             </motion.div>
           </motion.div>
+          </ModalPortal>
         )}
       </AnimatePresence>
 

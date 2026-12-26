@@ -1,3 +1,4 @@
+import { ModalPortal } from '../components/ui/ModalPortal';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useApp } from '../context/AppContext';
@@ -48,6 +49,7 @@ import { readLocalRitualNote } from '../lib/monthlyRitual';
 import { computeSafeToSpend, EXPERIENCE_LEVELS, LIFE_PHASE_OPTIONS } from '../lib/journeyStore';
 import { getSafeToSpendAlertStyle } from '../lib/gentleAlertCopy';
 import { EASE_PREMIUM, SPRING_SNAPPY } from '../components/ui/MotionPrimitives';
+import { SwipeableCardStack } from '../components/ui/SwipeableCardStack';
 
 function getTimeOfDayGreeting(): string {
   const hour = new Date().getHours();
@@ -127,6 +129,7 @@ export function DashboardPage() {
     () => !getCachedGas('dashboard.summary', { month_key: monthKey })
   );
   const [error, setError] = useState<string | null>(null);
+  const [heroIdx, setHeroIdx] = useState(0);
   const [goalIdx, setGoalIdx] = useState(0);
   const [mobileFocusTab, setMobileFocusTab] = useState<'tx' | 'budget'>('tx');
   const [showCharts, setShowCharts] = useState(false);
@@ -328,14 +331,7 @@ export function DashboardPage() {
   const goals = data.goals || [];
   const safeGoalIdx = goals.length > 0 ? goalIdx % goals.length : 0;
   const activeGoal = goals.length > 0 ? goals[safeGoalIdx] : null;
-  const activeGoalPct =
-    activeGoal && activeGoal.target_amount > 0
-      ? Math.min(100, Math.round((activeGoal.current_amount / activeGoal.target_amount) * 100))
-      : 0;
-  // Re-evaluate local custom photo whenever coverPhotoTick increments
-  const activeGoalPhoto =
-    activeGoal && coverPhotoTick >= 0 ? readGoalCoverPhoto(activeGoal.goal_id) : null;
-  const activeGoalTheme = getGoalCoverTheme(activeGoal?.title);
+
 
   const priorityBudgets = [...(data.budgets || [])]
     .filter((b) => b.monthly_limit > 0 || b.spent_amount > 0)
@@ -408,7 +404,7 @@ export function DashboardPage() {
           <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted">
             {fullTodayDate}
           </span>
-          <h1 className="font-serif text-[26px] font-medium leading-[1.15] tracking-tight text-ink sm:text-[32px]">
+          <h1 className="text-[26px] font-bold leading-[1.15] tracking-tight text-ink sm:text-[32px]">
             {timeGreeting}, {greetingName}
           </h1>
           <p className="text-xs text-muted sm:text-[13px]">
@@ -500,148 +496,317 @@ export function DashboardPage() {
         </button>
       )}
 
-      {/* LAPIS 1 — Unified Espresso Hero Card (7 cols) + Photo-Backed Editorial Goal Card (5 cols) */}
-      <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* UNIFIED HERO CARD: Uang Aman Hari Ini + Total Saldo + 3-Col Semantic Summary */}
-        <div className="hero-terracotta-glow relative flex flex-col justify-between overflow-hidden rounded-[26px] border border-dark-outline-variant p-5 text-dark-on-surface sm:p-6 lg:col-span-7">
-          {/* Top Row: Label + Status Pill + Scope Switcher */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-dark-on-surface-variant">
-                {isChildRole ? 'Saldo Uang Sakuku' : 'Uang Aman Hari Ini'}
-              </span>
-              {!isChildRole && (
-                <span
-                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${heroBadgeTone}`}
-                >
-                  <span>{safeAlertStyle.badgeText}</span>
-                </span>
-              )}
-            </div>
+      {/* LAPIS 1 — Swipeable Espresso Hero Stack (7 cols) + Swipeable Photo-Backed Goal Stack (5 cols) */}
+      <section className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+        {/* SWIPEABLE HERO STACK: 1) Uang Aman Hari Ini, 2) Total Saldo & Rasio Tabungan, 3) Posisi Anggaran & Kewajiban */}
+        <div className="lg:col-span-7">
+          <SwipeableCardStack
+            items={
+              isChildRole
+                ? (['safe'] as const)
+                : (['safe', 'cashflow', 'budget'] as const)
+            }
+            activeIndex={isChildRole ? 0 : heroIdx}
+            onIndexChange={setHeroIdx}
+            getKey={(k) => k}
+            layerThemes={['dark', 'darkMid', 'darkBack']}
+            minHeightClass="min-h-[304px] sm:min-h-[316px]"
+            ariaLabel="Tumpukan kartu ringkasan saldo utama"
+            leftCueLabel="Ringkasan Berikutnya"
+            rightCueLabel="Sebelumnya"
+            leftCueIcon="arrow_forward"
+            rightCueIcon="arrow_back"
+            showControls={!isChildRole}
+            testId="dashboard-hero-stack"
+            renderCard={(slideKey) => {
+              const netFlow = scopeMetrics.income - scopeMetrics.expense;
+              const savingsRate =
+                scopeMetrics.income > 0
+                  ? Math.min(100, Math.max(0, Math.round((scopeMetrics.saved / scopeMetrics.income) * 100)))
+                  : 0;
+              const budgetRemaining = Math.max(0, (data.total_budget_limit || 0) - (data.total_budget_spent || 0));
 
-            {!isChildRole && !isSinglePhase && (
-              <div
-                role="tablist"
-                aria-label="Filter ruang saldo"
-                className="inline-flex items-center rounded-full border border-dark-outline-variant bg-dark-background/60 p-0.5"
-              >
-                {SCOPE_OPTIONS.map((opt) => {
-                  const active = scope === opt.key;
-                  return (
-                    <button
-                      key={opt.key}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => setScope(opt.key)}
-                      className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                        active
-                          ? 'bg-dark-primary text-[#191715]'
-                          : 'text-dark-on-surface-variant hover:text-dark-on-surface'
-                      }`}
+              if (slideKey === 'cashflow') {
+                return (
+                  <div className="hero-terracotta-glow relative flex h-full min-h-[304px] flex-col justify-between p-5 text-dark-on-surface sm:min-h-[316px] sm:p-6">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-dark-on-surface-variant">
+                        Total Saldo &amp; Arus Kas · {monthName}
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-full border border-dark-income/30 bg-dark-income-container px-2.5 py-0.5 text-[10px] font-semibold text-dark-income tabular-nums">
+                        Rasio Tabung {savingsRate}%
+                      </span>
+                    </div>
+
+                    <div className="mt-4 flex flex-col gap-1.5">
+                      <AnimatedMoneyText
+                        amount={scopeMetrics.balance}
+                        className="text-[30px] font-extrabold leading-none tracking-tight text-dark-on-surface tabular-nums sm:text-[40px]"
+                      />
+                      <p className="text-xs leading-relaxed text-dark-on-surface-variant">
+                        Arus bersih bulan ini:{' '}
+                        <strong className="font-semibold text-dark-on-surface tabular-nums">
+                          {maskAmounts ? 'Rp ••••' : `${netFlow >= 0 ? '+' : ''}${formatCompactIdr(netFlow)}`}
+                        </strong>{' '}
+                        dari {scopedTxs.length} transaksi tercatat.
+                      </p>
+                    </div>
+
+                    <div className="mt-5 grid grid-cols-3 gap-2.5 border-t border-white/10 pt-4">
+                      <div className="flex flex-col gap-1">
+                        <span className="inline-flex w-fit items-center rounded-full bg-dark-income-container px-2 py-0.5 text-[10px] font-semibold text-dark-income">
+                          Pemasukan
+                        </span>
+                        <span className="text-xs font-semibold text-dark-on-surface tabular-nums sm:text-sm">
+                          {maskAmounts ? 'Rp ••••' : formatCompactIdr(scopeMetrics.income)}
+                        </span>
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <span className="inline-flex w-fit items-center rounded-full bg-[#3B1E1C] px-2 py-0.5 text-[10px] font-semibold text-dark-expense">
+                          Pengeluaran
+                        </span>
+                        <span className="text-xs font-semibold text-dark-on-surface tabular-nums sm:text-sm">
+                          {maskAmounts ? 'Rp ••••' : formatCompactIdr(scopeMetrics.expense)}
+                        </span>
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <span className="inline-flex w-fit items-center rounded-full bg-[#382A14] px-2 py-0.5 text-[10px] font-semibold text-dark-warning">
+                          Ditabung
+                        </span>
+                        <span className="text-xs font-semibold text-dark-on-surface tabular-nums sm:text-sm">
+                          {maskAmounts ? 'Rp ••••' : formatCompactIdr(scopeMetrics.saved)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div
+                      className="mt-4 flex items-center justify-between gap-2 text-[11px] text-dark-on-surface-variant/85"
+                      onPointerDown={(e) => e.stopPropagation()}
                     >
-                      {opt.label}
+                      <span>Geser kartu untuk melihat batas harian &amp; anggaran</span>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('transactions')}
+                        className="shrink-0 font-semibold text-dark-primary underline-offset-2 hover:underline"
+                      >
+                        Buka Transaksi →
+                      </button>
+                    </div>
+                  </div>
+                );
+              }
+
+              if (slideKey === 'budget') {
+                return (
+                  <div className="hero-terracotta-glow relative flex h-full min-h-[304px] flex-col justify-between p-5 text-dark-on-surface sm:min-h-[316px] sm:p-6">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-dark-on-surface-variant">
+                        Posisi Anggaran &amp; Kewajiban
+                      </span>
+                      <span className="inline-flex items-center rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-[10px] font-semibold text-dark-on-surface tabular-nums">
+                        {budgetPct}% Terpakai
+                      </span>
+                    </div>
+
+                    <div className="mt-4 flex flex-col gap-1.5">
+                      <AnimatedMoneyText
+                        amount={budgetRemaining}
+                        className="text-[30px] font-extrabold leading-none tracking-tight text-dark-on-surface tabular-nums sm:text-[40px]"
+                      />
+                      <p className="text-xs leading-relaxed text-dark-on-surface-variant">
+                        Sisa ruang anggaran dari batas{' '}
+                        <strong className="font-semibold text-dark-on-surface tabular-nums">
+                          {maskAmounts ? 'Rp ••••' : formatCompactIdr(data.total_budget_limit || 0)}
+                        </strong>{' '}
+                        bulan {monthName}.
+                      </p>
+                    </div>
+
+                    <div className="mt-5 flex flex-col gap-2">
+                      <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${
+                            budgetPct >= 90
+                              ? 'bg-dark-expense'
+                              : budgetPct >= 75
+                              ? 'bg-dark-warning'
+                              : 'bg-gradient-to-r from-[#AE421F] via-[#E57A54] to-[#E7B354]'
+                          }`}
+                          style={{ width: `${clampedBudgetPct}%` }}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between text-[11px] text-dark-on-surface-variant tabular-nums">
+                        <span>Terpakai: {maskAmounts ? 'Rp ••••' : formatCompactIdr(data.total_budget_spent || 0)}</span>
+                        <span>Kewajiban: {maskAmounts ? 'Rp ••••' : formatCompactIdr(safeToSpend.totalObligations)}</span>
+                      </div>
+                    </div>
+
+                    <div
+                      className="mt-4 flex items-center justify-between gap-2 border-t border-white/10 pt-3.5 text-[11px] text-dark-on-surface-variant/85"
+                      onPointerDown={(e) => e.stopPropagation()}
+                    >
+                      <span>{priorityBudgets.length} pos anggaran aktif dipantau</span>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('budgets')}
+                        className="shrink-0 font-semibold text-dark-primary underline-offset-2 hover:underline"
+                      >
+                        Kelola Anggaran →
+                      </button>
+                    </div>
+                  </div>
+                );
+              }
+
+              // Default Slide 1: Unified Hero Card (Uang Aman Hari Ini + Total Saldo + 3-Col Summary)
+              return (
+                <div className="hero-terracotta-glow relative flex h-full min-h-[304px] flex-col justify-between p-5 text-dark-on-surface sm:min-h-[316px] sm:p-6">
+                  {/* Top Row: Label + Status Pill + Scope Switcher */}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-dark-on-surface-variant">
+                        {isChildRole ? 'Saldo Uang Sakuku' : 'Uang Aman Hari Ini'}
+                      </span>
+                      {!isChildRole && (
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${heroBadgeTone}`}
+                        >
+                          <span>{safeAlertStyle.badgeText}</span>
+                        </span>
+                      )}
+                    </div>
+
+                    {!isChildRole && !isSinglePhase && (
+                      <div
+                        role="tablist"
+                        aria-label="Filter ruang saldo"
+                        onPointerDown={(e) => e.stopPropagation()}
+                        className="inline-flex items-center rounded-full border border-dark-outline-variant bg-dark-background/60 p-0.5"
+                      >
+                        {SCOPE_OPTIONS.map((opt) => {
+                          const active = scope === opt.key;
+                          return (
+                            <button
+                              key={opt.key}
+                              type="button"
+                              role="tab"
+                              aria-selected={active}
+                              onClick={() => setScope(opt.key)}
+                              className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                                active
+                                  ? 'bg-dark-primary text-[#191715]'
+                                  : 'text-dark-on-surface-variant hover:text-dark-on-surface'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Focal Primary Figure */}
+                  <div className="mt-4 flex flex-col gap-1.5">
+                    <AnimatedMoneyText
+                      amount={isChildRole ? scopeMetrics.balance : safeToSpend.safePerDay}
+                      className="text-[32px] font-extrabold leading-none tracking-tight text-dark-on-surface tabular-nums sm:text-[42px]"
+                    />
+                    <p className="text-xs leading-relaxed text-dark-on-surface-variant">
+                      {isChildRole
+                        ? 'Saldo tersedia di dompet anak untuk kebutuhan & tabunganmu.'
+                        : safeToSpend.totalObligations > 0
+                        ? `Batas harian untuk ${safeToSpend.remainingDays} hari tersisa (sudah menyisihkan kewajiban ${maskAmounts ? 'Rp •••' : formatCompactIdr(safeToSpend.totalObligations)}).`
+                        : `Batas harian untuk ${safeToSpend.remainingDays} hari tersisa agar tabungan tetap seimbang.`}
+                    </p>
+                  </div>
+
+                  {/* Secondary Inline Row: Total Saldo + Thin 6px Budget Bar */}
+                  <div className="mt-5 flex flex-col gap-2">
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="text-dark-on-surface-variant">
+                        Total saldo aktif:{' '}
+                        <strong className="font-semibold text-dark-on-surface tabular-nums">
+                          {maskAmounts ? 'Rp ••••••' : formatCompactIdr(scopeMetrics.balance)}
+                        </strong>
+                      </span>
+                      {!isChildRole && data.total_budget_limit > 0 && (
+                        <span className="font-medium text-dark-on-surface-variant tabular-nums">
+                          Anggaran {budgetPct}% terpakai
+                        </span>
+                      )}
+                    </div>
+                    {!isChildRole && (
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${
+                            budgetPct >= 90
+                              ? 'bg-dark-expense'
+                              : budgetPct >= 75
+                              ? 'bg-dark-warning'
+                              : 'bg-gradient-to-r from-[#AE421F] via-[#E57A54] to-[#E7B354]'
+                          }`}
+                          style={{ width: `${clampedBudgetPct}%` }}
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 3-Column Semantic Micro-Footer */}
+                  <div className="mt-5 grid grid-cols-3 gap-2.5 border-t border-white/10 pt-4">
+                    <div className="flex flex-col gap-1">
+                      <span className="inline-flex w-fit items-center rounded-full bg-dark-income-container px-2 py-0.5 text-[10px] font-semibold text-dark-income">
+                        Pemasukan
+                      </span>
+                      <span className="text-xs font-semibold text-dark-on-surface tabular-nums sm:text-sm">
+                        {maskAmounts ? 'Rp ••••' : formatCompactIdr(scopeMetrics.income)}
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <span className="inline-flex w-fit items-center rounded-full bg-[#3B1E1C] px-2 py-0.5 text-[10px] font-semibold text-dark-expense">
+                        Pengeluaran
+                      </span>
+                      <span className="text-xs font-semibold text-dark-on-surface tabular-nums sm:text-sm">
+                        {maskAmounts ? 'Rp ••••' : formatCompactIdr(scopeMetrics.expense)}
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <span className="inline-flex w-fit items-center rounded-full bg-[#382A14] px-2 py-0.5 text-[10px] font-semibold text-dark-warning">
+                        Ditabung
+                      </span>
+                      <span className="text-xs font-semibold text-dark-on-surface tabular-nums sm:text-sm">
+                        {maskAmounts ? 'Rp ••••' : formatCompactIdr(scopeMetrics.saved)}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Subtle Quick-Entry Hint */}
+                  <div
+                    className="mt-4 flex items-center justify-between gap-2 text-[11px] text-dark-on-surface-variant/85"
+                    onPointerDown={(e) => e.stopPropagation()}
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <MatIcon name="bolt" size={14} className="text-dark-warning" />
+                      <span className="sm:hidden">Tahan (+) di bawah untuk catat kilat</span>
+                      <span className="hidden sm:inline">Tekan Ctrl+K atau tombol Kilat untuk catat cepat</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => openQuickEntry({ txType: 'EXPENSE' })}
+                      className="shrink-0 font-semibold text-dark-primary underline-offset-2 hover:underline"
+                    >
+                      Catat
                     </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* Focal Primary Figure */}
-          <div className="mt-4 flex flex-col gap-1.5">
-            <AnimatedMoneyText
-              amount={isChildRole ? scopeMetrics.balance : safeToSpend.safePerDay}
-              className="text-[32px] font-bold leading-none tracking-tight text-dark-on-surface tabular-nums sm:text-[42px]"
-            />
-            <p className="text-xs leading-relaxed text-dark-on-surface-variant">
-              {isChildRole
-                ? 'Saldo tersedia di dompet anak untuk kebutuhan & tabunganmu.'
-                : safeToSpend.totalObligations > 0
-                ? `Batas harian untuk ${safeToSpend.remainingDays} hari tersisa (sudah menyisihkan kewajiban ${maskAmounts ? 'Rp •••' : formatCompactIdr(safeToSpend.totalObligations)}).`
-                : `Batas harian untuk ${safeToSpend.remainingDays} hari tersisa agar tabungan tetap seimbang.`}
-            </p>
-          </div>
-
-          {/* Secondary Inline Row: Total Saldo + Thin 6px Budget Bar */}
-          <div className="mt-5 flex flex-col gap-2">
-            <div className="flex items-center justify-between gap-2 text-[11px]">
-              <span className="text-dark-on-surface-variant">
-                Total saldo aktif:{' '}
-                <strong className="font-semibold text-dark-on-surface tabular-nums">
-                  {maskAmounts ? 'Rp ••••••' : formatCompactIdr(scopeMetrics.balance)}
-                </strong>
-              </span>
-              {!isChildRole && data.total_budget_limit > 0 && (
-                <span className="font-medium text-dark-on-surface-variant tabular-nums">
-                  Anggaran {budgetPct}% terpakai
-                </span>
-              )}
-            </div>
-            {!isChildRole && (
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-                <div
-                  className={`h-full rounded-full transition-all duration-500 ${
-                    budgetPct >= 90
-                      ? 'bg-dark-expense'
-                      : budgetPct >= 75
-                      ? 'bg-dark-warning'
-                      : 'bg-gradient-to-r from-[#AE421F] via-[#E57A54] to-[#E7B354]'
-                  }`}
-                  style={{ width: `${clampedBudgetPct}%` }}
-                />
-              </div>
-            )}
-          </div>
-
-          {/* 3-Column Semantic Micro-Footer (Eliminates Redundant 4-Card Bento Grid) */}
-          <div className="mt-5 grid grid-cols-3 gap-2.5 border-t border-white/10 pt-4">
-            <div className="flex flex-col gap-1">
-              <span className="inline-flex w-fit items-center rounded-full bg-dark-income-container px-2 py-0.5 text-[10px] font-semibold text-dark-income">
-                Pemasukan
-              </span>
-              <span className="text-xs font-semibold text-dark-on-surface tabular-nums sm:text-sm">
-                {maskAmounts ? 'Rp ••••' : formatCompactIdr(scopeMetrics.income)}
-              </span>
-            </div>
-            <div className="flex flex-col gap-1">
-              <span className="inline-flex w-fit items-center rounded-full bg-[#3B1E1C] px-2 py-0.5 text-[10px] font-semibold text-dark-expense">
-                Pengeluaran
-              </span>
-              <span className="text-xs font-semibold text-dark-on-surface tabular-nums sm:text-sm">
-                {maskAmounts ? 'Rp ••••' : formatCompactIdr(scopeMetrics.expense)}
-              </span>
-            </div>
-            <div className="flex flex-col gap-1">
-              <span className="inline-flex w-fit items-center rounded-full bg-[#382A14] px-2 py-0.5 text-[10px] font-semibold text-dark-warning">
-                Ditabung
-              </span>
-              <span className="text-xs font-semibold text-dark-on-surface tabular-nums sm:text-sm">
-                {maskAmounts ? 'Rp ••••' : formatCompactIdr(scopeMetrics.saved)}
-              </span>
-            </div>
-          </div>
-
-          {/* Subtle Quick-Entry Hint (replaces bulky duplicated inline quick-entry form) */}
-          <div className="mt-4 flex items-center justify-between gap-2 text-[11px] text-dark-on-surface-variant/85">
-            <span className="flex items-center gap-1.5">
-              <MatIcon name="bolt" size={14} className="text-dark-warning" />
-              <span className="sm:hidden">Tahan tombol (+) di bawah untuk catat kilat 1 baris</span>
-              <span className="hidden sm:inline">Tekan Ctrl+K atau tombol Kilat untuk catat cepat</span>
-            </span>
-            <button
-              type="button"
-              onClick={() => openQuickEntry({ txType: 'EXPENSE' })}
-              className="shrink-0 font-semibold text-dark-primary underline-offset-2 hover:underline"
-            >
-              Catat
-            </button>
-          </div>
+                  </div>
+                </div>
+              );
+            }}
+          />
         </div>
 
-        {/* PHOTO-BACKED EDITORIAL GOAL CARD */}
-        <div className="relative flex min-h-[268px] flex-col justify-between overflow-hidden rounded-[26px] border border-line bg-dark-surface shadow-[var(--shadow-card)] lg:col-span-5">
-          {/* Hidden local photo picker for personalizing goal cover */}
+        {/* SWIPEABLE PHOTO-BACKED GOAL STACK */}
+        <div className="lg:col-span-5">
+          {/* Hidden local photo picker for personalizing active goal cover */}
           <input
             ref={coverInputRef}
             type="file"
@@ -650,107 +815,127 @@ export function DashboardPage() {
             className="hidden"
           />
 
-          {/* Background Photo or Curated Editorial Illustration */}
-          <div className="absolute inset-0">
-            {activeGoalPhoto ? (
-              <img
-                src={activeGoalPhoto}
-                alt={activeGoal?.title || 'Sampul target tabungan'}
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              <EditorialGoalCover theme={activeGoal ? activeGoalTheme : 'home'} />
-            )}
-            <div className="editorial-scrim absolute inset-0" />
-          </div>
-
-          {/* Top Bar on Photo Card: Cover Customize + Gold Progress Ring */}
-          <div className="relative z-10 flex items-start justify-between gap-2 p-5">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="inline-flex items-center rounded-full bg-[#191715]/55 px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#FAF7F2] backdrop-blur-md">
-                {isSinglePhase ? 'Target Mandirimu' : 'Target Tabungan'}
-              </span>
-              {activeGoal && (
-                <button
-                  type="button"
-                  onClick={() => coverInputRef.current?.click()}
-                  title="Ganti foto sampul target dari perangkat"
-                  className="tactile inline-flex h-7 items-center gap-1 rounded-full bg-[#191715]/50 px-2.5 text-[10px] font-medium text-[#FAF7F2]/90 backdrop-blur-md transition-colors hover:bg-[#191715]/75"
-                >
-                  <MatIcon name="photo_camera" size={13} />
-                  <span>Foto</span>
-                </button>
-              )}
-              {activeGoal && activeGoalPhoto && (
-                <button
-                  type="button"
-                  onClick={handleResetGoalCover}
-                  title="Kembalikan ke sampul editorial bawaan"
-                  className="tactile inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#191715]/50 text-[#FAF7F2]/85 backdrop-blur-md hover:bg-[#191715]/75"
-                >
-                  <MatIcon name="restart_alt" size={14} />
-                </button>
-              )}
-            </div>
-
-            {activeGoal && <EditorialProgressRing percent={activeGoalPct} size={62} />}
-          </div>
-
-          {/* Bottom Content Overlay on Photo Card */}
-          <div className="relative z-10 flex flex-col gap-3 p-5 pt-10 text-[#FAF7F2]">
-            {activeGoal ? (
-              <>
-                <div className="flex flex-col gap-1">
-                  <h2 className="font-serif text-2xl font-medium leading-tight tracking-tight text-white">
-                    {activeGoal.title}
-                  </h2>
-                  <p className="text-xs text-[#F5EFE8]/85 tabular-nums">
-                    Terkumpul{' '}
-                    <strong className="font-semibold text-white">
-                      {maskAmounts ? 'Rp ••••' : formatCompactIdr(activeGoal.current_amount)}
-                    </strong>{' '}
-                    · Target {maskAmounts ? 'Rp ••••' : formatCompactIdr(activeGoal.target_amount)}
-                  </p>
-                </div>
-
-                <div className="flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('goals')}
-                    className="tactile inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-1.5 text-[11px] font-semibold text-white backdrop-blur-md hover:bg-white/25"
-                  >
-                    <span>Kelola Target</span>
-                    <MatIcon name="arrow_forward" size={14} />
-                  </button>
-
-                  {goals.length > 1 && (
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setGoalIdx((prev) => (prev - 1 + goals.length) % goals.length)}
-                        aria-label="Target sebelumnya"
-                        className="tactile flex h-8 w-8 items-center justify-center rounded-full bg-[#191715]/55 text-white backdrop-blur-md hover:bg-[#191715]/80"
-                      >
-                        <MatIcon name="chevron_left" size={18} />
-                      </button>
-                      <span className="text-[11px] font-medium text-white/85 tabular-nums">
-                        {safeGoalIdx + 1}/{goals.length}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setGoalIdx((prev) => (prev + 1) % goals.length)}
-                        aria-label="Target berikutnya"
-                        className="tactile flex h-8 w-8 items-center justify-center rounded-full bg-[#191715]/55 text-white backdrop-blur-md hover:bg-[#191715]/80"
-                      >
-                        <MatIcon name="chevron_right" size={18} />
-                      </button>
+          {goals.length > 0 ? (
+            <SwipeableCardStack
+              items={goals}
+              activeIndex={safeGoalIdx}
+              onIndexChange={setGoalIdx}
+              getKey={(g) => g.goal_id}
+              layerThemes={['dark', 'darkMid', 'darkBack']}
+              minHeightClass="min-h-[304px] sm:min-h-[316px]"
+              ariaLabel="Tumpukan kartu target tabungan"
+              leftCueLabel="Target Berikutnya"
+              rightCueLabel="Target Sebelumnya"
+              leftCueIcon="arrow_forward"
+              rightCueIcon="arrow_back"
+              showControls={goals.length > 1}
+              testId="dashboard-goal-stack"
+              renderCard={(goalItem) => {
+                const itemPct =
+                  goalItem.target_amount > 0
+                    ? Math.min(100, Math.round((goalItem.current_amount / goalItem.target_amount) * 100))
+                    : 0;
+                const itemPhoto = coverPhotoTick >= 0 ? readGoalCoverPhoto(goalItem.goal_id) : null;
+                const itemTheme = getGoalCoverTheme(goalItem.title);
+                return (
+                  <div className="relative flex h-full min-h-[304px] flex-col justify-between overflow-hidden bg-dark-surface sm:min-h-[316px]">
+                    <div className="pointer-events-none absolute inset-0">
+                      {itemPhoto ? (
+                        <img
+                          src={itemPhoto}
+                          alt={goalItem.title}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <EditorialGoalCover theme={itemTheme} />
+                      )}
+                      <div className="editorial-scrim absolute inset-0" />
                     </div>
-                  )}
-                </div>
-              </>
-            ) : (
-              <div className="flex flex-col gap-2">
-                <h2 className="font-serif text-2xl font-medium leading-tight text-white">
+
+                    <div
+                      className="relative z-10 flex items-start justify-between gap-2 p-5"
+                      onPointerDown={(e) => e.stopPropagation()}
+                    >
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex items-center rounded-full bg-[#191715]/55 px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#FAF7F2] backdrop-blur-md">
+                          {isSinglePhase ? 'Target Mandirimu' : 'Target Tabungan'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => coverInputRef.current?.click()}
+                          title="Ganti foto sampul target dari perangkat"
+                          className="tactile inline-flex h-7 items-center gap-1 rounded-full bg-[#191715]/50 px-2.5 text-[10px] font-medium text-[#FAF7F2]/90 backdrop-blur-md transition-colors hover:bg-[#191715]/75"
+                        >
+                          <MatIcon name="photo_camera" size={13} />
+                          <span>Foto</span>
+                        </button>
+                        {itemPhoto && (
+                          <button
+                            type="button"
+                            onClick={handleResetGoalCover}
+                            title="Kembalikan ke sampul bawaan"
+                            className="tactile inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#191715]/50 text-[#FAF7F2]/85 backdrop-blur-md hover:bg-[#191715]/75"
+                          >
+                            <MatIcon name="restart_alt" size={14} />
+                          </button>
+                        )}
+                      </div>
+                      <EditorialProgressRing percent={itemPct} size={62} />
+                    </div>
+
+                    <div
+                      className="relative z-10 flex flex-col gap-3 p-5 pt-10 text-[#FAF7F2]"
+                      onPointerDown={(e) => e.stopPropagation()}
+                    >
+                      <div className="flex flex-col gap-1">
+                        <h2 className="text-2xl font-bold leading-tight tracking-tight text-white">
+                          {goalItem.title}
+                        </h2>
+                        <p className="text-xs text-[#F5EFE8]/85 tabular-nums">
+                          Terkumpul{' '}
+                          <strong className="font-semibold text-white">
+                            {maskAmounts ? 'Rp ••••' : formatCompactIdr(goalItem.current_amount)}
+                          </strong>{' '}
+                          · Target {maskAmounts ? 'Rp ••••' : formatCompactIdr(goalItem.target_amount)}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('goals')}
+                          className="tactile inline-flex items-center gap-1 rounded-full bg-white/15 px-3.5 py-1.5 text-[11px] font-semibold text-white backdrop-blur-md hover:bg-white/25"
+                        >
+                          <span>Kelola Target</span>
+                          <MatIcon name="arrow_forward" size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openQuickEntry({ txType: 'GOAL_CONTRIBUTION', goalId: goalItem.goal_id })}
+                          className="tactile inline-flex items-center gap-1 rounded-full bg-[#E7B354] px-3.5 py-1.5 text-[11px] font-bold text-[#191715] hover:brightness-105"
+                        >
+                          <MatIcon name="add" size={14} />
+                          <span>Setor</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              }}
+            />
+          ) : (
+            <div className="relative flex min-h-[304px] flex-col justify-between overflow-hidden rounded-[22px] border border-line bg-dark-surface shadow-[var(--shadow-card)] sm:min-h-[316px]">
+              <div className="pointer-events-none absolute inset-0">
+                <EditorialGoalCover theme="home" />
+                <div className="editorial-scrim absolute inset-0" />
+              </div>
+              <div className="relative z-10 p-5">
+                <span className="inline-flex items-center rounded-full bg-[#191715]/55 px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#FAF7F2] backdrop-blur-md">
+                  {isSinglePhase ? 'Target Mandirimu' : 'Target Tabungan'}
+                </span>
+              </div>
+              <div className="relative z-10 flex flex-col gap-2 p-5 pt-10 text-[#FAF7F2]">
+                <h2 className="text-2xl font-bold leading-tight text-white">
                   {isSinglePhase ? 'Wujudkan Impian Pertama' : 'Rencana Masa Depan'}
                 </h2>
                 <p className="text-xs text-[#F5EFE8]/85">
@@ -767,8 +952,8 @@ export function DashboardPage() {
                   <span>Buat Target Tabungan</span>
                 </button>
               </div>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </section>
 
@@ -808,7 +993,7 @@ export function DashboardPage() {
             }`}
           >
             <div className="flex items-center justify-between gap-2">
-              <h2 className="font-serif text-xl font-medium tracking-tight text-ink">
+              <h2 className="text-xl font-bold tracking-tight text-ink">
                 Transaksi Terakhir
               </h2>
               <button
@@ -892,7 +1077,7 @@ export function DashboardPage() {
             }`}
           >
             <div className="flex items-center justify-between gap-2">
-              <h2 className="font-serif text-xl font-medium tracking-tight text-ink">
+              <h2 className="text-xl font-bold tracking-tight text-ink">
                 Kemajuan Anggaran
               </h2>
               <button
@@ -980,7 +1165,7 @@ export function DashboardPage() {
               <div className="flex min-w-0 items-center gap-3">
                 <CalmChartSpot className="h-9 w-9 shrink-0" />
                 <div className="min-w-0">
-                  <div className="font-serif text-[15px] font-medium tracking-tight text-ink sm:text-base">
+                  <div className="text-[15px] font-bold tracking-tight text-ink sm:text-base">
                     Grafik Arus Kas &amp; Komposisi Kategori
                   </div>
                   <p className="truncate text-[11px] text-muted">
@@ -1039,6 +1224,7 @@ export function DashboardPage() {
       {/* Interactive Laporan Bulanan Modal */}
       <AnimatePresence>
         {reportModalOpen && report && (
+          <ModalPortal>
           <motion.div
             key="report-modal-backdrop"
             initial={{ opacity: 0 }}
@@ -1048,7 +1234,7 @@ export function DashboardPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="report-modal-title"
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
+            className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto overscroll-contain bg-black/50 p-4 backdrop-blur-[2px] sm:p-6"
             onClick={() => setReportModalOpen(false)}
           >
             <motion.div
@@ -1057,7 +1243,7 @@ export function DashboardPage() {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 12, scale: 0.96 }}
               transition={SPRING_SNAPPY}
-              className="flex w-full max-w-[460px] flex-col overflow-hidden rounded-3xl border border-line bg-surface shadow-2xl"
+              className="my-auto flex max-h-[90dvh] w-full max-w-[460px] flex-col overflow-y-auto overscroll-contain rounded-3xl border border-line bg-surface shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Dark-Surface Top Summary Banner */}
@@ -1069,7 +1255,7 @@ export function DashboardPage() {
                     </span>
                     <h2
                       id="report-modal-title"
-                      className="font-serif text-xl font-medium text-dark-on-surface sm:text-2xl"
+                      className="text-xl font-bold text-dark-on-surface sm:text-2xl"
                     >
                       Laporan {report.monthName}
                     </h2>
@@ -1295,6 +1481,7 @@ export function DashboardPage() {
               </div>
             </motion.div>
           </motion.div>
+          </ModalPortal>
         )}
       </AnimatePresence>
 

@@ -1,3 +1,4 @@
+import { ModalPortal } from '../ui/ModalPortal';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { formatIdr, formatMonthLabel } from '../../lib/format';
@@ -240,11 +241,12 @@ export function MonthlyRitualAndBerkahCard({
 
       {/* Modal 1: Ritual 10 Menit Bulanan */}
       {ritualOpen && (
+        <ModalPortal>
         <div
           role="dialog"
           aria-modal="true"
           aria-label={prompts.title}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto overscroll-contain bg-black/50 p-4 backdrop-blur-xs sm:p-6"
           onClick={() => setRitualOpen(false)}
         >
           <div
@@ -325,15 +327,17 @@ export function MonthlyRitualAndBerkahCard({
             </form>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* Modal 2: Kalkulator Zakat & Dana Darurat */}
       {berkahOpen && (
+        <ModalPortal>
         <div
           role="dialog"
           aria-modal="true"
           aria-label="Kalkulator Zakat dan Dana Darurat"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto overscroll-contain bg-black/50 p-4 backdrop-blur-xs sm:p-6"
           onClick={() => setBerkahOpen(false)}
         >
           <div
@@ -546,6 +550,7 @@ export function MonthlyRitualAndBerkahCard({
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
     </>
   );

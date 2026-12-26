@@ -1,3 +1,4 @@
+import { ModalPortal } from '../components/ui/ModalPortal';
 import React, { useEffect, useRef, useState } from 'react';
 import { createDevSandboxSession, type DevSandboxRole } from '../lib/gasClient';
 import { isDevSandboxAllowed } from '../lib/securitySanitizer';
@@ -257,7 +258,7 @@ export function LoginPage() {
           <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-accent text-accent-on">
             <SakurumaLogo className="h-4 w-4" />
           </span>
-          <span className="font-serif text-lg font-medium tracking-tight text-ink">Sakuruma</span>
+          <span className="text-lg font-bold tracking-tight text-ink">Sakuruma</span>
         </div>
 
         <div className="flex items-center gap-1.5">
@@ -282,7 +283,7 @@ export function LoginPage() {
             <HomeLedgerIllustration width={68} height={56} className="opacity-90" />
           </div>
 
-          <h1 className="font-serif text-[34px] font-medium leading-[1.14] tracking-[-0.02em] text-ink sm:text-[44px] lg:text-[50px]">
+          <h1 className="text-[34px] font-bold leading-[1.14] tracking-[-0.02em] text-ink sm:text-[44px] lg:text-[50px]">
             Uang Aman Hari Ini
             <br />
             <span className="text-accent">untuk mandiri, pasangan,</span>{' '}
@@ -540,11 +541,12 @@ export function LoginPage() {
       </main>
 
       {devModalOpen && (
+        <ModalPortal>
         <div
           role="dialog"
           aria-modal="true"
           aria-label="Developer Sandbox Access"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto overscroll-contain bg-black/55 p-4 backdrop-blur-xs sm:p-6"
           onClick={() => setDevModalOpen(false)}
         >
           <div
@@ -689,6 +691,7 @@ export function LoginPage() {
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );

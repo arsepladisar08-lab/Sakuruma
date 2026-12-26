@@ -203,7 +203,7 @@ export default function TransactionsPage() {
           <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-accent">
             {isSinglePhase ? 'Catatan Mandirimu' : 'Catatan Keluarga'}
           </span>
-          <h1 className="font-serif text-[28px] font-medium leading-[1.15] tracking-tight text-ink sm:text-[32px]">
+          <h1 className="text-[28px] font-bold leading-[1.15] tracking-tight text-ink sm:text-[32px]">
             Semua Transaksi
           </h1>
           <p className="text-xs text-muted sm:text-[13px]">
@@ -231,56 +231,82 @@ export default function TransactionsPage() {
         </div>
       </section>
 
-      {/* Unified Calm Espresso Summary Strip + On-Demand Cashflow Chart */}
+      {/* Proportional Single Summary Strip + Balanced On-Demand Cashflow Frame (Desktop & Mobile) */}
       {!loading && !error && (
         <section className="flex flex-col gap-3">
-          <div className="hero-terracotta-glow flex flex-col gap-4 rounded-[24px] border border-dark-outline-variant p-4 text-dark-on-surface sm:flex-row sm:items-center sm:justify-between sm:p-5">
-            <div className="grid flex-1 grid-cols-3 gap-3">
-              <div className="flex flex-col gap-1">
+          <div className="hero-terracotta-glow flex flex-col gap-3.5 rounded-[22px] border border-dark-outline-variant px-4 py-4 text-dark-on-surface sm:px-5 sm:py-4 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
+            {/* Mobile Compact Header Row inside Strip */}
+            <div className="flex items-center justify-between gap-2 lg:hidden">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-dark-on-surface-variant tabular-nums">
+                Ringkasan · {filtered.length} catatan
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowFlowChart((prev) => !prev)}
+                aria-expanded={showFlowChart}
+                className="tactile inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 text-[11px] font-semibold text-dark-on-surface backdrop-blur-sm transition hover:bg-white/15"
+              >
+                <MatIcon name="show_chart" size={15} className="text-dark-warning" />
+                <span>{showFlowChart ? 'Tutup Grafik' : 'Grafik'}</span>
+              </button>
+            </div>
+
+            {/* Single Balanced 3-Column Metric Strip */}
+            <div className="grid flex-1 grid-cols-3 divide-x divide-white/10">
+              <div className="flex min-w-0 flex-col gap-1 pr-2.5 sm:pr-4">
                 <span className="inline-flex w-fit items-center rounded-full bg-dark-income-container px-2 py-0.5 text-[10px] font-semibold text-dark-income">
-                  Pemasukan
+                  Masuk
                 </span>
-                <span className="text-xs font-bold text-dark-on-surface tabular-nums sm:text-base">
+                <span className="truncate text-[13px] font-bold text-dark-on-surface tabular-nums sm:text-base lg:text-[17px]">
                   <AnimatedMoneyText amount={filteredSummary.income} />
                 </span>
               </div>
-              <div className="flex flex-col gap-1">
+              <div className="flex min-w-0 flex-col gap-1 px-2.5 sm:px-4">
                 <span className="inline-flex w-fit items-center rounded-full bg-[#3B1E1C] px-2 py-0.5 text-[10px] font-semibold text-dark-expense">
-                  Pengeluaran
+                  Keluar
                 </span>
-                <span className="text-xs font-bold text-dark-on-surface tabular-nums sm:text-base">
+                <span className="truncate text-[13px] font-bold text-dark-on-surface tabular-nums sm:text-base lg:text-[17px]">
                   <AnimatedMoneyText amount={filteredSummary.expense} />
                 </span>
               </div>
-              <div className="flex flex-col gap-1">
+              <div className="flex min-w-0 flex-col gap-1 pl-2.5 sm:pl-4">
                 <span className="inline-flex w-fit items-center rounded-full bg-[#382A14] px-2 py-0.5 text-[10px] font-semibold text-dark-warning">
-                  Arus Bersih
+                  Bersih
                 </span>
-                <span className="text-xs font-bold text-dark-on-surface tabular-nums sm:text-base">
+                <span className="truncate text-[13px] font-bold text-dark-on-surface tabular-nums sm:text-base lg:text-[17px]">
                   <AnimatedMoneyText amount={filteredSummary.net} signed />
                 </span>
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setShowFlowChart((prev) => !prev)}
-              aria-expanded={showFlowChart}
-              className="tactile inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 text-xs font-semibold text-dark-on-surface backdrop-blur-sm transition hover:bg-white/15"
-            >
-              <MatIcon name="show_chart" size={16} className="text-dark-warning" />
-              <span>{showFlowChart ? 'Tutup Grafik' : 'Lihat Grafik'}</span>
-            </button>
+            {/* Desktop Action Toggle */}
+            <div className="hidden shrink-0 items-center gap-3 border-l border-white/10 pl-5 lg:flex">
+              <div className="text-right">
+                <div className="text-[11px] font-medium text-dark-on-surface-variant">Tercatat</div>
+                <div className="text-sm font-bold text-dark-on-surface tabular-nums">{filtered.length} transaksi</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowFlowChart((prev) => !prev)}
+                aria-expanded={showFlowChart}
+                className="tactile inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-4 text-xs font-semibold text-dark-on-surface backdrop-blur-sm transition hover:bg-white/15"
+              >
+                <MatIcon name="show_chart" size={16} className="text-dark-warning" />
+                <span>{showFlowChart ? 'Tutup Grafik' : 'Lihat Grafik'}</span>
+              </button>
+            </div>
           </div>
 
           {showFlowChart && (
-            <CashflowAreaChart
-              series={cashflowSeries}
-              maskAmounts={maskAmounts}
-              compact
-              title="Pola Arus Kas Terfilter"
-              subtitle="Mengikuti pencarian, dompet, dan kategori aktif"
-            />
+            <div className="w-full overflow-hidden rounded-[22px]">
+              <CashflowAreaChart
+                series={cashflowSeries}
+                maskAmounts={maskAmounts}
+                compact
+                title="Pola Arus Kas Terfilter"
+                subtitle="Mengikuti pencarian, dompet, dan kategori aktif"
+              />
+            </div>
           )}
         </section>
       )}

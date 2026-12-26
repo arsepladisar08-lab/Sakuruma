@@ -1,3 +1,4 @@
+import { ModalPortal } from '../ui/ModalPortal';
 import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { EXPERIENCE_LEVELS, LIFE_PHASE_OPTIONS } from '../../lib/journeyStore';
@@ -104,11 +105,12 @@ export function SyiarAchievementCardModal({
   };
 
   return (
+    <ModalPortal>
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Buat Kartu Pencapaian Kebiasaan Tanpa Rupiah"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-black/55 p-4 backdrop-blur-xs sm:p-6"
       onClick={onClose}
     >
       <div
@@ -239,5 +241,6 @@ export function SyiarAchievementCardModal({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 }

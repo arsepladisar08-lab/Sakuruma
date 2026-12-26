@@ -1,14 +1,14 @@
 // Sakuruma Version & Update Detection System (Dual-Layer: version.json + Service Worker)
 
-export const CURRENT_APP_VERSION = '3.1.11';
+export const CURRENT_APP_VERSION = '3.1.12';
 export const CURRENT_RELEASE_TITLE =
-  'Sakuruma v3.1.11 — Penuntasan Penuh Warm Editorial Sanctuary di Seluruh Halaman';
+  'Sakuruma v3.1.12 — Plus Jakarta Sans Penuh, Modal Portal Anti-Scroll, Stack Swipe & Navbar Kalender';
 export const CURRENT_RELEASE_HIGHLIGHTS: string[] = [
-  '3-Tier Calm Dashboard dengan Kartu Hero Terpadu (Uang Aman Hari Ini + Total Saldo + ringkasan Masuk/Keluar/Ditabung) tanpa duplikasi metrik.',
-  'Kartu Target Tabungan bergaya Photo-Backed Editorial lengkap dengan cincin progres emas dan foto impian pribadi yang tersinkron antara Dasbor dan halaman Target.',
-  'Penyelarasan tipografi Display Serif (Newsreader), permukaan kartu bersih, dan copy adaptif fase Mandiri di halaman Anggaran, Dompet, Transaksi, Landing Page, dan Login.',
-  'Polesan kontras & pendaran kartu espresso di Soft Dark Mode agar nyaman dibaca malam hari.',
-  'Penyelarasan tipografi Display Serif & penghapusan efek animasi teks bising di seluruh halaman sekunder, Onboarding, serta navigasi AppShell.',
+  'Tipografi kembali penuh ke Plus Jakarta Sans di seluruh halaman dan navigasi untuk tampilan yang tajam dan konsisten.',
+  'Perbaikan menyeluruh seluruh modal via ModalPortal: posisi otomatis di tengah layar dan latar belakang terkunci (tidak ikut ter-scroll) di desktop maupun mobile.',
+  'Animasi tumpukan geser (Stack Swipe) interaktif untuk Kartu Hero Ringkasan dan Kartu Target Tabungan di Beranda.',
+  'Tombol Kalender kini hadir langsung di navbar bawah mobile, dan logo Sakuruma di atas menjadi shortcut cepat menuju Beranda.',
+  'Penyempurnaan halaman Transaksi dengan satu strip ringkasan proporsional dan frame grafik arus kas yang seimbang di desktop & mobile.',
 ];
 
 export interface RemoteVersionManifest {

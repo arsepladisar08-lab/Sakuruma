@@ -1,3 +1,4 @@
+import { ModalPortal } from '../ui/ModalPortal';
 import { useMemo, useState } from 'react';
 import {
   DEFAULT_GOLD_PRICE_PER_GRAM_IDR,
@@ -122,11 +123,12 @@ export function PostIncomeBerkahSheet({
   };
 
   return (
+    <ModalPortal>
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Tawaran Opsional Sisihkan Keberkahan"
-      className="fixed inset-0 z-[70] flex items-end justify-center bg-black/50 p-3 backdrop-blur-xs sm:items-center sm:p-5"
+      className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto overscroll-contain bg-black/50 p-4 backdrop-blur-xs sm:p-6"
       onClick={() => {
         if (!busyMode) onClose();
       }}
@@ -271,5 +273,6 @@ export function PostIncomeBerkahSheet({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 }

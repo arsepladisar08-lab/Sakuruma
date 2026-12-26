@@ -1,3 +1,4 @@
+import { ModalPortal } from '../ui/ModalPortal';
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { formatIdr } from '../../lib/format';
@@ -174,13 +175,15 @@ export function DraftSplitModal({
   return (
     <AnimatePresence>
       {draft && (
+        <ModalPortal>
         <motion.div
           key="draft-split-backdrop"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.18, ease: EASE_PREMIUM }}
-          className="fixed inset-0 z-[65] flex items-end justify-center bg-dark-background/55 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+          data-modal-overlay="true"
+          className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto overscroll-contain bg-dark-background/55 p-4 backdrop-blur-sm sm:p-6"
           role="dialog"
           aria-modal="true"
           aria-labelledby="draft-split-title"
@@ -195,7 +198,7 @@ export function DraftSplitModal({
             exit={{ opacity: 0, y: 16, scale: 0.97 }}
             transition={SPRING_SNAPPY}
             onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[90dvh] w-full flex-col gap-4 overflow-y-auto rounded-t-3xl border-t border-line bg-surface p-5 shadow-2xl sm:max-w-lg sm:rounded-3xl sm:border"
+            className="my-auto flex max-h-[90dvh] w-full max-w-lg flex-col gap-4 overflow-y-auto overscroll-contain rounded-3xl border border-line bg-surface p-5 shadow-2xl sm:p-6"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -341,6 +344,7 @@ export function DraftSplitModal({
             </div>
           </motion.div>
         </motion.div>
+        </ModalPortal>
       )}
     </AnimatePresence>
   );

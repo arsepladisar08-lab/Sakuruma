@@ -1,3 +1,4 @@
+import { ModalPortal } from '../ui/ModalPortal';
 import { useMemo, useState } from 'react';
 import { MatIcon } from '../ui/StitchGraphics';
 import {
@@ -184,11 +185,12 @@ export function GmailZeroCasaModal({
   };
 
   return (
+    <ModalPortal>
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Otomatisasi Gmail Bebas CASA"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-black/50 p-4 backdrop-blur-xs sm:p-6"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -569,5 +571,6 @@ export function GmailZeroCasaModal({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 }

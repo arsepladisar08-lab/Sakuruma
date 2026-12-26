@@ -1,3 +1,4 @@
+import { ModalPortal } from '../components/ui/ModalPortal';
 import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useApp } from '../context/AppContext';
@@ -489,7 +490,7 @@ export default function MaintenancePage() {
             <span className="text-[11px] font-semibold uppercase tracking-wider text-accent">
               Aset &amp; Hunian Keluarga
             </span>
-            <h1 className="mt-0.5 font-serif text-[28px] font-medium leading-[1.15] tracking-tight text-ink sm:text-[32px]">
+            <h1 className="mt-0.5 text-[28px] font-bold leading-[1.15] tracking-tight text-ink sm:text-[32px]">
               Perawatan Aset
             </h1>
             <p className="mt-0.5 text-xs text-muted">
@@ -953,10 +954,11 @@ export default function MaintenancePage() {
 
       {/* Add / Edit Asset Modal */}
       {assetModalMode && (
+        <ModalPortal>
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto overscroll-contain bg-black/50 p-4 backdrop-blur-xs sm:p-6"
           onClick={(e) => {
             if (e.target === e.currentTarget) setAssetModalMode(null);
           }}
@@ -1070,14 +1072,16 @@ export default function MaintenancePage() {
             </div>
           </form>
         </div>
+        </ModalPortal>
       )}
 
       {/* Update Odometer Modal */}
       {kmModalOpen && (
+        <ModalPortal>
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto overscroll-contain bg-black/50 p-4 backdrop-blur-xs sm:p-6"
           onClick={(e) => {
             if (e.target === e.currentTarget) setKmModalOpen(false);
           }}
@@ -1111,14 +1115,16 @@ export default function MaintenancePage() {
             </div>
           </form>
         </div>
+        </ModalPortal>
       )}
 
       {/* Log Service & Auto-Create Transaction Modal */}
       {loggingItem && (
+        <ModalPortal>
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto overscroll-contain bg-black/50 p-4 backdrop-blur-xs sm:p-6"
           onClick={(e) => {
             if (e.target === e.currentTarget && !savingService) setLoggingItem(null);
           }}
@@ -1217,6 +1223,7 @@ export default function MaintenancePage() {
             </div>
           </form>
         </div>
+        </ModalPortal>
       )}
     </div>
   );

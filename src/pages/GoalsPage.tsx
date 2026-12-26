@@ -1,3 +1,4 @@
+import { ModalPortal } from '../components/ui/ModalPortal';
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useApp } from '../context/AppContext';
@@ -186,7 +187,7 @@ export default function GoalsPage() {
           <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-accent">
             {isSinglePhase ? 'Impian Mandirimu' : 'Rencana Masa Depan'}
           </span>
-          <h1 className="font-serif text-[28px] font-medium leading-[1.15] tracking-tight text-ink sm:text-[32px]">
+          <h1 className="text-[28px] font-bold leading-[1.15] tracking-tight text-ink sm:text-[32px]">
             {isSinglePhase ? 'Target Tabungan' : 'Target Tabungan Bersama'}
           </h1>
           <p className="text-xs text-muted sm:text-[13px]">
@@ -242,13 +243,14 @@ export default function GoalsPage() {
               activeIndex={safeIdx}
               onIndexChange={setSelectedIdx}
               getKey={(g) => g.goal_id}
-              layerThemes={['lavender', 'peach', 'sage']}
-              minHeightClass="min-h-[320px]"
+              layerThemes={['dark', 'darkMid', 'darkBack']}
+              minHeightClass="min-h-[340px]"
               ariaLabel="Tumpukan kartu target tabungan bersama"
               leftCueLabel="Target Berikutnya"
               rightCueLabel="Target Sebelumnya"
               leftCueIcon="arrow_forward"
               rightCueIcon="arrow_back"
+              showControls={goals.length > 1}
               testId="goals-card-stack"
               renderCard={(goal, idx, { goNext, goPrev }) => {
                 const pct =
@@ -327,7 +329,7 @@ export default function GoalsPage() {
                     </div>
 
                     <div className="relative z-10 mt-6 flex flex-col gap-1">
-                      <h2 className="font-serif text-2xl font-medium leading-tight text-white sm:text-[28px]">
+                      <h2 className="text-2xl font-bold leading-tight text-white sm:text-[28px]">
                         {goal.title}
                       </h2>
                       <p className="text-xs text-[#F5EFE8]/90 tabular-nums">
@@ -514,13 +516,14 @@ export default function GoalsPage() {
       {/* Create/Edit Goal Modal */}
       <AnimatePresence>
         {modalOpen && (
+          <ModalPortal>
           <motion.div
             key="goal-modal-backdrop"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18, ease: EASE_PREMIUM }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
+            className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto overscroll-contain bg-black/50 p-4 backdrop-blur-[2px] sm:p-6"
             role="dialog"
             aria-modal="true"
             onClick={() => setModalOpen(false)}
@@ -531,7 +534,7 @@ export default function GoalsPage() {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 12, scale: 0.96 }}
               transition={SPRING_SNAPPY}
-              className="card-surface w-full max-w-md rounded-2xl p-6 shadow-2xl"
+              className="card-surface my-auto max-h-[90dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-3xl p-6 shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             >
               <h2 className="text-base font-bold text-ink">
@@ -609,6 +612,7 @@ export default function GoalsPage() {
               </form>
             </motion.div>
           </motion.div>
+          </ModalPortal>
         )}
       </AnimatePresence>
 

@@ -355,7 +355,7 @@ export default function StorageAndAccessPage() {
           <p className="text-[11px] font-semibold uppercase tracking-wider text-accent">
             Privasi &amp; Database Rumah
           </p>
-          <h1 className="mt-0.5 font-serif text-[28px] font-medium leading-[1.15] tracking-tight text-ink sm:text-[32px]">
+          <h1 className="mt-0.5 text-[28px] font-bold leading-[1.15] tracking-tight text-ink sm:text-[32px]">
             Penyimpanan Data &amp; Keluarga
           </h1>
           <p className="mt-1 text-sm text-muted">

@@ -138,7 +138,7 @@ export default function AdminSettingsPage() {
             <span className="text-[11px] font-semibold uppercase tracking-wider text-pastel-lavender-ink">
               Khusus Admin Keluarga
             </span>
-            <h1 className="font-serif text-[28px] font-medium leading-[1.15] tracking-tight text-ink sm:text-[32px]">
+            <h1 className="text-[28px] font-bold leading-[1.15] tracking-tight text-ink sm:text-[32px]">
               Pengaturan
             </h1>
             <p className="text-sm text-muted">

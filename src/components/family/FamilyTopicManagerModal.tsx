@@ -1,3 +1,4 @@
+import { ModalPortal } from '../ui/ModalPortal';
 import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useApp } from '../../context/AppContext';
@@ -120,9 +121,10 @@ export function FamilyTopicManagerModal({
   if (!open) return null;
 
   return (
+    <ModalPortal>
     <AnimatePresence>
       <div
-        className="fixed inset-0 z-50 flex items-end justify-center bg-ink/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+        className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-ink/50 p-4 backdrop-blur-[2px] sm:p-6"
         onClick={onClose}
       >
         <motion.div
@@ -131,7 +133,7 @@ export function FamilyTopicManagerModal({
           exit={{ opacity: 0, y: 20, scale: 0.98 }}
           transition={{ duration: 0.22, ease: EASE_PREMIUM }}
           onClick={(e) => e.stopPropagation()}
-          className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-[26px] border border-line bg-surface shadow-2xl sm:rounded-[26px]"
+          className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden my-auto rounded-[26px] border border-line bg-surface shadow-2xl"
         >
           {/* Header */}
           <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
@@ -311,5 +313,6 @@ export function FamilyTopicManagerModal({
         </motion.div>
       </div>
     </AnimatePresence>
+    </ModalPortal>
   );
 }

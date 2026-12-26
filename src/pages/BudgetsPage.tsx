@@ -1,3 +1,4 @@
+import { ModalPortal } from '../components/ui/ModalPortal';
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useApp } from '../context/AppContext';
@@ -331,7 +332,7 @@ export default function BudgetsPage() {
           <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-accent">
             {isSinglePhase ? 'Kendali Pos Mandirimu' : 'Kendali Pos Bulanan'}
           </span>
-          <h1 className="font-serif text-[28px] font-medium leading-[1.15] tracking-tight text-ink sm:text-[32px]">
+          <h1 className="text-[28px] font-bold leading-[1.15] tracking-tight text-ink sm:text-[32px]">
             {isSinglePhase ? 'Anggaran Mandirimu' : 'Anggaran Keluarga'}
           </h1>
           <p className="text-xs text-muted sm:text-[13px]">
@@ -968,6 +969,7 @@ export default function BudgetsPage() {
       {/* Interactive Kalender Anggaran Modal (Stitch 1:1) */}
       <AnimatePresence>
         {calendarOpen && (
+          <ModalPortal>
           <motion.div
             key="budget-calendar-backdrop"
             initial={{ opacity: 0 }}
@@ -977,7 +979,7 @@ export default function BudgetsPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="budget-calendar-title"
-            className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+            className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto overscroll-contain bg-black/50 p-4 backdrop-blur-[2px] sm:p-6"
             onClick={() => setCalendarOpen(false)}
           >
             <motion.div
@@ -986,7 +988,7 @@ export default function BudgetsPage() {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 20, scale: 0.97 }}
               transition={SPRING_SNAPPY}
-              className="flex max-h-[90dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-t-[26px] border border-line bg-surface shadow-2xl sm:rounded-2xl"
+              className="my-auto flex max-h-[90dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-3xl border border-line bg-surface shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Modal Header */}
@@ -1182,6 +1184,7 @@ export default function BudgetsPage() {
               </div>
             </motion.div>
           </motion.div>
+          </ModalPortal>
         )}
       </AnimatePresence>
     </div>

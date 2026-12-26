@@ -1,3 +1,4 @@
+import { ModalPortal } from '../ui/ModalPortal';
 import { useEffect, useState } from 'react';
 import { callGas, isGasSuccess } from '../../lib/gasClient';
 import { LIFE_PHASE_OPTIONS, type LifePhase } from '../../lib/journeyStore';
@@ -66,11 +67,12 @@ export function SingleToMarriedTransitionModal({
   };
 
   return (
+    <ModalPortal>
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="married-transition-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-black/55 p-4 backdrop-blur-xs sm:p-6"
       onClick={onCancel}
     >
       <div
@@ -168,5 +170,6 @@ export function SingleToMarriedTransitionModal({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 }

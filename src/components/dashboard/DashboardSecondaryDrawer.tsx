@@ -57,7 +57,7 @@ export function DashboardSecondaryDrawer({
         <div className="flex min-w-0 items-center gap-3">
           <CalmLanternSpot className="h-9 w-9 shrink-0" />
           <div className="min-w-0">
-            <div className="font-serif text-[15px] font-medium tracking-tight text-ink sm:text-base">
+            <div className="text-[15px] font-bold tracking-tight text-ink sm:text-base">
               {title}
             </div>
             <p className="truncate text-[11px] text-muted">{summaryHint}</p>

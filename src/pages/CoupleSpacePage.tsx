@@ -234,7 +234,7 @@ export default function CoupleSpacePage() {
         <div className="flex items-start gap-3">
           <SectionHeaderBadge icon="favorite" tone="blush" size={20} />
           <div>
-            <h2 className="font-serif text-[22px] font-medium leading-[1.2] tracking-tight text-ink sm:text-[26px]">
+            <h2 className="text-[22px] font-bold leading-[1.2] tracking-tight text-ink sm:text-[26px]">
               Ritual Keuangan &amp; Kencan Berdua
             </h2>
             <p className="mt-0.5 text-xs text-muted">

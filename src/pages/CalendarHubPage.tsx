@@ -262,7 +262,7 @@ export default function CalendarHubPage() {
         <div className="flex items-start gap-3.5">
           <SectionHeaderBadge icon="calendar_month" tone="sky" size={22} />
           <div>
-            <h1 className="font-serif text-[28px] font-medium leading-[1.15] tracking-tight text-ink sm:text-[32px]">
+            <h1 className="text-[28px] font-bold leading-[1.15] tracking-tight text-ink sm:text-[32px]">
               Kalender Keluarga
             </h1>
             <p className="mt-0.5 text-xs text-muted">

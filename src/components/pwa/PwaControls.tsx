@@ -1,3 +1,4 @@
+import { ModalPortal } from '../ui/ModalPortal';
 import { useEffect, useState } from 'react';
 import { Download, MoreVertical, Share, Smartphone, WifiOff, X } from 'lucide-react';
 
@@ -123,8 +124,9 @@ export function PWAInstallButton({ compact = false, className = '' }: PWAInstall
       </button>
 
       {showGuide && (
+        <ModalPortal>
         <div
-          className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
+          className="animate-backdrop-in fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto overscroll-contain bg-black/50 p-4 backdrop-blur-[2px] sm:p-6"
           role="dialog"
           aria-modal="true"
           aria-labelledby="pwa-install-guide-title"
@@ -205,6 +207,7 @@ export function PWAInstallButton({ compact = false, className = '' }: PWAInstall
             </button>
           </div>
         </div>
+        </ModalPortal>
       )}
     </>
   );

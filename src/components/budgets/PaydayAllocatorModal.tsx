@@ -1,3 +1,4 @@
+import { ModalPortal } from '../ui/ModalPortal';
 import { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { callGas, isGasSuccess } from '../../lib/gasClient';
@@ -108,11 +109,12 @@ export function PaydayAllocatorModal({
   };
 
   return (
+    <ModalPortal>
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="payday-allocator-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 backdrop-blur-xs sm:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-black/55 p-4 backdrop-blur-xs sm:p-6"
       onClick={onClose}
     >
       <div
@@ -280,5 +282,6 @@ export function PaydayAllocatorModal({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 }

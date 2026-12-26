@@ -103,7 +103,7 @@ export function CashflowAreaChart({
 
   return (
     <div
-      className="card-surface flex h-full flex-col justify-between gap-3 rounded-2xl p-5"
+      className="card-surface flex h-full flex-col justify-between gap-3 rounded-[22px] p-4 sm:p-5"
       data-testid="cashflow-area-chart"
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -131,10 +131,11 @@ export function CashflowAreaChart({
         </div>
       ) : (
         <>
-          <div className="relative w-full">
+          <div className="relative mx-auto w-full max-w-[760px]">
             <svg
               viewBox={`0 0 ${width} ${height}`}
-              className="h-auto w-full overflow-visible"
+              preserveAspectRatio="xMidYMid meet"
+              className={`w-full overflow-visible ${compact ? 'h-[158px] sm:h-[196px] lg:h-[214px]' : 'h-[180px] sm:h-[220px] lg:h-[236px]'}`}
               role="img"
               aria-label={`${title}: grafik area pemasukan dan pengeluaran bulanan`}
             >

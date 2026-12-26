@@ -1,3 +1,4 @@
+import { ModalPortal } from '../ui/ModalPortal';
 import React, { useEffect, useRef, useState } from 'react';
 import { MatIcon } from '../ui/StitchGraphics';
 
@@ -67,8 +68,9 @@ export function PinStepUpModal({
   };
 
   return (
+    <ModalPortal>
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-dark-background/60 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-dark-background/60 p-4 backdrop-blur-[2px] sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-labelledby="pin-stepup-title"
@@ -147,5 +149,6 @@ export function PinStepUpModal({
         </form>
       </div>
     </div>
+    </ModalPortal>
   );
 }

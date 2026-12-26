@@ -1,3 +1,4 @@
+import { ModalPortal } from '../ui/ModalPortal';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { MatIcon } from '../ui/StitchGraphics';
@@ -1151,11 +1152,12 @@ export function BerduaScrapbookHero({
 
       {/* Lightbox Modal Preview untuk Galeri Kenangan */}
       {activeLightboxPhoto && (
+        <ModalPortal>
         <div
           role="dialog"
           aria-modal="true"
           aria-label="Pratinjau foto kenangan"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto overscroll-contain bg-black/75 p-4 backdrop-blur-xs sm:p-6"
           onClick={() => setLightboxPhotoId(null)}
         >
           <div
@@ -1228,6 +1230,7 @@ export function BerduaScrapbookHero({
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* 4B. Catatan Apresiasi & Kartu Obrolan Instan */}

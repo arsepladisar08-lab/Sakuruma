@@ -1,3 +1,4 @@
+import { useBodyScrollLock } from '../ui/ModalPortal';
 import { isTabHiddenByLifePhase, isTabUnlockedForJourney } from '../../lib/journeyStore';
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -234,11 +235,12 @@ export function AppShell({ children }: AppShellProps) {
   const userDisplayName = (user?.display_name || user?.email || 'Anggota').trim();
   const userInitial = userDisplayName.charAt(0).toUpperCase() || 'A';
 
+  useBodyScrollLock(moreOpen);
+
   const isMoreActive =
     activeTab === 'drafts' ||
     (!isChildRole && activeTab === 'wallets') ||
     activeTab === 'goals' ||
-    activeTab === 'calendar' ||
     activeTab === 'maintenance' ||
     activeTab === 'couple' ||
     activeTab === 'family' ||
@@ -248,6 +250,14 @@ export function AppShell({ children }: AppShellProps) {
   const navigateFromMore = (tab: NavTab) => {
     setActiveTab(tab);
     setMoreOpen(false);
+  };
+
+  const goHome = () => {
+    setActiveTab('dashboard');
+    setMoreOpen(false);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   const activePhase = journey?.life_phase || 'NEWLYWED';
@@ -265,25 +275,36 @@ export function AppShell({ children }: AppShellProps) {
         }`}
       >
         <div className="flex flex-col gap-6">
-          {/* Brand Header */}
-          <div className={`flex items-center pt-1 ${sidebarCollapsed ? 'justify-center' : 'justify-between px-2'}`}>
-            <div className="flex items-center gap-3 overflow-hidden">
-              <button
-                type="button"
-                onClick={toggleSidebar}
-                title={sidebarCollapsed ? 'Perluas sidebar (Ctrl+B)' : 'Kecilkan sidebar (Ctrl+B)'}
-                aria-label={sidebarCollapsed ? 'Perluas sidebar' : 'Kecilkan sidebar'}
-                className="tactile flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-on shadow-sm"
-              >
+          {/* Brand Header (Logo & Nama = Shortcut Beranda) */}
+          <div className={`flex items-center gap-2 pt-1 ${sidebarCollapsed ? 'flex-col justify-center' : 'justify-between px-1'}`}>
+            <button
+              type="button"
+              onClick={goHome}
+              title="Kembali ke Beranda Sakuruma"
+              aria-label="Kembali ke Beranda Sakuruma"
+              className={`tactile flex min-w-0 items-center gap-3 rounded-xl text-left transition-opacity hover:opacity-90 ${
+                sidebarCollapsed ? 'justify-center' : 'flex-1 px-1 py-0.5'
+              }`}
+            >
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-on shadow-sm">
                 <SakurumaLogo className="h-5 w-5" />
-              </button>
+              </span>
               {!sidebarCollapsed && (
                 <div className="flex min-w-0 flex-col">
-                  <span className="truncate font-serif text-[18px] font-medium leading-tight tracking-tight text-ink">Sakuruma</span>
+                  <span className="truncate text-[17px] font-extrabold leading-tight tracking-tight text-ink">Sakuruma</span>
                   <span className="truncate text-[11px] font-medium text-muted">Keuangan Serumah</span>
                 </div>
               )}
-            </div>
+            </button>
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              title={sidebarCollapsed ? 'Perluas sidebar (Ctrl+B)' : 'Kecilkan sidebar (Ctrl+B)'}
+              aria-label={sidebarCollapsed ? 'Perluas sidebar' : 'Kecilkan sidebar'}
+              className="tactile inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-elevated hover:text-ink"
+            >
+              <MatIcon name={sidebarCollapsed ? 'chevron_right' : 'chevron_left'} size={18} />
+            </button>
           </div>
 
           {/* Primary Nav */}
@@ -535,14 +556,20 @@ export function AppShell({ children }: AppShellProps) {
           </div>
         </header>
 
-        {/* Mobile 56px Clean Centered Frosted Header (Stitch 1:1) */}
+        {/* Mobile 56px Clean Centered Frosted Header — Logo = Shortcut ke Beranda */}
         <header className="pwa-safe-top sticky top-0 z-20 flex min-h-[56px] items-center justify-center border-b border-line/70 bg-surface/80 px-4 py-2 shadow-sm backdrop-blur-md md:hidden">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-on shadow-sm">
+          <button
+            type="button"
+            onClick={goHome}
+            aria-label="Kembali ke Beranda Sakuruma"
+            title="Kembali ke Beranda"
+            className="tactile inline-flex items-center gap-2.5 rounded-full px-3 py-1 transition-colors hover:bg-elevated/70"
+          >
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-on shadow-sm">
               <SakurumaLogo className="h-[18px] w-[18px]" />
-            </div>
-            <span className="font-serif text-[18px] font-medium tracking-tight text-ink">Sakuruma</span>
-          </div>
+            </span>
+            <span className="text-[17px] font-extrabold tracking-tight text-ink">Sakuruma</span>
+          </button>
         </header>
 
         {/* Mobile Month + Sync Strip (Non-Dashboard tabs keep compact Privacy/Theme controls & Scope tabs) */}
@@ -897,18 +924,6 @@ export function AppShell({ children }: AppShellProps) {
       >
         <button
           type="button"
-          onClick={() => setActiveTab('dashboard')}
-          aria-current={activeTab === 'dashboard' ? 'page' : undefined}
-          className={`tactile flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 transition-colors ${
-            activeTab === 'dashboard' ? 'bg-accent-soft/75 text-accent' : 'text-muted hover:text-ink'
-          }`}
-        >
-          <MatIcon name="grid_view" size={20} filled={activeTab === 'dashboard'} />
-          <span className="max-w-full truncate text-[10px] font-semibold">Ringkasan</span>
-        </button>
-
-        <button
-          type="button"
           onClick={() => setActiveTab('transactions')}
           aria-current={activeTab === 'transactions' ? 'page' : undefined}
           className={`tactile flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 transition-colors ${
@@ -917,6 +932,18 @@ export function AppShell({ children }: AppShellProps) {
         >
           <MatIcon name="receipt_long" size={20} filled={activeTab === 'transactions'} />
           <span className="max-w-full truncate text-[10px] font-semibold">Transaksi</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('calendar')}
+          aria-current={activeTab === 'calendar' ? 'page' : undefined}
+          className={`tactile flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 transition-colors ${
+            activeTab === 'calendar' ? 'bg-accent-soft/75 text-accent' : 'text-muted hover:text-ink'
+          }`}
+        >
+          <MatIcon name="calendar_month" size={20} filled={activeTab === 'calendar'} />
+          <span className="max-w-full truncate text-[10px] font-semibold">Kalender</span>
         </button>
 
         <div className="flex min-w-0 flex-col items-center justify-end">

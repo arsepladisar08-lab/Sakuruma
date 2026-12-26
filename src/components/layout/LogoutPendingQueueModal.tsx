@@ -1,3 +1,4 @@
+import { ModalPortal } from '../ui/ModalPortal';
 import { MatIcon } from '../ui/StitchGraphics';
 
 interface LogoutPendingQueueModalProps {
@@ -25,12 +26,13 @@ export function LogoutPendingQueueModal({
   if (!open) return null;
 
   return (
+    <ModalPortal>
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="logout-pending-queue-title"
       data-testid="logout-pending-queue-modal"
-      className="fixed inset-0 z-[90] flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-[90] flex items-center justify-center overflow-y-auto overscroll-contain bg-black/55 p-4 backdrop-blur-[2px] sm:p-6"
       onClick={() => {
         if (!flushing) onCancel();
       }}
@@ -86,5 +88,6 @@ export function LogoutPendingQueueModal({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 }

@@ -1,3 +1,4 @@
+import { ModalPortal } from '../ui/ModalPortal';
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ExternalLink, Lock, ReceiptText, X, ZoomIn } from 'lucide-react';
@@ -64,6 +65,7 @@ export function ReceiptLinkButton({
 
       <AnimatePresence>
         {open && (
+          <ModalPortal>
           <motion.div
             key="receipt-stub-backdrop"
             initial={{ opacity: 0 }}
@@ -74,7 +76,7 @@ export function ReceiptLinkButton({
             aria-modal="true"
             aria-label="Lampiran struk transaksi"
             onClick={() => setOpen(false)}
-            className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]"
+            className="fixed inset-0 z-[75] flex items-center justify-center overflow-y-auto overscroll-contain bg-black/60 p-4 backdrop-blur-[2px] sm:p-6"
           >
             <motion.div
               key="receipt-stub-card"
@@ -169,6 +171,7 @@ export function ReceiptLinkButton({
               </div>
             </motion.div>
           </motion.div>
+          </ModalPortal>
         )}
       </AnimatePresence>
     </>

@@ -1,3 +1,4 @@
+import { ModalPortal } from '../ui/ModalPortal';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useApp } from '../../context/AppContext';
@@ -602,13 +603,15 @@ export function TransactionDrawer() {
     <>
     <AnimatePresence>
       {drawerOpen && (
+        <ModalPortal>
         <motion.div
           key="tx-modal-backdrop"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.18, ease: EASE_PREMIUM }}
-          className="fixed inset-0 z-[60] flex items-end justify-center bg-dark-background/55 backdrop-blur-sm sm:items-center sm:p-6"
+          data-modal-overlay="true"
+          className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto overscroll-contain bg-dark-background/55 p-4 backdrop-blur-sm sm:p-6"
           onClick={() => {
             if (!saving) closeQuickEntry();
           }}
@@ -623,7 +626,7 @@ export function TransactionDrawer() {
             exit={{ opacity: 0, y: 20, scale: 0.98 }}
             transition={SPRING_SNAPPY}
             onClick={(e) => e.stopPropagation()}
-            className="relative flex max-h-[92dvh] w-full flex-col gap-3.5 overflow-y-auto rounded-t-3xl border-t border-line bg-surface px-4 pb-6 pt-3 shadow-2xl sm:max-w-lg sm:gap-4 sm:rounded-3xl sm:border sm:p-6"
+            className="relative my-auto flex max-h-[90dvh] w-full max-w-lg flex-col gap-3.5 overflow-y-auto overscroll-contain rounded-3xl border border-line bg-surface p-5 shadow-2xl sm:gap-4 sm:p-6"
           >
             {/* Mobile Drag Handle */}
             <div
@@ -1541,6 +1544,7 @@ export function TransactionDrawer() {
             </form>
           </motion.section>
         </motion.div>
+        </ModalPortal>
       )}
     </AnimatePresence>
     {berkahOffer && (

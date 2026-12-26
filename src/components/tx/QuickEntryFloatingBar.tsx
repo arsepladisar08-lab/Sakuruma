@@ -1,3 +1,4 @@
+import { useBodyScrollLock } from '../ui/ModalPortal';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useApp } from '../../context/AppContext';
@@ -26,6 +27,7 @@ export function QuickEntryFloatingBar({
   onClose,
   onOpenFullForm,
 }: QuickEntryFloatingBarProps) {
+  useBodyScrollLock(open);
   const { showToast, triggerRefresh } = useApp();
   const [lineInput, setLineInput] = useState('');
   const [saving, setSaving] = useState(false);

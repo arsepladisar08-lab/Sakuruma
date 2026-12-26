@@ -1,3 +1,4 @@
+import { ModalPortal } from '../components/ui/ModalPortal';
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useApp } from '../context/AppContext';
@@ -664,7 +665,7 @@ export default function FamilyHubPage() {
             <p className="text-[11px] font-semibold uppercase tracking-wider text-pastel-peach-ink">
               Obrolan Hangat Serumah
             </p>
-            <h1 className="mt-0.5 font-serif text-[28px] font-medium leading-[1.15] tracking-tight text-ink sm:text-[32px]">
+            <h1 className="mt-0.5 text-[28px] font-bold leading-[1.15] tracking-tight text-ink sm:text-[32px]">
               Hubungan Keluarga
             </h1>
             <p className="mt-1 text-sm text-muted">
@@ -1379,6 +1380,7 @@ export default function FamilyHubPage() {
       {/* Floating Top-Layer Locked Card Modal (Stitch 1:1 — 3-Layer Depth Stack) */}
       <AnimatePresence>
         {activeSnlTurn && (
+          <ModalPortal>
           <motion.div
             key="snl-card-modal-backdrop"
             initial={{ opacity: 0 }}
@@ -1388,7 +1390,7 @@ export default function FamilyHubPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="snl-card-modal-title"
-            className="fixed inset-0 z-[60] !mt-0 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
+            className="fixed inset-0 z-[70] !mt-0 flex items-center justify-center overflow-y-auto overscroll-contain bg-black/55 p-4 backdrop-blur-[2px] sm:p-6"
           >
             <motion.div
               key={activeSnlTurn.card.card_id}
@@ -1484,6 +1486,7 @@ export default function FamilyHubPage() {
               </div>
             </motion.div>
           </motion.div>
+          </ModalPortal>
         )}
       </AnimatePresence>
 

@@ -95,7 +95,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
             </div>
             <div>
               <div className="flex items-center gap-1.5">
-                <span className="font-serif text-lg font-medium tracking-tight text-[#231F1C]">Sakuruma</span>
+                <span className="text-lg font-bold tracking-tight text-[#231F1C]">Sakuruma</span>
                 <span className="rounded-full bg-[#FBEAE3] px-2 py-0.5 text-[10px] font-bold text-[#AE421F]">
                   v{CURRENT_APP_VERSION}
                 </span>
@@ -171,7 +171,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
               />
             </div>
 
-            <h1 className="font-serif text-4xl font-medium leading-[1.12] tracking-tight text-[#231F1C] sm:text-5xl">
+            <h1 className="text-4xl font-bold leading-[1.12] tracking-tight text-[#231F1C] sm:text-5xl">
               <MaskedSlideUpText>Uang Aman Hari Ini</MaskedSlideUpText>{' '}
               <MarkerHighlight tone="peach" delay={0.18}>
                 <span className="text-[#AE421F]">untuk pasangan</span>
