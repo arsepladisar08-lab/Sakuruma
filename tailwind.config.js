@@ -55,6 +55,7 @@ export default {
       },
       fontFamily: {
         sans: ['"Plus Jakarta Sans"', 'system-ui', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'sans-serif'],
+        serif: ['"Newsreader"', 'Georgia', '"Times New Roman"', 'serif'],
       },
     },
   },

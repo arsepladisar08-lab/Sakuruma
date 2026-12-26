@@ -1,15 +1,18 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { MatIcon } from '../ui/StitchGraphics';
+import { CalmLanternSpot } from './EditorialSpotIcons';
 
 interface DashboardSecondaryDrawerProps {
-  /** Level 1 / pengguna baru otomatis ringkas agar tidak kewalahan saat pertama masuk. */
+  /** Default terlipat (false) di semua level agar dasbor harian tetap lega & fokus. */
   defaultExpanded?: boolean;
   /** Ringkasan singkat saat laci sedang diringkas. */
   summaryHint?: string;
+  /** Judul opsional yang dapat disesuaikan dengan fase hidup (lajang vs keluarga). */
+  title?: string;
   children: ReactNode;
 }
 
-const STORAGE_KEY = 'sakuruma_dashboard_secondary_expanded_v1';
+const STORAGE_KEY = 'sakuruma_dashboard_secondary_expanded_v2';
 
 function readSavedPreference(defaultExpanded: boolean): boolean {
   try {
@@ -23,13 +26,14 @@ function readSavedPreference(defaultExpanded: boolean): boolean {
 }
 
 /**
- * TAHAP 6.1 — Laci modular untuk kartu sekunder dasbor (Misi Perjalanan, Ritual Bulanan & Berkah,
- * dan Wawasan Tenang) agar pengguna baru langsung fokus pada "Uang Aman Hari Ini" & saldo utama
- * tanpa menghapus satu pun fitur lama.
+ * TAHAP 6.1 & v3.1.8 — Laci modular on-demand untuk kartu refleksi dasbor (Misi Perjalanan,
+ * Ritual Bulanan & Berkah, dan Wawasan Tenang) yang selalu terlipat secara bawaan di Lapis 3
+ * agar halaman utama langsung lega pada Uang Aman Hari Ini & fokus harian.
  */
 export function DashboardSecondaryDrawer({
   defaultExpanded = false,
   summaryHint = 'Misi perjalanan, ritual syukur bulanan & wawasan tenang',
+  title = 'Pendamping & Refleksi',
   children,
 }: DashboardSecondaryDrawerProps) {
   const [expanded, setExpanded] = useState<boolean>(() => readSavedPreference(defaultExpanded));
@@ -43,33 +47,31 @@ export function DashboardSecondaryDrawer({
   }, [expanded]);
 
   return (
-    <section className="rounded-3xl border border-line/80 bg-surface/75 transition-colors">
+    <section className="overflow-hidden rounded-3xl border border-line/80 bg-surface/90 shadow-[var(--shadow-card)] transition-colors">
       <button
         type="button"
         onClick={() => setExpanded((prev) => !prev)}
         aria-expanded={expanded}
-        className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-elevated/40 sm:px-5"
+        className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-elevated/45 sm:px-5"
       >
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-pastel-sage/75 text-pastel-sage-ink">
-            <MatIcon name="auto_awesome" size={17} />
-          </span>
+        <div className="flex min-w-0 items-center gap-3">
+          <CalmLanternSpot className="h-9 w-9 shrink-0" />
           <div className="min-w-0">
-            <div className="text-xs font-bold text-ink sm:text-sm">
-              Pendamping &amp; Refleksi Keluarga
+            <div className="font-serif text-[15px] font-medium tracking-tight text-ink sm:text-base">
+              {title}
             </div>
             <p className="truncate text-[11px] text-muted">{summaryHint}</p>
           </div>
         </div>
 
-        <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line bg-canvas px-3 py-1 text-[11px] font-semibold text-ink">
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line bg-canvas px-3 py-1.5 text-[11px] font-semibold text-ink">
           <span>{expanded ? 'Ringkas' : 'Buka'}</span>
           <MatIcon name={expanded ? 'expand_less' : 'expand_more'} size={16} />
         </span>
       </button>
 
       {expanded && (
-        <div className="space-y-4 border-t border-line/60 px-3.5 pt-3.5 pb-4 sm:px-5 sm:pb-5">
+        <div className="space-y-4 border-t border-line/60 px-3.5 pt-4 pb-4 sm:px-5 sm:pb-5">
           {children}
         </div>
       )}
