@@ -85,3 +85,28 @@ test('v3.1.10: BudgetsPage, LandingPage, LoginPage, dan Soft Dark Mode selaras d
   assert.match(login, /untuk mandiri, pasangan,/);
   assert.match(css, /\[data-theme="dark"\] \.hero-terracotta-glow/);
 });
+
+test('v3.1.11: Seluruh halaman sekunder, Onboarding, dan AppShell memakai Display Serif tanpa efek teks bising', () => {
+  const pages = [
+    'src/pages/CoupleSpacePage.tsx',
+    'src/pages/FamilyHubPage.tsx',
+    'src/pages/InboxDraftsPage.tsx',
+    'src/pages/CalendarHubPage.tsx',
+    'src/pages/MaintenancePage.tsx',
+    'src/pages/StorageAndAccessPage.tsx',
+    'src/pages/AdminSettingsPage.tsx',
+    'src/pages/JourneyOnboardingPage.tsx',
+    'src/pages/OnboardingFamilyPage.tsx',
+    'src/components/layout/AppShell.tsx',
+  ];
+
+  for (const rel of pages) {
+    const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    assert.match(src, /font-serif/, `${rel} harus memakai Display Serif (font-serif)`);
+    assert.doesNotMatch(
+      src,
+      /MarkerHighlight|RiseSquiggle|MaskedSlideUpText/,
+      `${rel} tidak boleh memuat animasi teks bising di header`
+    );
+  }
+});

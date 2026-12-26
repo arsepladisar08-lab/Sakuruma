@@ -19,7 +19,7 @@ import {
   StaggerContainer,
   StaggerItem,
 } from '../components/ui/MotionPrimitives';
-import { AnimatedCounter, MaskedSlideUpText, RiseSquiggle } from '../components/ui/TextEffects';
+import { AnimatedCounter } from '../components/ui/TextEffects';
 
 const MoneyDateModal = lazy(() =>
   import('../components/couple/MoneyDateModal').then((m) => ({ default: m.MoneyDateModal }))
@@ -234,10 +234,8 @@ export default function CoupleSpacePage() {
         <div className="flex items-start gap-3">
           <SectionHeaderBadge icon="favorite" tone="blush" size={20} />
           <div>
-            <h2 className="text-lg font-bold tracking-tight text-ink">
-              <MaskedSlideUpText>
-                Ritual Keuangan &amp; <RiseSquiggle>Kencan Berdua</RiseSquiggle>
-              </MaskedSlideUpText>
+            <h2 className="font-serif text-[22px] font-medium leading-[1.2] tracking-tight text-ink sm:text-[26px]">
+              Ritual Keuangan &amp; Kencan Berdua
             </h2>
             <p className="mt-0.5 text-xs text-muted">
               Refleksi keuangan mingguan &amp; undian kencan hemat yang selalu sinkron untuk berdua.

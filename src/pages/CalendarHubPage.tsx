@@ -11,12 +11,7 @@ import {
   SectionHeaderBadge,
 } from '../components/ui/StitchGraphics';
 import { StaggerContainer, StaggerItem } from '../components/ui/MotionPrimitives';
-import {
-  AnimatedCounter,
-  AnimatedMoneyText,
-  MarkerHighlight,
-  MaskedSlideUpText,
-} from '../components/ui/TextEffects';
+import { AnimatedCounter, AnimatedMoneyText } from '../components/ui/TextEffects';
 import type { CheckinRecord, ObligationRecord, TransactionRecord } from '../types/contract';
 
 type CalendarEventKind =
@@ -267,10 +262,8 @@ export default function CalendarHubPage() {
         <div className="flex items-start gap-3.5">
           <SectionHeaderBadge icon="calendar_month" tone="sky" size={22} />
           <div>
-            <h1 className="text-2xl font-extrabold tracking-tight text-ink">
-              <MaskedSlideUpText>
-                Kalender <MarkerHighlight tone="sky">Keluarga</MarkerHighlight>
-              </MaskedSlideUpText>
+            <h1 className="font-serif text-[28px] font-medium leading-[1.15] tracking-tight text-ink sm:text-[32px]">
+              Kalender Keluarga
             </h1>
             <p className="mt-0.5 text-xs text-muted">
               Rekap terpadu arus kas harian, jadwal perawatan aset &amp; STNK, Date Night, hingga pengingat Google Calendar.

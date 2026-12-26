@@ -70,7 +70,6 @@ import {
   StaggerContainer,
   StaggerItem,
 } from '../components/ui/MotionPrimitives';
-import { MarkerHighlight, MaskedSlideUpText } from '../components/ui/TextEffects';
 
 type HubTab = 'daily' | 'deck' | 'board';
 
@@ -665,10 +664,8 @@ export default function FamilyHubPage() {
             <p className="text-[11px] font-semibold uppercase tracking-wider text-pastel-peach-ink">
               Obrolan Hangat Serumah
             </p>
-            <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-ink sm:text-[28px] sm:leading-[34px]">
-              <MaskedSlideUpText>
-                Hubungan <MarkerHighlight tone="peach">Keluarga</MarkerHighlight>
-              </MaskedSlideUpText>
+            <h1 className="mt-0.5 font-serif text-[28px] font-medium leading-[1.15] tracking-tight text-ink sm:text-[32px]">
+              Hubungan Keluarga
             </h1>
             <p className="mt-1 text-sm text-muted">
               Permainan obrolan ringan agar keluarga makin akrab setiap hari.

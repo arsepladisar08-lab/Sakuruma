@@ -52,7 +52,7 @@ export function JourneyOnboardingPage() {
           <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-accent text-accent-on">
             <SakurumaLogo className="h-4 w-4" />
           </span>
-          <span className="text-[15px] font-bold tracking-[-0.02em] text-ink">Sakuruma</span>
+          <span className="font-serif text-[18px] font-medium tracking-tight text-ink">Sakuruma</span>
         </div>
 
         <div className="flex items-center gap-3">
@@ -83,7 +83,7 @@ export function JourneyOnboardingPage() {
               className="flex flex-col"
             >
               <p className="text-xs font-medium text-muted">Halo, {firstName}</p>
-              <h1 className="mt-2 text-[26px] font-bold leading-[1.18] tracking-[-0.028em] text-ink sm:text-[34px]">
+              <h1 className="mt-2 font-serif text-[28px] font-medium leading-[1.15] tracking-tight text-ink sm:text-[36px]">
                 Di fase hidup mana kamu saat ini?
               </h1>
               <p className="mt-2.5 max-w-lg text-sm leading-relaxed text-muted">
@@ -144,7 +144,7 @@ export function JourneyOnboardingPage() {
               className="flex flex-col"
             >
               <p className="text-xs font-medium text-muted">Ritme perjalanan</p>
-              <h1 className="mt-2 text-[26px] font-bold leading-[1.18] tracking-[-0.028em] text-ink sm:text-[34px]">
+              <h1 className="mt-2 font-serif text-[28px] font-medium leading-[1.15] tracking-tight text-ink sm:text-[36px]">
                 Seberapa terbiasa kamu mencatat keuangan?
               </h1>
               <p className="mt-2.5 max-w-lg text-sm leading-relaxed text-muted">

@@ -1,11 +1,12 @@
 {
-  "version": "3.1.10",
-  "releasedAt": "2026-12-26T09:50:00+07:00",
-  "title": "Sakuruma v3.1.10 — Penyelarasan Penuh Warm Editorial Sanctuary & Soft Dark Mode",
+  "version": "3.1.11",
+  "releasedAt": "2026-12-26T10:15:00+07:00",
+  "title": "Sakuruma v3.1.11 — Penuntasan Penuh Warm Editorial Sanctuary di Seluruh Halaman",
   "highlights": [
     "3-Tier Calm Dashboard dengan Kartu Hero Terpadu (Uang Aman Hari Ini + Total Saldo + ringkasan Masuk/Keluar/Ditabung).",
     "Kartu Target Tabungan bergaya Photo-Backed Editorial lengkap dengan cincin progres emas dan foto sampul pribadi tersinkron antara Dasbor dan Target.",
     "Penyelarasan tipografi Display Serif (Newsreader) dan copy adaptif Mandiri di halaman Anggaran, Dompet, Transaksi, Landing Page, dan Login.",
-    "Polesan kontras dan elevasi Soft Dark Mode untuk kartu espresso hero."
+    "Polesan kontras dan elevasi Soft Dark Mode untuk kartu espresso hero.",
+    "Penyelarasan tipografi Display Serif dan pembersihan efek teks bising di seluruh halaman sekunder, Onboarding, dan AppShell."
   ]
 }

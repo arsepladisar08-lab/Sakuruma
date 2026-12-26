@@ -28,7 +28,7 @@ import {
   StaggerContainer,
   StaggerItem,
 } from '../components/ui/MotionPrimitives';
-import { AnimatedMoneyText, MaskedSlideUpText, RiseSquiggle } from '../components/ui/TextEffects';
+import { AnimatedMoneyText } from '../components/ui/TextEffects';
 import type { WalletRecord } from '../types/contract';
 
 type HealthFilter = 'ALL' | 'AMAN' | 'PERHATIAN' | 'BELUM_ADA_DATA';
@@ -489,10 +489,8 @@ export default function MaintenancePage() {
             <span className="text-[11px] font-semibold uppercase tracking-wider text-accent">
               Aset &amp; Hunian Keluarga
             </span>
-            <h1 className="text-2xl font-extrabold tracking-tight text-ink">
-              <MaskedSlideUpText>
-                Perawatan <RiseSquiggle strokeClassName="text-pastel-butter-ink">Aset</RiseSquiggle>
-              </MaskedSlideUpText>
+            <h1 className="mt-0.5 font-serif text-[28px] font-medium leading-[1.15] tracking-tight text-ink sm:text-[32px]">
+              Perawatan Aset
             </h1>
             <p className="mt-0.5 text-xs text-muted">
               Pantau servis kendaraan, rumah &amp; elektronik, lengkap dengan riwayat biaya yang tersambung ke kas keluarga.

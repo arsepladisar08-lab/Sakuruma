@@ -279,7 +279,7 @@ export function AppShell({ children }: AppShellProps) {
               </button>
               {!sidebarCollapsed && (
                 <div className="flex min-w-0 flex-col">
-                  <span className="truncate text-base font-semibold leading-tight text-ink">Sakuruma</span>
+                  <span className="truncate font-serif text-[18px] font-medium leading-tight tracking-tight text-ink">Sakuruma</span>
                   <span className="truncate text-[11px] font-medium text-muted">Keuangan Serumah</span>
                 </div>
               )}
@@ -541,7 +541,7 @@ export function AppShell({ children }: AppShellProps) {
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-on shadow-sm">
               <SakurumaLogo className="h-[18px] w-[18px]" />
             </div>
-            <span className="text-base font-bold tracking-tight text-ink">Sakuruma</span>
+            <span className="font-serif text-[18px] font-medium tracking-tight text-ink">Sakuruma</span>
           </div>
         </header>
 

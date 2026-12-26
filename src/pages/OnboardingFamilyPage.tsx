@@ -111,7 +111,7 @@ export function OnboardingFamilyPage() {
             <SakurumaLogo className="h-6 w-6" />
           </div>
           <div className="flex flex-col gap-1">
-            <h1 className="text-[26px] font-bold tracking-tight text-ink">
+            <h1 className="font-serif text-[28px] font-medium leading-[1.15] tracking-tight text-ink sm:text-[32px]">
               {mode === 'join' && previewFamilyName ? `Gabung ke ${previewFamilyName}` : 'Siapkan Rumah'}
             </h1>
             <p className="text-xs text-muted">

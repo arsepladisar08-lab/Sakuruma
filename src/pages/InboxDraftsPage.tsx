@@ -5,7 +5,6 @@ import { callGas, getCachedGas, isGasSuccess } from '../lib/gasClient';
 import { MoneyText } from '../components/ui/MoneyText';
 import { MatIcon, SectionHeaderBadge } from '../components/ui/StitchGraphics';
 import { SegmentedTabs, StaggerContainer, StaggerItem } from '../components/ui/MotionPrimitives';
-import { MaskedSlideUpText, RiseSquiggle } from '../components/ui/TextEffects';
 import { SwipeableCardStack } from '../components/ui/SwipeableCardStack';
 import { InboxDraftSkeleton } from '../components/ui/SkeletonLoaders';
 import { MicroCelebrationBurst } from '../components/ui/MicroCelebration';
@@ -306,10 +305,8 @@ export default function InboxDraftsPage() {
             <p className="text-[11px] font-semibold uppercase tracking-wider text-accent">
               Auto-Sync Mutasi
             </p>
-            <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-ink sm:text-[28px] sm:leading-[34px]">
-              <MaskedSlideUpText>
-                Inbox Konfirmasi <RiseSquiggle>Draft</RiseSquiggle>
-              </MaskedSlideUpText>
+            <h1 className="mt-0.5 font-serif text-[28px] font-medium leading-[1.15] tracking-tight text-ink sm:text-[32px]">
+              Inbox Konfirmasi Draft
             </h1>
             <p className="mt-1 text-sm text-muted">
               Tinjau mutasi dari email bank dan notifikasi Android sebelum masuk ke saldo dompet.

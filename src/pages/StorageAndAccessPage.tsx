@@ -11,7 +11,6 @@ import {
   type DriveConnectionStatus,
 } from '../lib/driveOAuthAdapter';
 import { MatIcon, SectionHeaderBadge } from '../components/ui/StitchGraphics';
-import { MarkerHighlight, MaskedSlideUpText } from '../components/ui/TextEffects';
 import { AccountPasswordCard } from '../components/security/AccountPasswordCard';
 import { AdminGameTopicsPanel } from '../components/security/AdminGameTopicsPanel';
 import { SuperAdminLicensePanel } from '../components/security/SuperAdminLicensePanel';
@@ -356,10 +355,8 @@ export default function StorageAndAccessPage() {
           <p className="text-[11px] font-semibold uppercase tracking-wider text-accent">
             Privasi &amp; Database Rumah
           </p>
-          <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-ink sm:text-[28px] sm:leading-[34px]">
-            <MaskedSlideUpText>
-              Penyimpanan Data &amp; <MarkerHighlight tone="sage">Keluarga</MarkerHighlight>
-            </MaskedSlideUpText>
+          <h1 className="mt-0.5 font-serif text-[28px] font-medium leading-[1.15] tracking-tight text-ink sm:text-[32px]">
+            Penyimpanan Data &amp; Keluarga
           </h1>
           <p className="mt-1 text-sm text-muted">
             Kelola kode undangan anggota rumah, Mode Uji Coba gratis, atau sambungkan Google Sheets &amp;
