@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import {
-  HONEST_PIN_BOUNDARY_NOTE,
   MAX_PIN_FAILURES,
   getPinFailureCount,
   getPinLockoutRemainingMs,
@@ -193,13 +192,7 @@ export function PinLockScreen({
     ? 'Buat PIN Cepat (6 Digit)'
     : 'Konfirmasi PIN Cepat';
 
-  const subtitle = unlocked
-    ? 'Selamat datang kembali di ruang keuangan serumah.'
-    : mode === 'unlock'
-    ? 'Sesi Anda tetap tersimpan. Masukkan 6 digit PIN untuk membuka ruang keluarga.'
-    : step === 'enter'
-    ? 'Aktifkan PIN 6 digit agar masuk berikutnya cepat tanpa login ulang.'
-    : 'Masukkan kembali 6 digit PIN yang sama untuk mengonfirmasi.';
+  const subtitle = unlocked;
 
   return (
     <div
@@ -356,7 +349,6 @@ export function PinLockScreen({
             )
           )}
           <p className="mt-2 max-w-[320px] text-center text-[11px] leading-relaxed text-muted">
-            {HONEST_PIN_BOUNDARY_NOTE}
           </p>
         </div>
       </main>

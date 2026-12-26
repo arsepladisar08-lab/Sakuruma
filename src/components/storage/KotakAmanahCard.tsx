@@ -5,7 +5,6 @@ import { callGas, isGasSuccess } from '../../lib/gasClient';
 import { formatIdr } from '../../lib/format';
 import { loadMaintenanceAssets, type MaintenanceAsset } from '../../lib/maintenanceStore';
 import {
-  HONEST_PIN_BOUNDARY_NOTE,
   hasQuickPin,
   registerQuickPin,
   verifyQuickPin,
@@ -266,7 +265,6 @@ export function KotakAmanahCard({
       {!unlocked ? (
         <div className="rounded-2xl border border-dashed border-line bg-canvas/70 px-4 py-3 text-xs text-muted">
           Terkunci oleh PIN 6 digit. Ketuk tombol <strong>Buka Kotak Amanah (PIN)</strong> untuk mengelola utang-piutang, kontak darurat, atau mengunduh salinan CSV/JSON/PDF.{' '}
-          <span className="opacity-85">{HONEST_PIN_BOUNDARY_NOTE}</span>
         </div>
       ) : (
         <div className="flex flex-col gap-4">

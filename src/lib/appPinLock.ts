@@ -325,9 +325,6 @@ export function lockSessionNow(userId: string): void {
 
 export const AUTO_RELOCK_IDLE_MS = 5 * 60 * 1000;
 
-export const HONEST_PIN_BOUNDARY_NOTE =
-  'PIN cepat ini hanya mengunci tampilan aplikasi Sakuruma di perangkat dan browser ini. Untuk perlindungan tingkat ponsel atau akses file Google Drive, gunakan juga kunci layar perangkat dan keamanan akun Google Anda.';
-
 export const HONEST_CHILD_MODE_BOUNDARY_NOTE =
   'Mode Anak menjaga tampilan dan menu tetap rapi di dalam aplikasi Sakuruma (hanya menampilkan dompet & aktivitas miliknya). Mode ini tidak mengunci perangkat di luar aplikasi maupun file Google Drive/Sheets jika akun pemilik sedang terbuka.';
 

@@ -1,4 +1,4 @@
-import { HONEST_CHILD_MODE_BOUNDARY_NOTE, HONEST_PIN_BOUNDARY_NOTE } from '../../lib/appPinLock';
+import { HONEST_CHILD_MODE_BOUNDARY_NOTE } from '../../lib/appPinLock';
 import { MatIcon } from '../ui/StitchGraphics';
 
 interface ChildModeHonestBoundaryBannerProps {
@@ -30,7 +30,7 @@ export function ChildModeHonestBoundaryBanner({
               : 'Catatan Jujur tentang Mode Anak & Kunci PIN'}
           </p>
           <p className="text-[11px] leading-relaxed text-muted">
-            {isChildRole ? HONEST_CHILD_MODE_BOUNDARY_NOTE : `${HONEST_CHILD_MODE_BOUNDARY_NOTE} ${HONEST_PIN_BOUNDARY_NOTE}`}
+            {isChildRole ? HONEST_CHILD_MODE_BOUNDARY_NOTE : `${HONEST_CHILD_MODE_BOUNDARY_NOTE}`}
           </p>
         </div>
       </div>

@@ -42,7 +42,6 @@ import { ChildModeHonestBoundaryBanner } from '../components/family/ChildModeHon
 import { SnlDeckAndLockBar } from '../components/family/SnlDeckAndLockBar';
 import { PinStepUpModal } from '../components/security/PinStepUpModal';
 import {
-  HONEST_PIN_BOUNDARY_NOTE,
   hasQuickPin,
   registerQuickPin,
   verifyQuickPin,
@@ -1114,7 +1113,6 @@ export default function FamilyHubPage() {
                     <MatIcon name="shield" size={16} className="mt-0.5 shrink-0 text-accent" />
                     <p className="leading-relaxed">
                       <strong>Mode Permainan Terkunci.</strong> Menu keuangan disembunyikan sampai PIN 6 digit dimasukkan.{' '}
-                      <span className="text-muted">{HONEST_PIN_BOUNDARY_NOTE}</span>
                     </p>
                   </div>
                 )}

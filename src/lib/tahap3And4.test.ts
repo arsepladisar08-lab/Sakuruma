@@ -33,7 +33,6 @@ import {
 import {
   AUTO_RELOCK_IDLE_MS,
   HONEST_CHILD_MODE_BOUNDARY_NOTE,
-  HONEST_PIN_BOUNDARY_NOTE,
   isChildRestrictedTab,
   shouldAutoRelockOnReturn,
 } from './appPinLock.ts';
@@ -424,7 +423,6 @@ describe('TAHAP 4.3: Honest PIN & Child Mode Boundaries', () => {
     assert.equal(shouldAutoRelockOnReturn(1000, 1000 + AUTO_RELOCK_IDLE_MS - 1), false);
     assert.equal(shouldAutoRelockOnReturn(1000, 1000 + AUTO_RELOCK_IDLE_MS), true);
 
-    assert.equal(HONEST_PIN_BOUNDARY_NOTE.includes('Google Drive'), true);
     assert.equal(HONEST_CHILD_MODE_BOUNDARY_NOTE.includes('di dalam aplikasi'), true);
   });
 });
