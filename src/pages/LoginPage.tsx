@@ -21,12 +21,6 @@ import {
   PocketWalletIllustration,
 } from '../components/ui/StitchGraphics';
 import { SegmentedTabs } from '../components/ui/MotionPrimitives';
-import {
-  MarkerHighlight,
-  MaskedSlideUpText,
-  RiseSquiggle,
-  TypewriterText,
-} from '../components/ui/TextEffects';
 import { PWAInstallButton } from '../components/pwa/PwaControls';
 import {
   EXPERIENCE_LEVELS,
@@ -263,7 +257,7 @@ export function LoginPage() {
           <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-accent text-accent-on">
             <SakurumaLogo className="h-4 w-4" />
           </span>
-          <span className="text-[15px] font-bold tracking-[-0.02em] text-ink">Sakuruma</span>
+          <span className="font-serif text-lg font-medium tracking-tight text-ink">Sakuruma</span>
         </div>
 
         <div className="flex items-center gap-1.5">
@@ -288,15 +282,11 @@ export function LoginPage() {
             <HomeLedgerIllustration width={68} height={56} className="opacity-90" />
           </div>
 
-          <h1 className="text-[32px] font-bold leading-[1.18] tracking-[-0.03em] text-ink sm:text-[42px] lg:text-[46px]">
-            <MaskedSlideUpText>Uang Aman Hari Ini</MaskedSlideUpText>
+          <h1 className="font-serif text-[34px] font-medium leading-[1.14] tracking-[-0.02em] text-ink sm:text-[44px] lg:text-[50px]">
+            Uang Aman Hari Ini
             <br />
-            <MarkerHighlight tone="peach" delay={0.16}>
-              untuk pasangan
-            </MarkerHighlight>{' '}
-            <RiseSquiggle strokeClassName="text-accent" delay={0.26} className="text-accent">
-              dan keluarga.
-            </RiseSquiggle>
+            <span className="text-accent">untuk mandiri, pasangan,</span>{' '}
+            <span>dan keluarga.</span>
           </h1>
 
           <p className="mt-4 max-w-md text-[14px] leading-[1.65] text-muted sm:text-[15px]">
@@ -306,7 +296,7 @@ export function LoginPage() {
           </p>
 
           <p className="mt-7 hidden text-xs font-medium tracking-wide text-muted/85 lg:block">
-            <TypewriterText text="Gratis selamanya · Tanpa iklan · Data transaksi di Google Drive sendiri" speedMs={30} />
+            Gratis selamanya · Tanpa iklan · Data transaksi di Google Drive sendiri
           </p>
         </section>
 

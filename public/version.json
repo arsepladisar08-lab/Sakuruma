@@ -1,11 +1,11 @@
 {
-  "version": "3.1.8",
-  "releasedAt": "2026-12-26T09:30:00+07:00",
-  "title": "Sakuruma v3.1.8 — 3-Tier Calm Dashboard & Warm Editorial Sanctuary",
+  "version": "3.1.10",
+  "releasedAt": "2026-12-26T09:50:00+07:00",
+  "title": "Sakuruma v3.1.10 — Penyelarasan Penuh Warm Editorial Sanctuary & Soft Dark Mode",
   "highlights": [
-    "Perampingan menyeluruh Dashboard menjadi 3-Tier Calm Layout dengan satu Kartu Hero Terpadu (Uang Aman Hari Ini + Total Saldo + ringkasan Masuk/Keluar/Ditabung).",
-    "Kartu Target Tabungan bergaya Photo-Backed Editorial lengkap dengan cincin progres emas, sampul ilustrasi golden-hour, dan unggah foto impian pribadi.",
-    "Peningkatan visual Warm Editorial Sanctuary: tipografi Display Serif (Newsreader), tekstur linen halus, pil kategori semantik, dan tab fokus mobile.",
-    "Grafik Arus Kas & Kategori serta Laci Refleksi selalu terlipat on-demand agar halaman utama tetap lega."
+    "3-Tier Calm Dashboard dengan Kartu Hero Terpadu (Uang Aman Hari Ini + Total Saldo + ringkasan Masuk/Keluar/Ditabung).",
+    "Kartu Target Tabungan bergaya Photo-Backed Editorial lengkap dengan cincin progres emas dan foto sampul pribadi tersinkron antara Dasbor dan Target.",
+    "Penyelarasan tipografi Display Serif (Newsreader) dan copy adaptif Mandiri di halaman Anggaran, Dompet, Transaksi, Landing Page, dan Login.",
+    "Polesan kontras dan elevasi Soft Dark Mode untuk kartu espresso hero."
   ]
 }

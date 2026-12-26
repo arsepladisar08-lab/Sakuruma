@@ -17,10 +17,9 @@ import { ReceiptLinkButton } from '../components/tx/ReceiptLinkButton';
 import { WalletBrandBadge } from '../components/ui/WalletBrandVisuals';
 import { TransactionListSkeleton } from '../components/ui/SkeletonLoaders';
 import { PinStepUpModal } from '../components/security/PinStepUpModal';
-import { MatIcon, SectionHeaderBadge } from '../components/ui/StitchGraphics';
+import { MatIcon } from '../components/ui/StitchGraphics';
 import { CashflowAreaChart } from '../components/charts/LazyFinanceCharts';
-import { StaggerContainer, StaggerItem } from '../components/ui/MotionPrimitives';
-import { AnimatedMoneyText, MaskedSlideUpText, RiseSquiggle } from '../components/ui/TextEffects';
+import { AnimatedMoneyText } from '../components/ui/TextEffects';
 
 const ImportTransactionsModal = lazy(() =>
   import('../components/tx/ImportTransactionsModal').then((m) => ({ default: m.ImportTransactionsModal }))
@@ -35,8 +34,10 @@ export default function TransactionsPage() {
     refreshTick,
     openQuickEntry,
     triggerRefresh,
+    journey,
     showToast,
   } = useApp();
+  const isSinglePhase = journey?.life_phase === 'SINGLE';
   const [txs, setTxs] = useState<TransactionRecord[]>([]);
   const [wallets, setWallets] = useState<WalletRecord[]>([]);
   const [config, setConfig] = useState<AppConfigData | null>(null);
@@ -47,6 +48,7 @@ export default function TransactionsPage() {
   const [filterChip, setFilterChip] = useState<string>('ALL');
   const [filterWallet, setFilterWallet] = useState('ALL');
   const [includeArchived, setIncludeArchived] = useState(false);
+  const [showFlowChart, setShowFlowChart] = useState(false);
 
   const [archiveTarget, setArchiveTarget] = useState<TransactionRecord | null>(null);
   const [importModalOpen, setImportModalOpen] = useState(false);
@@ -195,92 +197,83 @@ export default function TransactionsPage() {
 
   return (
     <div className="animate-page-enter flex flex-col gap-5 md:gap-6">
-      {/* Stitch Editorial Header */}
+      {/* Warm Editorial Sanctuary Header */}
       <section className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex items-start gap-3">
-          <SectionHeaderBadge icon="receipt_long" tone="peach" size={22} className="mt-0.5 hidden sm:inline-flex" />
-          <div className="flex flex-col gap-1">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-accent">
-              Catatan Kita
-            </span>
-            <h1 className="text-[28px] font-bold leading-[36px] tracking-tight text-ink">
-              <MaskedSlideUpText>Semua</MaskedSlideUpText>{' '}
-              <RiseSquiggle strokeClassName="text-accent">transaksi</RiseSquiggle>
-            </h1>
-            <p className="text-xs text-muted sm:text-sm">
-              Setiap catatan kecil bantu kita lihat pola belanja.
-            </p>
-          </div>
+        <div className="flex flex-col gap-0.5">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-accent">
+            {isSinglePhase ? 'Catatan Mandirimu' : 'Catatan Keluarga'}
+          </span>
+          <h1 className="font-serif text-[28px] font-medium leading-[1.15] tracking-tight text-ink sm:text-[32px]">
+            Semua Transaksi
+          </h1>
+          <p className="text-xs text-muted sm:text-[13px]">
+            Setiap catatan kecil membantu melihat pola belanja dengan tenang.
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setImportModalOpen(true)}
-            className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-pastel-sage-line bg-pastel-sage/70 px-4 text-xs font-semibold text-pastel-sage-ink shadow-xs transition hover:bg-pastel-sage"
+            className="tactile inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-xs font-semibold text-ink shadow-[var(--shadow-card)] transition hover:bg-elevated/70"
           >
-            <MatIcon name="upload_file" size={18} />
+            <MatIcon name="upload_file" size={16} className="text-income" />
             <span>Impor Excel / Sheet</span>
           </button>
           <button
             type="button"
             onClick={() => openQuickEntry({ txType: 'EXPENSE' })}
-            className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-semibold text-accent-on md:hidden"
+            className="tactile inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-accent px-4 text-xs font-semibold text-accent-on md:hidden"
           >
-            <MatIcon name="add" size={18} />
-            <span>Catat Transaksi</span>
+            <MatIcon name="add" size={17} />
+            <span>Catat</span>
           </button>
         </div>
       </section>
 
-      {/* Contextual Pastel Summary + Compact Cashflow Area Chart */}
+      {/* Unified Calm Espresso Summary Strip + On-Demand Cashflow Chart */}
       {!loading && !error && (
-        <section className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12 lg:gap-5">
-          <StaggerContainer className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:col-span-5 lg:grid-cols-1">
-            <StaggerItem interactive>
-              <div className="flex items-center justify-between gap-3 rounded-2xl border border-pastel-sage-line bg-pastel-sage/75 px-4 py-3.5 shadow-sm">
-                <div className="flex items-center gap-2.5">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface text-pastel-sage-ink shadow-sm">
-                    <MatIcon name="arrow_downward" size={18} />
-                  </span>
-                  <span className="text-xs font-semibold text-pastel-sage-ink">Pemasukan</span>
-                </div>
-                <span className="text-base font-bold text-pastel-sage-ink tabular-nums">
+        <section className="flex flex-col gap-3">
+          <div className="hero-terracotta-glow flex flex-col gap-4 rounded-[24px] border border-dark-outline-variant p-4 text-dark-on-surface sm:flex-row sm:items-center sm:justify-between sm:p-5">
+            <div className="grid flex-1 grid-cols-3 gap-3">
+              <div className="flex flex-col gap-1">
+                <span className="inline-flex w-fit items-center rounded-full bg-dark-income-container px-2 py-0.5 text-[10px] font-semibold text-dark-income">
+                  Pemasukan
+                </span>
+                <span className="text-xs font-bold text-dark-on-surface tabular-nums sm:text-base">
                   <AnimatedMoneyText amount={filteredSummary.income} />
                 </span>
               </div>
-            </StaggerItem>
-
-            <StaggerItem interactive>
-              <div className="flex items-center justify-between gap-3 rounded-2xl border border-pastel-blush-line bg-pastel-blush/75 px-4 py-3.5 shadow-sm">
-                <div className="flex items-center gap-2.5">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface text-pastel-blush-ink shadow-sm">
-                    <MatIcon name="arrow_upward" size={18} />
-                  </span>
-                  <span className="text-xs font-semibold text-pastel-blush-ink">Pengeluaran</span>
-                </div>
-                <span className="text-base font-bold text-pastel-blush-ink tabular-nums">
+              <div className="flex flex-col gap-1">
+                <span className="inline-flex w-fit items-center rounded-full bg-[#3B1E1C] px-2 py-0.5 text-[10px] font-semibold text-dark-expense">
+                  Pengeluaran
+                </span>
+                <span className="text-xs font-bold text-dark-on-surface tabular-nums sm:text-base">
                   <AnimatedMoneyText amount={filteredSummary.expense} />
                 </span>
               </div>
-            </StaggerItem>
-
-            <StaggerItem interactive>
-              <div className="flex items-center justify-between gap-3 rounded-2xl border border-pastel-sky-line bg-pastel-sky/75 px-4 py-3.5 shadow-sm">
-                <div className="flex items-center gap-2.5">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface text-pastel-sky-ink shadow-sm">
-                    <MatIcon name="balance" size={18} />
-                  </span>
-                  <span className="text-xs font-semibold text-pastel-sky-ink">Arus Bersih</span>
-                </div>
-                <span className="text-base font-bold text-ink tabular-nums">
+              <div className="flex flex-col gap-1">
+                <span className="inline-flex w-fit items-center rounded-full bg-[#382A14] px-2 py-0.5 text-[10px] font-semibold text-dark-warning">
+                  Arus Bersih
+                </span>
+                <span className="text-xs font-bold text-dark-on-surface tabular-nums sm:text-base">
                   <AnimatedMoneyText amount={filteredSummary.net} signed />
                 </span>
               </div>
-            </StaggerItem>
-          </StaggerContainer>
+            </div>
 
-          <div className="lg:col-span-7">
+            <button
+              type="button"
+              onClick={() => setShowFlowChart((prev) => !prev)}
+              aria-expanded={showFlowChart}
+              className="tactile inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 text-xs font-semibold text-dark-on-surface backdrop-blur-sm transition hover:bg-white/15"
+            >
+              <MatIcon name="show_chart" size={16} className="text-dark-warning" />
+              <span>{showFlowChart ? 'Tutup Grafik' : 'Lihat Grafik'}</span>
+            </button>
+          </div>
+
+          {showFlowChart && (
             <CashflowAreaChart
               series={cashflowSeries}
               maskAmounts={maskAmounts}
@@ -288,7 +281,7 @@ export default function TransactionsPage() {
               title="Pola Arus Kas Terfilter"
               subtitle="Mengikuti pencarian, dompet, dan kategori aktif"
             />
-          </div>
+          )}
         </section>
       )}
 

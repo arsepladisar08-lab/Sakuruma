@@ -49,3 +49,39 @@ test('v3.1.8: index.html, tailwind.config.js, dan index.css memuat Newsreader se
   assert.match(css, /\.hero-terracotta-glow/);
   assert.match(css, /\.editorial-scrim/);
 });
+
+test('v3.1.9: GoalsPage, WalletsPage, dan TransactionsPage selaras dengan Warm Editorial Sanctuary', () => {
+  const goals = fs.readFileSync(path.join(ROOT, 'src/pages/GoalsPage.tsx'), 'utf8');
+  const wallets = fs.readFileSync(path.join(ROOT, 'src/pages/WalletsPage.tsx'), 'utf8');
+  const tx = fs.readFileSync(path.join(ROOT, 'src/pages/TransactionsPage.tsx'), 'utf8');
+
+  // GoalsPage photo-backed editorial cards + adaptive SINGLE phase
+  assert.match(goals, /EditorialGoalCover/);
+  assert.match(goals, /EditorialProgressRing/);
+  assert.match(goals, /font-serif/);
+  assert.match(goals, /isSinglePhase/);
+
+  // WalletsPage calm surface cards + terracotta hero glow + serif header
+  assert.match(wallets, /hero-terracotta-glow/);
+  assert.match(wallets, /font-serif/);
+  assert.match(wallets, /border-line bg-surface/);
+
+  // TransactionsPage unified espresso summary strip + on-demand chart
+  assert.match(tx, /hero-terracotta-glow/);
+  assert.match(tx, /font-serif/);
+  assert.match(tx, /showFlowChart && \(/);
+});
+
+test('v3.1.10: BudgetsPage, LandingPage, LoginPage, dan Soft Dark Mode selaras dengan Warm Editorial Sanctuary', () => {
+  const budgets = fs.readFileSync(path.join(ROOT, 'src/pages/BudgetsPage.tsx'), 'utf8');
+  const landing = fs.readFileSync(path.join(ROOT, 'src/pages/LandingPage.tsx'), 'utf8');
+  const login = fs.readFileSync(path.join(ROOT, 'src/pages/LoginPage.tsx'), 'utf8');
+  const css = fs.readFileSync(path.join(ROOT, 'src/index.css'), 'utf8');
+
+  assert.match(budgets, /font-serif/);
+  assert.match(budgets, /isSinglePhase/);
+  assert.match(landing, /font-serif/);
+  assert.match(login, /font-serif/);
+  assert.match(login, /untuk mandiri, pasangan,/);
+  assert.match(css, /\[data-theme="dark"\] \.hero-terracotta-glow/);
+});

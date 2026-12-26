@@ -25,7 +25,7 @@ import {
   type BudgetPlanState,
 } from '../lib/budgetPlanStore';
 import { MoneyText } from '../components/ui/MoneyText';
-import { MatIcon, SectionHeaderBadge } from '../components/ui/StitchGraphics';
+import { MatIcon } from '../components/ui/StitchGraphics';
 import { CategoryDonutChart } from '../components/charts/LazyFinanceCharts';
 import {
   EASE_PREMIUM,
@@ -34,12 +34,7 @@ import {
   StaggerContainer,
   StaggerItem,
 } from '../components/ui/MotionPrimitives';
-import {
-  AnimatedMoneyText,
-  MaskedSlideUpText,
-  RiseSquiggle,
-  TypewriterText,
-} from '../components/ui/TextEffects';
+import { AnimatedMoneyText } from '../components/ui/TextEffects';
 
 const WEEKDAY_LABELS = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
 
@@ -55,8 +50,10 @@ export default function BudgetsPage() {
     openQuickEntry,
     refreshTick,
     triggerRefresh,
+    journey,
     showToast,
   } = useApp();
+  const isSinglePhase = journey?.life_phase === 'SINGLE';
 
   const [summary, setSummary] = useState<DashboardSummaryData | null>(() =>
     getCachedGas<DashboardSummaryData>('dashboard.summary', { month_key: monthKey })
@@ -328,22 +325,18 @@ export default function BudgetsPage() {
 
   return (
     <div className="flex flex-col gap-5 md:gap-6">
-      {/* Editorial Header + Spring Segmented Switcher */}
+      {/* Warm Editorial Sanctuary Header + Spring Segmented Switcher */}
       <section className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <SectionHeaderBadge icon="pie_chart" tone="butter" size={22} className="mt-0.5 hidden sm:inline-flex" />
-          <div className="flex flex-col gap-1">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-accent">
-              Biar Nggak Boncos
-            </span>
-            <h1 className="text-[28px] font-bold leading-[36px] tracking-tight text-ink">
-              <MaskedSlideUpText>Anggaran</MaskedSlideUpText>{' '}
-              <RiseSquiggle strokeClassName="text-accent">kita</RiseSquiggle>
-            </h1>
-            <p className="text-xs text-muted sm:text-sm">
-              <TypewriterText text="Lihat ke mana uang pergi, dan pantau sisa jatah setiap pos." speedMs={24} />
-            </p>
-          </div>
+        <div className="flex flex-col gap-0.5">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-accent">
+            {isSinglePhase ? 'Kendali Pos Mandirimu' : 'Kendali Pos Bulanan'}
+          </span>
+          <h1 className="font-serif text-[28px] font-medium leading-[1.15] tracking-tight text-ink sm:text-[32px]">
+            {isSinglePhase ? 'Anggaran Mandirimu' : 'Anggaran Keluarga'}
+          </h1>
+          <p className="text-xs text-muted sm:text-[13px]">
+            Lihat ke mana uang pergi dan pantau sisa jatah setiap pos dengan tenang.
+          </p>
         </div>
 
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
@@ -394,7 +387,7 @@ export default function BudgetsPage() {
           >
             {/* Top Row: Pastel Summary Hero (7 cols) + Category Donut Chart (5 cols) */}
             <section className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12 lg:gap-6">
-              <div className="card-surface flex flex-col justify-between gap-4 rounded-2xl p-5 sm:p-6 lg:col-span-7">
+              <div className="card-surface flex flex-col justify-between gap-4 rounded-[26px] p-5 sm:p-6 lg:col-span-7">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
                     Sisa Jatah {monthName}

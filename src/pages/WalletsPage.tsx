@@ -20,7 +20,7 @@ import { PartnerPersonalAllocationCard } from '../components/wallets/PartnerPers
 import { LegacyWalletVisibilityPrompt } from '../components/wallets/LegacyWalletVisibilityPrompt';
 import { MoneyText } from '../components/ui/MoneyText';
 import { PinStepUpModal } from '../components/security/PinStepUpModal';
-import { MatIcon, PocketWalletIllustration, SectionHeaderBadge } from '../components/ui/StitchGraphics';
+import { MatIcon, PocketWalletIllustration } from '../components/ui/StitchGraphics';
 import { SwipeableCardStack } from '../components/ui/SwipeableCardStack';
 import { WalletBrandBadge, WalletBrandCard } from '../components/ui/WalletBrandVisuals';
 import { WALLET_BRAND_QUICK_PRESETS, resolveWalletBrand } from '../lib/walletBrands';
@@ -33,7 +33,7 @@ import {
   StaggerContainer,
   StaggerItem,
 } from '../components/ui/MotionPrimitives';
-import { AnimatedMoneyText, MarkerHighlight, MaskedSlideUpText } from '../components/ui/TextEffects';
+import { AnimatedMoneyText } from '../components/ui/TextEffects';
 
 export default function WalletsPage() {
   const {
@@ -44,8 +44,10 @@ export default function WalletsPage() {
     refreshTick,
     triggerRefresh,
     openQuickEntry,
+    journey,
     showToast,
   } = useApp();
+  const isSinglePhase = journey?.life_phase === 'SINGLE';
   const [wallets, setWallets] = useState<WalletRecord[]>([]);
   const [partnerAllocation, setPartnerAllocation] =
     useState<PartnerPersonalAllocationSummary | null>(null);
@@ -228,11 +230,7 @@ export default function WalletsPage() {
     const visMeta = getWalletVisibilityMeta(vis);
     const isShared = vis === 'SHARED';
     const isTransparent = vis === 'TRANSPARENT';
-    const cardAccent = isShared
-      ? 'border-pastel-sky-line/80 bg-pastel-sky/45'
-      : isTransparent
-      ? 'border-pastel-sage-line/80 bg-pastel-sage/35'
-      : 'border-pastel-lavender-line/80 bg-pastel-lavender/45';
+    const cardAccent = 'border-line bg-surface hover:border-accent/35';
     const badgeClass = isShared
       ? 'bg-pastel-sky text-pastel-sky-ink border border-pastel-sky-line'
       : isTransparent
@@ -301,28 +299,26 @@ export default function WalletsPage() {
 
   return (
     <div className="animate-page-enter flex flex-col gap-5 md:gap-6">
-      {/* Editorial Header */}
+      {/* Warm Editorial Sanctuary Header */}
       <section className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex items-start gap-3">
-          <SectionHeaderBadge icon="account_balance_wallet" tone="sky" size={22} className="mt-0.5 hidden sm:inline-flex" />
-          <div className="flex flex-col gap-1">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-accent">
-              Saldo &amp; Rekening
-            </span>
-            <h1 className="text-[28px] font-bold leading-[36px] tracking-tight text-ink">
-              <MaskedSlideUpText>Dompet</MaskedSlideUpText>{' '}
-              <MarkerHighlight tone="sky">kita</MarkerHighlight>
-            </h1>
-            <p className="text-xs text-muted sm:text-sm">
-              Saldo diperbarui otomatis lewat transaksi &amp; transfer (anti-bentrok saat dipakai berdua bersamaan).
-            </p>
-          </div>
+        <div className="flex flex-col gap-0.5">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-accent">
+            Saldo &amp; Rekening
+          </span>
+          <h1 className="font-serif text-[28px] font-medium leading-[1.15] tracking-tight text-ink sm:text-[32px]">
+            {isSinglePhase ? 'Dompet Mandirimu' : 'Dompet & Privasi'}
+          </h1>
+          <p className="text-xs text-muted sm:text-[13px]">
+            {isSinglePhase
+              ? 'Saldo rekening dan e-wallet diperbarui otomatis dari setiap catatan.'
+              : 'Saldo diperbarui otomatis dengan kendali privasi 3-tingkat (Bersama, Transparan, Pribadi).'}
+          </p>
         </div>
 
         <button
           type="button"
           onClick={openCreate}
-          className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-semibold text-accent-on hover:opacity-95"
+          className="tactile inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-accent px-4 text-xs font-semibold text-accent-on shadow-sm hover:opacity-95"
         >
           <MatIcon name="add" size={18} />
           <span>Tambah Dompet</span>
@@ -341,7 +337,7 @@ export default function WalletsPage() {
           {/* Top Row: Dark-Surface Total Saldo Card + Interactive 3-Layer Stacked Dompet Deck */}
           <section className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12 lg:gap-6">
             {/* Dark-Surface Hero Total Saldo Card */}
-            <div className="relative flex flex-col justify-between gap-4 overflow-hidden rounded-2xl border border-dark-outline-variant bg-dark-surface p-5 text-dark-on-surface sm:p-6 lg:col-span-6">
+            <div className="hero-terracotta-glow relative flex flex-col justify-between gap-4 overflow-hidden rounded-[26px] border border-dark-outline-variant p-5 text-dark-on-surface sm:p-6 lg:col-span-6">
               <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-dark-surface-variant px-3 py-1 text-dark-on-surface">
                   <MatIcon name="account_balance_wallet" size={16} className="text-dark-primary" />

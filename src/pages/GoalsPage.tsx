@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useApp } from '../context/AppContext';
 import { callGas, getCachedGas, isGasSuccess } from '../lib/gasClient';
@@ -7,10 +7,8 @@ import type { GoalMilestoneSummary, GoalRecord, WalletRecord } from '../types/co
 import { MoneyText } from '../components/ui/MoneyText';
 import { PinStepUpModal } from '../components/security/PinStepUpModal';
 import {
-  DottedJourneyIllustration,
   MatIcon,
   SavingsJarIllustration,
-  SectionHeaderBadge,
 } from '../components/ui/StitchGraphics';
 import { SwipeableCardStack } from '../components/ui/SwipeableCardStack';
 import { MicroCelebrationBurst } from '../components/ui/MicroCelebration';
@@ -21,18 +19,25 @@ import {
   StaggerItem,
 } from '../components/ui/MotionPrimitives';
 import {
-  AnimatedCounter,
-  LetterWaveText,
-  MarkerHighlight,
-  MaskedSlideUpText,
-} from '../components/ui/TextEffects';
+  EditorialGoalCover,
+  EditorialProgressRing,
+  clearGoalCoverPhoto,
+  compressImageFileToCover,
+  getGoalCoverTheme,
+  readGoalCoverPhoto,
+  saveGoalCoverPhoto,
+} from '../components/dashboard/EditorialGoalCovers';
 
 /**
  * Gate U-12 / Stitch 1:1:
  * Kartu Target Tabungan Bersama TIDAK menampilkan proyeksi tanggal selesai pada kartu.
  */
 export default function GoalsPage() {
-  const { user, refreshTick, openQuickEntry, triggerRefresh, showToast } = useApp();
+  const { user, journey, refreshTick, openQuickEntry, triggerRefresh, showToast } = useApp();
+  const isSinglePhase = journey?.life_phase === 'SINGLE';
+  const [coverTick, setCoverTick] = useState(0);
+  const coverInputRef = useRef<HTMLInputElement | null>(null);
+  const coverTargetGoalIdRef = useRef<string | null>(null);
   const [goals, setGoals] = useState<GoalRecord[]>([]);
   const [wallets, setWallets] = useState<WalletRecord[]>([]);
   const [milestonesByGoal, setMilestonesByGoal] = useState<Record<string, GoalMilestoneSummary>>({});
@@ -146,32 +151,55 @@ export default function GoalsPage() {
     }
   };
 
+  const handleUploadGoalCover = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    const targetId = coverTargetGoalIdRef.current;
+    if (!file || !targetId) return;
+    try {
+      const compressed = await compressImageFileToCover(file);
+      if (saveGoalCoverPhoto(targetId, compressed)) {
+        setCoverTick((t) => t + 1);
+        showToast('Sampul foto target diperbarui dan tersinkron ke Dasbor.', 'success');
+      } else {
+        showToast('Penyimpanan browser penuh. Coba foto berukuran lebih kecil.', 'error');
+      }
+    } catch {
+      showToast('Gagal memproses gambar. Gunakan format JPG/PNG/WebP.', 'error');
+    }
+  };
+
   const safeIdx = goals.length > 0 ? selectedIdx % goals.length : 0;
 
   return (
     <div className="flex flex-col gap-5 md:gap-6">
-      {/* Stitch Editorial Header */}
+      {/* Warm Editorial Sanctuary Header */}
+      <input
+        ref={coverInputRef}
+        type="file"
+        accept="image/*"
+        onChange={handleUploadGoalCover}
+        className="hidden"
+      />
       <section className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex items-start gap-3">
-          <SectionHeaderBadge icon="savings" tone="lavender" size={22} className="mt-0.5 hidden sm:inline-flex" />
-          <div className="flex flex-col gap-1">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-accent">
-              Rencana Kita
-            </span>
-            <h1 className="text-[28px] font-bold leading-[36px] tracking-tight text-ink">
-              <MaskedSlideUpText>Target Tabungan</MaskedSlideUpText>{' '}
-              <MarkerHighlight tone="lavender">Bersama</MarkerHighlight>
-            </h1>
-            <p className="text-xs text-muted sm:text-sm">
-              Pelan-pelan <LetterWaveText text="pasti sampai" className="font-semibold text-ink" staggerMs={30} />, bersama.
-            </p>
-          </div>
+        <div className="flex flex-col gap-0.5">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-accent">
+            {isSinglePhase ? 'Impian Mandirimu' : 'Rencana Masa Depan'}
+          </span>
+          <h1 className="font-serif text-[28px] font-medium leading-[1.15] tracking-tight text-ink sm:text-[32px]">
+            {isSinglePhase ? 'Target Tabungan' : 'Target Tabungan Bersama'}
+          </h1>
+          <p className="text-xs text-muted sm:text-[13px]">
+            {isSinglePhase
+              ? 'Pelan-pelan pasti sampai, langkah demi langkah menuju impianmu.'
+              : 'Pelan-pelan pasti sampai, menjaga impian keluarga bersama.'}
+          </p>
         </div>
 
         <button
           type="button"
           onClick={openCreate}
-          className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-semibold text-accent-on hover:opacity-95"
+          className="tactile inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-accent px-4 text-xs font-semibold text-accent-on shadow-sm hover:opacity-95"
         >
           <MatIcon name="add" size={18} />
           <span>Tambah Target</span>
@@ -190,7 +218,7 @@ export default function GoalsPage() {
           </span>
           <div>
             <p className="text-sm font-bold text-ink">
-              Mulai target tabungan pertama bersama pasangan
+              {isSinglePhase ? 'Mulai target tabungan pertamamu' : 'Mulai target tabungan pertama bersama keluarga'}
             </p>
             <p className="mt-1 text-xs text-muted">
               Misalnya Dana Darurat Keluarga, Pendidikan, atau Liburan.
@@ -242,55 +270,74 @@ export default function GoalsPage() {
                     badge_key: tp === 100 ? 'trophy' : 'award',
                   }));
 
+                const coverPhoto = coverTick >= 0 ? readGoalCoverPhoto(goal.goal_id) : null;
+                const coverTheme = getGoalCoverTheme(goal.title);
+                void visual;
+
                 return (
-                  <article className="relative flex h-full min-h-[320px] flex-col justify-between gap-4 overflow-hidden p-5 sm:p-6">
+                  <article className="relative flex h-full min-h-[340px] flex-col justify-between gap-4 overflow-hidden rounded-[26px] bg-dark-surface p-5 text-[#FAF7F2] sm:p-6">
+                    <div className="pointer-events-none absolute inset-0">
+                      {coverPhoto ? (
+                        <img
+                          src={coverPhoto}
+                          alt={goal.title}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <EditorialGoalCover theme={coverTheme} />
+                      )}
+                      <div className="editorial-scrim absolute inset-0" />
+                    </div>
                     <MicroCelebrationBurst triggerKey={pct >= 100 || goal.status === 'COMPLETED' ? idx + 1 : 0} />
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="inline-flex items-center gap-2">
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface text-pastel-lavender-ink shadow-sm">
-                          <MatIcon name={visual.icon} size={20} />
+                    <div className="relative z-10 flex flex-wrap items-start justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5" onPointerDown={(e) => e.stopPropagation()}>
+                        <span className="rounded-full bg-[#191715]/55 px-3 py-1 text-[11px] font-semibold text-[#FAF7F2] backdrop-blur-md">
+                          {goal.status === 'COMPLETED' ? 'Tercapai' : isSinglePhase ? 'Aktif · Mandiri' : 'Aktif · Bersama'}
                         </span>
-                        <span className="rounded-full bg-surface/90 px-3 py-1 text-[11px] font-semibold text-ink">
-                          {goal.status === 'COMPLETED' ? 'Tercapai' : 'Aktif · Bersama'}
+                        <span className="rounded-full bg-[#191715]/45 px-2.5 py-1 text-[10px] font-medium text-[#F5EFE8]/90 backdrop-blur-md">
+                          {wName}
                         </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            coverTargetGoalIdRef.current = goal.goal_id;
+                            coverInputRef.current?.click();
+                          }}
+                          className="tactile inline-flex h-7 items-center gap-1 rounded-full bg-[#191715]/55 px-2.5 text-[10px] font-medium text-[#FAF7F2] backdrop-blur-md hover:bg-[#191715]/80"
+                        >
+                          <MatIcon name="photo_camera" size={13} />
+                          <span>Foto</span>
+                        </button>
+                        {coverPhoto && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              clearGoalCoverPhoto(goal.goal_id);
+                              setCoverTick((t) => t + 1);
+                              showToast('Sampul dikembalikan ke ilustrasi editorial.', 'info');
+                            }}
+                            title="Reset sampul"
+                            className="tactile inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#191715]/55 text-[#FAF7F2] backdrop-blur-md hover:bg-[#191715]/80"
+                          >
+                            <MatIcon name="restart_alt" size={14} />
+                          </button>
+                        )}
                       </div>
-                      <span className="text-[11px] font-semibold text-pastel-lavender-ink">
-                        Dompet: {wName}
-                      </span>
+                      <EditorialProgressRing percent={pct} size={64} />
                     </div>
 
-                    <div className="flex flex-col gap-1">
-                      <h2 className="text-lg font-semibold text-ink sm:text-[22px] sm:leading-7">
+                    <div className="relative z-10 mt-6 flex flex-col gap-1">
+                      <h2 className="font-serif text-2xl font-medium leading-tight text-white sm:text-[28px]">
                         {goal.title}
                       </h2>
-                      <p className="text-xs text-muted tabular-nums">
-                        <MoneyText amount={goal.current_amount} /> dari{' '}
-                        <MoneyText amount={goal.target_amount} />
+                      <p className="text-xs text-[#F5EFE8]/90 tabular-nums">
+                        Terkumpul <strong className="font-semibold text-white"><MoneyText amount={goal.current_amount} /></strong> · Target <MoneyText amount={goal.target_amount} /> · Sisa <MoneyText amount={rem} />
                       </p>
                     </div>
 
-                    {/* Percentage + Dotted Journey Path Illustration (Gate U-12: no projected completion dates) */}
-                    <div className="flex items-end justify-between gap-3">
-                      <div className="flex flex-col">
-                        <span className="text-[28px] font-bold leading-[36px] text-ink tabular-nums sm:text-[40px] sm:leading-[48px]">
-                          <AnimatedCounter value={pct} suffix="%" />
-                        </span>
-                        <span className="text-xs font-semibold text-muted tabular-nums">
-                          Sisa <MoneyText amount={rem} />
-                        </span>
-                      </div>
-
-                      <div className="flex flex-col items-end gap-1" aria-hidden="true">
-                        <DottedJourneyIllustration width={96} height={42} />
-                        <span className="text-[11px] font-medium text-pastel-lavender-ink">
-                          Pelan-pelan sampai
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-surface/80">
+                    <div className="relative z-10 h-1.5 w-full overflow-hidden rounded-full bg-white/20">
                       <motion.div
-                        className="h-full rounded-full bg-pastel-lavender-ink"
+                        className="h-full rounded-full bg-[#E7B354]"
                         initial={{ width: 0 }}
                         animate={{ width: `${pct}%` }}
                         transition={{ duration: 0.55, ease: EASE_PREMIUM }}
@@ -298,7 +345,7 @@ export default function GoalsPage() {
                     </div>
 
                     {/* Milestone Quest Chips (25/50/75/100%) */}
-                    <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="relative z-10 flex flex-wrap items-center gap-1.5">
                       {milestones.map((ms) => {
                         const done = Boolean(ms.achieved_at) || pct >= ms.target_percent;
                         return (
@@ -321,7 +368,7 @@ export default function GoalsPage() {
                     </div>
 
                     <div
-                      className="flex flex-wrap items-center justify-between gap-2 pt-2"
+                      className="relative z-10 flex flex-wrap items-center justify-between gap-2 pt-2"
                       onPointerDown={(e) => e.stopPropagation()}
                     >
                       <div className="flex flex-wrap items-center gap-2">
@@ -346,7 +393,7 @@ export default function GoalsPage() {
                         <button
                           type="button"
                           onClick={() => openEdit(goal)}
-                          className="tactile min-h-[44px] rounded-xl px-3 text-xs font-semibold text-muted hover:text-ink"
+                          className="tactile min-h-[44px] rounded-xl bg-[#191715]/55 px-3 text-xs font-semibold text-[#FAF7F2] backdrop-blur-md hover:bg-[#191715]/80"
                         >
                           Edit
                         </button>
@@ -358,7 +405,7 @@ export default function GoalsPage() {
                               setArchiveTarget(goal);
                             }}
                             aria-label={`Arsipkan target ${goal.title}`}
-                            className="tactile inline-flex min-h-[44px] items-center justify-center rounded-xl px-2.5 text-muted hover:bg-pastel-blush hover:text-pastel-blush-ink"
+                            className="tactile inline-flex min-h-[44px] items-center justify-center rounded-xl bg-[#191715]/55 px-2.5 text-[#FAF7F2]/85 backdrop-blur-md hover:bg-expense hover:text-white"
                           >
                             <MatIcon name="archive" size={18} />
                           </button>
@@ -375,7 +422,7 @@ export default function GoalsPage() {
                           >
                             <MatIcon name="chevron_left" size={18} />
                           </button>
-                          <span className="px-1 text-xs font-semibold text-ink tabular-nums">
+                          <span className="px-1 text-xs font-semibold text-white tabular-nums">
                             {idx + 1} / {goals.length}
                           </span>
                           <button

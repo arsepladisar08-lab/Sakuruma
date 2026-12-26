@@ -1,13 +1,13 @@
 // Sakuruma Version & Update Detection System (Dual-Layer: version.json + Service Worker)
 
-export const CURRENT_APP_VERSION = '3.1.8';
+export const CURRENT_APP_VERSION = '3.1.10';
 export const CURRENT_RELEASE_TITLE =
-  'Sakuruma v3.1.8 — 3-Tier Calm Dashboard & Warm Editorial Sanctuary';
+  'Sakuruma v3.1.10 — Penyelarasan Penuh Warm Editorial Sanctuary & Soft Dark Mode';
 export const CURRENT_RELEASE_HIGHLIGHTS: string[] = [
-  'Perampingan menyeluruh Dashboard menjadi 3-Tier Calm Layout: satu Kartu Hero Terpadu (Uang Aman Hari Ini + Saldo + ringkasan Masuk/Keluar/Ditabung) tanpa duplikasi metrik.',
-  'Kartu Target Tabungan bergaya Photo-Backed Editorial dengan cincin progres emas, sampul ilustrasi golden-hour offline-ready, dan tombol unggah foto impian pribadi.',
-  'Peningkatan selera visual Warm Editorial Sanctuary: tipografi Display Serif (Newsreader) untuk sapaan/judul, tekstur linen halus, pil kategori semantik, dan tab fokus mobile ringkas.',
-  'Grafik Arus Kas & Kategori serta Laci Refleksi kini selalu hadir on-demand (terlipat bawaan) agar layar harian terasa lega dan tenang.',
+  '3-Tier Calm Dashboard dengan Kartu Hero Terpadu (Uang Aman Hari Ini + Total Saldo + ringkasan Masuk/Keluar/Ditabung) tanpa duplikasi metrik.',
+  'Kartu Target Tabungan bergaya Photo-Backed Editorial lengkap dengan cincin progres emas dan foto impian pribadi yang tersinkron antara Dasbor dan halaman Target.',
+  'Penyelarasan tipografi Display Serif (Newsreader), permukaan kartu bersih, dan copy adaptif fase Mandiri di halaman Anggaran, Dompet, Transaksi, Landing Page, dan Login.',
+  'Polesan kontras & pendaran kartu espresso di Soft Dark Mode agar nyaman dibaca malam hari.',
 ];
 
 export interface RemoteVersionManifest {
