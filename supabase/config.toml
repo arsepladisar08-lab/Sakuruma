@@ -1,0 +1,13 @@
+# Konfigurasi Edge Functions Sakuruma
+# Seluruh fungsi berikut memverifikasi JWT pengguna secara ketat di dalam handler
+# melalui admin.auth.getUser(jwt). Menyetel verify_jwt = false mencegah gateway
+# Supabase menolak token ES256 atau preflight CORS saat deploy dengan --use-api.
+
+[functions.gemini-receipt-scan]
+verify_jwt = false
+
+[functions.google-drive-connect]
+verify_jwt = false
+
+[functions.google-drive-proxy]
+verify_jwt = false

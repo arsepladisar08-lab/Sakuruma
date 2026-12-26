@@ -6,6 +6,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import {
   CORS_HEADERS,
   getCorsHeaders,
+  applyCorsHeaders,
   sanitizeSheetCell,
   decryptSecret,
   jsonResp,
@@ -385,7 +386,7 @@ function getJakartaDateKey(): string {
 }
 
 
-Deno.serve(async (req) => {
+async function handleDriveProxy(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: getCorsHeaders(req) });
   if (req.method !== 'POST') return errEnv('ERR_METHOD', 'Method not allowed', 405);
 
@@ -1675,5 +1676,27 @@ Deno.serve(async (req) => {
       );
     }
     return errEnv('ERR_DRIVE_PROXY', msg);
+  }
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: getCorsHeaders(req) });
+  }
+  try {
+    const resp = await handleDriveProxy(req);
+    return applyCorsHeaders(resp, req);
+  } catch (err) {
+    return jsonResp(
+      {
+        status: 'error',
+        code: 'ERR_INTERNAL',
+        message: err instanceof Error ? err.message : 'Terjadi kendala tak terduga pada google-drive-proxy.',
+        data: null,
+        meta: { serverTime: new Date().toISOString(), schemaVersion: '2.2.0-drive-oauth' },
+      },
+      500,
+      req
+    );
   }
 });

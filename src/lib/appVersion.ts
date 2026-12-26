@@ -1,12 +1,13 @@
 // Sakuruma Version & Update Detection System (Dual-Layer: version.json + Service Worker)
 
-export const CURRENT_APP_VERSION = '2.7.0';
-export const CURRENT_RELEASE_TITLE = 'Sakuruma v2.6 — Kalender Terpadu, Perawatan Aset & Landing Page Baru';
+export const CURRENT_APP_VERSION = '3.1.7';
+export const CURRENT_RELEASE_TITLE =
+  'Sakuruma v3.1.7 — Stabilitas Token Drive, Catat Kilat Tahan-(+) & Panduan Terbaru';
 export const CURRENT_RELEASE_HIGHLIGHTS: string[] = [
-  'Halaman Kalender Terpadu yang merekap otomatis transaksi, Date Night, dan jadwal servis/STNK dengan pengingat 1-klik Google Calendar.',
-  'Halaman Perawatan Aset (Kendaraan, Rumah, Elektronik) dengan pelacak odometer, progress bar komponen, dan catat biaya servis 1-klik.',
-  'Ruang Berdua bergaya scrapbook Polaroid dengan washi tape, Love Timeline, dan penjadwal Date Night.',
-  'Otomasi Bebas-CASA: Auto-Scan Gmail privat via Apps Script, Scan Struk Gemini AI, dan Web Push PWA.',
+  'Perbaikan tuntas error "Failed to send a request to the Edge Function" dan alur Perbarui Token Drive lewat penguatan CORS, config.toml, serta refresh sesi JWT otomatis.',
+  'Catat Cepat 1-Baris kini dapat dipanggil dari halaman mana pun cukup dengan menahan tombol (+) di navbar bawah (atau tombol Kilat / Ctrl+K di desktop).',
+  'Uang Aman Hari Ini, Alokasi Gaji 1 Layar, Privasi Dompet 3-Tingkat (Bersama/Transparan/Pribadi), Fase Hidup Adaptif, dan Money Date 4 Langkah.',
+  'Pembaruan menyeluruh halaman Landing Page & Pusat Panduan Sakuruma v3.1 dengan informasi privasi yang jujur dan transparan.',
 ];
 
 export interface RemoteVersionManifest {

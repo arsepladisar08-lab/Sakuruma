@@ -47,20 +47,28 @@ const PREVIEW_TABS: Array<{ id: PreviewScreenId; label: string; icon: string }> 
 
 const FAQS = [
   {
-    q: 'Apakah data keuangan keluarga saya disimpan di server orang lain?',
-    a: 'Tidak. Dengan mode 1-Klik Google Drive, seluruh database (Google Sheets) dan foto struk tersimpan langsung di Google Drive pribadi Anda sendiri. Sakuruma tidak menjual atau mengintip data keluarga Anda.',
+    q: 'Di mana data keuangan keluarga saya disimpan? Apakah benar-benar aman?',
+    a: 'Pada mode 1-Klik Google Drive, transaksi, dompet, kewajiban, dan foto struk tersimpan langsung di Google Drive & Sheets pribadi Anda sendiri. Supabase hanya menyimpan metadata akun/keluarga, lisensi, dan data sementara saat mode Uji Coba. Untuk Scan Struk AI, foto atau teks notifikasi dikirim sementara ke Google Gemini API hanya saat Anda memakai fitur scan.',
+  },
+  {
+    q: 'Apa bedanya Sakuruma Dasar (Gratis Selamanya) dan Sakuruma Serumah Lifetime?',
+    a: 'Pencatatan inti (transaksi manual, Uang Aman Hari Ini, dompet, anggaran, Alokasi Gaji 1 Layar, antrean offline, dan koneksi Google Drive) tetap gratis selamanya. Paket Sakuruma Serumah Lifetime (1x bayar tanpa langganan bulanan) membuka kuota Scan Struk AI harian lebih tinggi dan ekspor Laporan Bulanan Siap Cetak A4.',
+  },
+  {
+    q: 'Bagaimana cara mencatat pengeluaran dalam 3 detik dan saat tidak ada sinyal?',
+    a: 'Cukup tahan lama tombol (+) di navbar bawah dari halaman mana pun untuk memunculkan Catat Cepat 1-Baris (misal: "kopi 25rb bca" atau "+bonus 500rb"), atau ketuk singkat (+) untuk form lengkap dengan kalkulator inline. Saat sedang offline, catatan tersimpan aman di antrean perangkat dan otomatis terkirim tanpa duplikat begitu sinyal kembali.',
+  },
+  {
+    q: 'Apakah pasangan dan anak bisa punya privasi dompet masing-masing?',
+    a: 'Bisa. Dompet mendukung 3 tingkat privasi: Kas Bersama (SHARED), Transparan (hanya-lihat oleh pasangan), dan Pribadi (PERSONAL, tersembunyi dari pasangan). Akun Anak dibatasi khusus untuk dompet & tabungannya sendiri. Catatan jujur: pada mode Google Sheets, pemilik akun Google Drive tetap dapat melihat isi file Spreadsheet secara langsung.',
+  },
+  {
+    q: 'Apakah cocok dipakai saat masih sendiri (Single) sebelum menikah?',
+    a: 'Sangat cocok. Pilih fase Individu / Mandiri saat awal masuk agar menu Berdua & Keluarga terlipat rapi. Saat kelak menikah, Anda cukup ubah fase ke Baru Menikah—Sakuruma akan memandu transisi dengan lembut dan menandai dompet lama Anda tetap Pribadi tanpa menghapus riwayat lama.',
   },
   {
     q: 'Apakah perlu mengunduh aplikasi berat dari App Store atau Play Store?',
-    a: 'Tidak perlu. Sakuruma dibangun sebagai Progressive Web App (PWA) modern yang bisa langsung dibuka dari browser HP/laptop dan dipasang ke layar utama dalam 2 detik tanpa membebani memori.',
-  },
-  {
-    q: 'Bagaimana cara kerja Auto-Scan Gmail & Scan Struk AI?',
-    a: 'Anda bisa memfoto struk belanja atau bukti transfer QRIS agar Gemini AI langsung mengisi nominal dan kategorinya, atau memasang Apps Script privat di Google Sheet Anda sendiri untuk membaca mutasi bank tanpa audit berbayar.',
-  },
-  {
-    q: 'Apakah pasangan dan anak bisa punya dompet terpisah?',
-    a: 'Bisa. Kepala Keluarga dan Pasangan bisa memantau Kas Bersama sekaligus menjaga Dompet Pribadi masing-masing, sementara akun Anak hanya melihat dompet & target tabungannya sendiri.',
+    a: 'Tidak perlu. Sakuruma adalah Progressive Web App (PWA) ringan yang bisa langsung dibuka dari browser HP, tablet, atau laptop lalu dipasang ke layar utama dalam 2 detik, lengkap dengan Kunci PIN 6 digit dan ketuk saldo untuk mode privasi (Rp ••••••).',
   },
 ];
 
@@ -101,7 +109,12 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
           <nav className="hidden items-center gap-6 text-xs font-semibold text-[#5C544D] md:flex">
             <a href="#preview" className="transition-colors hover:text-[#AE421F]">Pratinjau</a>
             <a href="#keunggulan" className="transition-colors hover:text-[#AE421F]">Keunggulan</a>
+            <a href="#paket" className="transition-colors hover:text-[#AE421F]">Paket</a>
             <a href="#faq" className="transition-colors hover:text-[#AE421F]">FAQ</a>
+            <a href="/panduan.html" className="inline-flex items-center gap-1 transition-colors hover:text-[#AE421F]">
+              <span>Panduan</span>
+              <MatIcon name="open_in_new" size={13} />
+            </a>
           </nav>
 
           <div className="flex items-center gap-2">
@@ -505,16 +518,134 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
 
           <StaggerItem interactive className="lg:col-span-6">
             <div className="flex h-full items-start gap-4 rounded-3xl border border-[#DDD4F0] bg-white p-5">
-              <SectionHeaderBadge icon="notifications_active" tone="lavender" size={20} />
+              <SectionHeaderBadge icon="bolt" tone="lavender" size={20} />
               <div className="min-w-0 flex-1">
-                <h3 className="text-base font-extrabold text-[#231F1C]">PWA Ringan &amp; Update Otomatis</h3>
+                <h3 className="text-base font-extrabold text-[#231F1C]">Catat Kilat Tahan-(+) &amp; Antrean Offline</h3>
                 <p className="mt-1 text-xs leading-relaxed text-[#5C544D]">
-                  Langsung instal dari browser HP, kunci cepat pakai PIN, notifikasi PWA, dan info update versi otomatis.
+                  Tahan tombol (+) di navbar bawah untuk Catat Cepat 1-Baris dari halaman mana pun, pakai kalkulator inline, tetap jalan saat offline, dan ketuk saldo untuk menyamarkan nominal.
+                </p>
+              </div>
+            </div>
+          </StaggerItem>
+
+          <StaggerItem interactive className="lg:col-span-6">
+            <div className="flex h-full items-start gap-4 rounded-3xl border border-[#CCE7D9] bg-white p-5">
+              <SectionHeaderBadge icon="account_balance_wallet" tone="sage" size={20} />
+              <div className="min-w-0 flex-1">
+                <h3 className="text-base font-extrabold text-[#231F1C]">Alokasi Gaji 1 Layar &amp; Privasi 3-Tingkat</h3>
+                <p className="mt-1 text-xs leading-relaxed text-[#5C544D]">
+                  Bagi gaji ke 5 pos sekaligus yang langsung memotong kewajiban Uang Aman, serta pilih visibilitas dompet Kas Bersama, Transparan, atau Pribadi sesuai fase hidup.
+                </p>
+              </div>
+            </div>
+          </StaggerItem>
+
+          <StaggerItem interactive className="lg:col-span-6">
+            <div className="flex h-full items-start gap-4 rounded-3xl border border-[#F2D4C5] bg-white p-5">
+              <SectionHeaderBadge icon="volunteer_activism" tone="peach" size={20} />
+              <div className="min-w-0 flex-1">
+                <h3 className="text-base font-extrabold text-[#231F1C]">Money Date 4 Langkah, Sisihkan Berkah &amp; Laporan A4</h3>
+                <p className="mt-1 text-xs leading-relaxed text-[#5C544D]">
+                  Ritual keuangan bulanan 10 menit bersama pasangan, pengingat lembut zakat/sedekah dengan acuan nisab saat gajian, hingga cetak Laporan Bulanan A4 yang rapi.
                 </p>
               </div>
             </div>
           </StaggerItem>
         </StaggerContainer>
+      </section>
+
+      {/* PAKET TRANSPARAN: GRATIS SELAMANYA VS LIFETIME */}
+      <section id="paket" className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
+        <BidirectionalReveal className="mx-auto max-w-2xl text-center">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EBF6F0] px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#1E6F50]">
+            <MatIcon name="verified" size={14} filled />
+            <span>Model Harga Jujur · Tanpa Langganan Bulanan</span>
+          </span>
+          <h2 className="mt-2.5 text-2xl font-extrabold tracking-tight text-[#231F1C] sm:text-3xl">
+            Pencatatan inti gratis selamanya. Upgrade sekali bila butuh lebih.
+          </h2>
+        </BidirectionalReveal>
+
+        <div className="mt-8 grid gap-4 md:grid-cols-2">
+          <div className="flex flex-col justify-between rounded-3xl border border-[#E2D9CE] bg-white p-6">
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-lg font-extrabold text-[#231F1C]">Sakuruma Dasar</h3>
+                <span className="rounded-full bg-[#EBF6F0] px-3 py-1 text-xs font-bold text-[#1E6F50]">
+                  Gratis Selamanya
+                </span>
+              </div>
+              <p className="mt-2 text-xs leading-relaxed text-[#5C544D]">
+                Semua fondasi keuangan tenang untuk individu, pasangan, dan keluarga tanpa batas waktu.
+              </p>
+              <ul className="mt-4 space-y-2 text-xs text-[#231F1C]">
+                <li className="flex items-start gap-2">
+                  <MatIcon name="check_circle" size={16} className="mt-0.5 shrink-0 text-[#1E6F50]" />
+                  <span>Uang Aman Hari Ini, Alokasi Gaji 1 Layar &amp; Catat Cepat Tahan-(+)</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <MatIcon name="check_circle" size={16} className="mt-0.5 shrink-0 text-[#1E6F50]" />
+                  <span>Koneksi 1-Klik Google Drive &amp; Sheets pribadi (bebas batas uji coba)</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <MatIcon name="check_circle" size={16} className="mt-0.5 shrink-0 text-[#1E6F50]" />
+                  <span>Privasi Dompet 3-Tingkat, Mode Anak, Antrean Offline &amp; Kunci PIN</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <MatIcon name="check_circle" size={16} className="mt-0.5 shrink-0 text-[#1E6F50]" />
+                  <span>Scan Struk AI harian dasar + Ruang Berdua &amp; Perawatan Aset</span>
+                </li>
+              </ul>
+            </div>
+            <button
+              type="button"
+              onClick={onEnterApp}
+              className="mt-6 inline-flex min-h-[44px] w-full items-center justify-center rounded-full border border-[#E2D9CE] bg-[#FAF7F2] px-5 text-xs font-bold text-[#231F1C] transition-colors hover:bg-[#F3EDE4]"
+            >
+              Mulai Gratis Sekarang
+            </button>
+          </div>
+
+          <div className="flex flex-col justify-between rounded-3xl border-2 border-[#AE421F]/40 bg-[#FCF0EA]/70 p-6 shadow-sm">
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-lg font-extrabold text-[#231F1C]">Sakuruma Serumah Lifetime</h3>
+                <span className="rounded-full bg-[#AE421F] px-3 py-1 text-xs font-bold text-white">
+                  1x Bayar Seumur Hidup
+                </span>
+              </div>
+              <p className="mt-2 text-xs leading-relaxed text-[#5C544D]">
+                Dukung keberlanjutan Sakuruma sekaligus buka kapasitas AI &amp; laporan bulanan siap cetak untuk seluruh rumah.
+              </p>
+              <ul className="mt-4 space-y-2 text-xs text-[#231F1C]">
+                <li className="flex items-start gap-2">
+                  <MatIcon name="check_circle" size={16} className="mt-0.5 shrink-0 text-[#AE421F]" />
+                  <span>Semua fitur Sakuruma Dasar untuk seluruh anggota serumah</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <MatIcon name="check_circle" size={16} className="mt-0.5 shrink-0 text-[#AE421F]" />
+                  <span>Kuota Scan Struk AI harian lebih tinggi (hingga 30 scan/hari)</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <MatIcon name="check_circle" size={16} className="mt-0.5 shrink-0 text-[#AE421F]" />
+                  <span>Ekspor Laporan Bulanan Siap Cetak A4 (HTML/PDF) untuk evaluasi keluarga</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <MatIcon name="check_circle" size={16} className="mt-0.5 shrink-0 text-[#AE421F]" />
+                  <span>Akses Program Syiar berbagi kebaikan dengan kartu pencapaian aman privasi</span>
+                </li>
+              </ul>
+            </div>
+            <button
+              type="button"
+              onClick={onEnterApp}
+              className="mt-6 inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full bg-[#AE421F] px-5 text-xs font-bold text-white shadow-sm transition-opacity hover:opacity-95"
+            >
+              <span>Coba Dulu, Upgrade Kapan Saja</span>
+              <MatIcon name="arrow_forward" size={15} />
+            </button>
+          </div>
+        </div>
       </section>
 
       {/* FAQ SECTION */}
@@ -601,8 +732,15 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
         </BidirectionalReveal>
       </section>
 
-      <footer className="border-t border-[#E2D9CE] py-6 text-center text-xs text-[#5C544D]">
-        © {new Date().getFullYear()} Sakuruma · Ruang Keuangan Pribadi &amp; Keluarga Serumah
+      <footer className="border-t border-[#E2D9CE] px-4 py-8 text-center text-xs text-[#5C544D]">
+        <div className="mx-auto flex max-w-5xl flex-col items-center justify-between gap-3 sm:flex-row">
+          <span>© {new Date().getFullYear()} Sakuruma v{CURRENT_APP_VERSION} · Ruang Keuangan Pribadi &amp; Keluarga Serumah</span>
+          <div className="flex flex-wrap items-center justify-center gap-4 font-semibold">
+            <a href="/panduan.html" className="transition-colors hover:text-[#AE421F]">Pusat Panduan</a>
+            <a href="/privacy.html" className="transition-colors hover:text-[#AE421F]">Kebijakan Privasi</a>
+            <a href="/terms.html" className="transition-colors hover:text-[#AE421F]">Ketentuan Layanan</a>
+          </div>
+        </div>
       </footer>
     </div>
   );

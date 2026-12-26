@@ -189,7 +189,7 @@
         <div class="flex flex-col gap-5 lg:col-span-7">
           <div class="inline-flex w-fit items-center gap-2 rounded-full bg-accent-soft px-3.5 py-1.5 text-xs font-bold">
             <i data-lucide="sparkles" class="h-3.5 w-3.5"></i>
-            <span>Panduan Resmi Pengguna Sakuruma</span>
+            <span>Panduan Resmi Pengguna Sakuruma v3.1.7</span>
           </div>
 
           <h1 class="text-3xl font-extrabold tracking-tight text-ink sm:text-4xl sm:leading-[1.15]">
@@ -222,10 +222,11 @@
           <!-- Quick Topic Chips -->
           <div class="flex flex-wrap items-center gap-2">
             <span class="text-xs font-semibold text-muted">Populer:</span>
+            <button type="button" data-search-chip="Uang Aman" class="search-chip rounded-full border border-line bg-[var(--bg-surface)] px-3 py-1 text-xs font-semibold text-ink transition hover:border-[var(--accent-primary)] hover:text-accent">Uang Aman &amp; Gaji</button>
+            <button type="button" data-search-chip="Offline" class="search-chip rounded-full border border-line bg-[var(--bg-surface)] px-3 py-1 text-xs font-semibold text-ink transition hover:border-[var(--accent-primary)] hover:text-accent">Catat Kilat &amp; Offline</button>
             <button type="button" data-search-chip="Drive" class="search-chip rounded-full border border-line bg-[var(--bg-surface)] px-3 py-1 text-xs font-semibold text-ink transition hover:border-[var(--accent-primary)] hover:text-accent">1-Klik Google Drive</button>
+            <button type="button" data-search-chip="Lifetime" class="search-chip rounded-full border border-line bg-[var(--bg-surface)] px-3 py-1 text-xs font-semibold text-ink transition hover:border-[var(--accent-primary)] hover:text-accent">Gratis vs Lifetime</button>
             <button type="button" data-search-chip="PWA" class="search-chip rounded-full border border-line bg-[var(--bg-surface)] px-3 py-1 text-xs font-semibold text-ink transition hover:border-[var(--accent-primary)] hover:text-accent">Install di HP</button>
-            <button type="button" data-search-chip="PIN" class="search-chip rounded-full border border-line bg-[var(--bg-surface)] px-3 py-1 text-xs font-semibold text-ink transition hover:border-[var(--accent-primary)] hover:text-accent">Kunci PIN 6 Digit</button>
-            <button type="button" data-search-chip="Swipe" class="search-chip rounded-full border border-line bg-[var(--bg-surface)] px-3 py-1 text-xs font-semibold text-ink transition hover:border-[var(--accent-primary)] hover:text-accent">Swipe Draft</button>
           </div>
         </div>
 
@@ -393,7 +394,15 @@
 
       <!-- Tab Bar -->
       <div role="tablist" aria-label="Pilih kategori fitur Sakuruma" class="flex flex-wrap gap-2">
-        <button type="button" role="tab" aria-selected="true" data-feature-tab="dompet" class="tab-btn inline-flex min-h-[42px] items-center gap-2 rounded-full border px-4 text-xs font-bold transition">
+        <button type="button" role="tab" aria-selected="true" data-feature-tab="uangaman" class="tab-btn inline-flex min-h-[42px] items-center gap-2 rounded-full border px-4 text-xs font-bold transition">
+          <i data-lucide="sparkles" class="h-3.5 w-3.5"></i>
+          <span>Uang Aman &amp; Gaji</span>
+        </button>
+        <button type="button" role="tab" aria-selected="false" data-feature-tab="catatcepat" class="tab-btn inline-flex min-h-[42px] items-center gap-2 rounded-full border px-4 text-xs font-bold transition">
+          <i data-lucide="zap" class="h-3.5 w-3.5"></i>
+          <span>Catat Kilat &amp; Offline</span>
+        </button>
+        <button type="button" role="tab" aria-selected="false" data-feature-tab="dompet" class="tab-btn inline-flex min-h-[42px] items-center gap-2 rounded-full border px-4 text-xs font-bold transition">
           <i data-lucide="wallet" class="h-4 w-4"></i>
           <span>Dompet &amp; Transaksi</span>
         </button>
@@ -416,7 +425,7 @@
       </div>
 
       <!-- Feature Tab Panels -->
-      <div id="feature-panel-container" class="searchable-card surface-card rounded-[24px] p-6 sm:p-8" data-keywords="dompet transaksi transfer struk anggaran pace marker target tabungan milestone inbox drafts swipe keluarga pasangan pertanyaan harian ular tangga refleksi roulette">
+      <div id="feature-panel-container" class="searchable-card surface-card rounded-[24px] p-6 sm:p-8" data-keywords="uang aman alokasi gaji kewajiban zakat sedekah berkah laporan a4 catat cepat kilat tahan tombol offline kalkulator privasi saldo dompet transparan personal shared transaksi transfer struk scan ai gemini anggaran pace marker target tabungan milestone inbox drafts swipe keluarga pasangan fase single menikah money date pertanyaan harian ular tangga refleksi roulette perawatan aset stnk lifetime syiar">
         <!-- Rendered dynamically by JS for crisp state sync -->
       </div>
     </section>
@@ -628,62 +637,85 @@
       // DATA: FEATURE TABS, PWA GUIDES, FAQ
       // =========================================================================
       const FEATURE_TABS = {
-        dompet: {
-          badge: 'Dompet & Transaksi',
-          title: 'Catat pengeluaran cepat dengan kartu Bank & E-Wallet yang langsung dikenali',
-          summary: 'Pisahkan dompet Bersama (belanja dapur, tagihan rumah) dan dompet Pribadi (jajan, hobi) tanpa saling tumpang tindih.',
+        uangaman: {
+          badge: 'Uang Aman, Alokasi Gaji & Berkah',
+          title: 'Tahu persis nominal yang tenang dipakai hari ini tanpa cemas akhir bulan',
+          summary: 'Sakuruma menghitung Uang Aman Hari Ini & Minggu Ini dari saldo cair dan anggaran setelah menyisihkan tagihan, setoran target, dan pos berbagi bulan ini.',
           steps: [
-            { title: 'Deck Kartu Dompet Interaktif', desc: 'Di halaman Dompet, geser kartu kiri/kanan untuk melihat saldo tiap rekening BCA, Mandiri, BRI, Jago, GoPay, OVO, DANA, ShopeePay, hingga Tunai.' },
-            { title: 'Catat Transaksi 1-Ketuk', desc: 'Tekan tombol + di navigasi bawah/atas untuk mencatat Pengeluaran, Pemasukan, Transfer antar dompet, atau setor Target Tabungan.' },
-            { title: 'Riwayat per Hari & Subtotal', desc: 'Di halaman Transaksi, catatan otomatis dikelompokkan per tanggal (Hari Ini, Kemarin) lengkap dengan subtotal harian dan avatar pembuat.' },
-            { title: 'Lampiran Struk Privat', desc: 'Lampirkan foto struk langsung dari kamera/galeri. Di riwayat transaksi, ketuk tombol Struk untuk membuka jendela pratinjau aman ke Google Drive.' }
+            { title: 'Uang Aman Hari Ini & Minggu Ini', desc: 'Tampil paling atas di Dasbor. Setiap kali Anda menambah Tagihan belum lunas atau mencatat pengeluaran, angka aman per hari otomatis menyesuaikan secara jujur.' },
+            { title: 'Alokasi Gaji (1 Layar)', desc: 'Begitu gajian masuk, bagi ke 5 pos (Kebutuhan, Tagihan, Tabungan/Sinking Fund, Berbagi, Jajan) lalu tekan "Terapkan ke Bulan Ini"—3 pos kewajiban langsung masuk daftar Kewajiban.' },
+            { title: 'Sisihkan Berkah (Zakat & Sedekah)', desc: 'Setiap mencatat Pemasukan, muncul lembar lembut opsional untuk menyisihkan zakat penghasilan/maal (dengan acuan nisab) atau bakti orang tua.' },
+            { title: 'Laporan Bulanan Siap Cetak A4', desc: 'Evaluasi akhir bulan bersama pasangan lewat laporan bulanan A4 (HTML/PDF) yang rapi dan mudah dibaca (tersedia pada paket Sakuruma Serumah Lifetime).' }
+          ],
+          tip: 'Ketuk angka saldo utama di Dasbor kapan saja untuk langsung menyamarkan seluruh nominal menjadi Rp •••••• saat membuka aplikasi di tempat umum.'
+        },
+        catatcepat: {
+          badge: 'Catat Kilat Tahan-(+), Scan AI & Offline',
+          title: 'Catat belanja kurang dari 3 detik dari halaman mana pun—bahkan tanpa sinyal',
+          summary: 'Tidak perlu bolak-balik ke Dasbor. Gunakan gestur tahan tombol (+) di navbar bawah, kalkulator inline, atau foto struk Gemini AI.',
+          steps: [
+            { title: 'Tahan Tombol (+) di Navbar Bawah', desc: 'Ketuk singkat (+) untuk membuka Form Lengkap. Tahan lama tombol (+) sekitar 0,4 detik untuk memunculkan bilah Catat Cepat 1-Baris tepat di zona ibu jari (atau klik tombol Kilat / Ctrl+K di desktop). Contoh: "kopi 25rb bca" atau "+bonus 500rb".' },
+            { title: 'Kalkulator Inline di Form Transaksi', desc: 'Beli beberapa barang sekaligus? Ketik langsung ekspresi seperti 18500+12000 di kolom nominal tanpa perlu keluar ke aplikasi kalkulator.' },
+            { title: 'Antrean Offline Anti-Duplikat', desc: 'Sedang di pasar atau parkiran tanpa sinyal? Transaksi tetap bisa dicatat ke antrean perangkat dan otomatis terkirim sekali tanpa dobel (idempotencyKey) saat internet kembali.' },
+            { title: 'Scan Struk Gemini AI', desc: 'Foto struk belanja atau bukti transfer QRIS untuk mengisi nominal, kategori, dan rincian item otomatis. Bisa dimatikan kapan saja lewat saklar AI di Penyimpanan & Privasi.' }
+          ],
+          tip: 'Akun Sakuruma Dasar mendapat kuota Scan Struk AI harian gratis, sedangkan paket Lifetime membuka kuota hingga 30 scan/hari.'
+        },
+        dompet: {
+          badge: 'Dompet & Privasi 3-Tingkat',
+          title: 'Pisahkan Kas Bersama, Dompet Transparan, dan Dompet Pribadi dengan tenang',
+          summary: 'Setiap dompet memiliki tingkat visibilitas yang ditegakkan di sisi server agar ruang pribadi pasangan dan akun Anak tetap terjaga.',
+          steps: [
+            { title: '3 Tingkat Visibilitas Dompet', desc: 'Pilih Kas Bersama (SHARED — bisa dicatat bersama), Transparan (TRANSPARENT — pasangan bisa melihat saldo/mutasi tanpa mengubah), atau Pribadi (PERSONAL — tersembunyi dari pasangan).' },
+            { title: 'Deck Kartu Bank & E-Wallet Otomatis', desc: 'Sakuruma otomatis mengenali 20+ warna & identitas BCA, Mandiri, BRI, BNI, BSI, Jago, SeaBank, GoPay, OVO, DANA, ShopeePay, hingga Tunai.' },
+            { title: 'Mode Anak & Kunci PIN 6 Digit', desc: 'Akun Anak hanya melihat dompet & target tabungannya sendiri. Tambahkan Kunci PIN 6 digit untuk mengunci akses aplikasi di perangkat bersama.' },
+            { title: 'Catatan Jujur tentang Google Sheets', desc: 'Pada mode Google Drive/Sheets, pemilik akun Google Drive tetap dapat membuka file Spreadsheet secara langsung di Google Drive; Kunci PIN melindungi akses di dalam aplikasi.' }
           ],
           tip: 'Gunakan jenis "Transfer" saat memindahkan saldo antar rekening sendiri (mis. BCA ke GoPay) agar tidak terhitung sebagai pengeluaran bulanan.'
         },
         anggaran: {
-          badge: 'Anggaran & Pace Marker',
-          title: 'Pantau laju belanja harian sebelum kebobolan di akhir bulan',
-          summary: 'Setiap pos anggaran dilengkapi Penanda Posisi Hari Ini (Pace Marker) supaya kamu langsung tahu belanjamu masih aman atau mulai terlalu cepat.',
+          badge: 'Anggaran, Kewajiban & RAB',
+          title: 'Pantau laju belanja harian, tagihan rutin, dan rencana dana dalam satu tempat',
+          summary: 'Setiap pos anggaran dilengkapi Penanda Posisi Hari Ini (Pace Marker) dan terhubung ke daftar Kewajiban bulanan.',
           steps: [
-            { title: 'Atur Batas Bulanan per Pos', desc: 'Admin keluarga bisa mengatur batas nominal tiap kategori (Belanja Dapur, Listrik & Air, Transport, Makan di Luar, dll.) sesuai ritme bulanan.' },
-            { title: 'Cara Membaca Pace Marker', desc: 'Garis vertikal kecil di tengah progress bar menandakan posisi tanggal hari ini. Jika warna bar masih di kiri garis, laju belanjamu sesuai jadwal.' },
-            { title: 'Warna Status Otomatis', desc: 'Hijau (Aman < 75%), Kuning (Mendekati Batas 75–100%), dan Merah (Melebihi Batas > 100%) membantu kamu mengambil keputusan cepat.' }
+            { title: 'Atur Batas Bulanan & Pace Marker', desc: 'Garis vertikal kecil di progress bar menandakan posisi tanggal hari ini—memudahkan Anda melihat apakah laju belanja masih tenang atau perlu direm.' },
+            { title: 'Kewajiban & Sinking Fund', desc: 'Catat tagihan rutin, setoran dana darurat/pajak tahunan, dan pos berbagi agar otomatis dipotong dari perhitungan Uang Aman Hari Ini.' },
+            { title: 'Rencana Dana (RAB) & Ekspor CSV', desc: 'Susun rencana belanja multi-kelompok dengan Qty × Harga Satuan, subtotal otomatis, dan ekspor CSV yang aman.' }
           ],
-          tip: 'Cek ringkasan Rata-rata / Hari di kartu atas Anggaran setiap akhir pekan untuk mengevaluasi pengeluaran keluarga secara santai.'
+          tip: 'Bahasa peringatan Sakuruma dirancang hangat dengan nuansa amber/terakota lembut agar evaluasi anggaran terasa tenang, bukan menghakimi.'
         },
         target: {
-          badge: 'Target Tabungan',
-          title: 'Wujudkan rencana keluarga bareng-bareng tanpa menebak saldo',
-          summary: 'Dana darurat, liburan keluarga, hingga tabungan pendidikan anak tercatat rapi dalam tumpukan kartu target yang memotivasi.',
+          badge: 'Target Tabungan & Perawatan Aset',
+          title: 'Wujudkan rencana keluarga sekaligus pantau jadwal servis kendaraan & rumah',
+          summary: 'Dana darurat, tabungan pendidikan, hingga jadwal ganti oli, cuci AC, dan STNK tercatat rapi agar tidak ada pengeluaran mendadak.',
           steps: [
-            { title: 'Geser Sorotan Target', desc: 'Lihat progres persentase dan sisa nominal setiap target langsung dari Dasbor atau halaman Target dengan gestur geser.' },
             { title: 'Setor & Tarik Terhubung ke Dompet', desc: 'Setiap setoran (+ Tabung) atau penarikan (Tarik) otomatis tercatat di arus kas dan memperbarui saldo dompet terkait secara konsisten.' },
-            { title: 'Milestone 25% · 50% · 75% · 100%', desc: 'Tiap pencapaian kuartal menyalakan lencana milestone—dan saat menyentuh 100%, kartu target merayakan pencapaian kalian.' }
+            { title: 'Milestone 25% · 50% · 75% · 100%', desc: 'Tiap pencapaian kuartal menyalakan lencana milestone (dengan hormat pada pengaturan Reduce Motion bila animasi dikurangi).' },
+            { title: 'Perawatan Aset & Kalender Terpadu', desc: 'Pantau odometer mobil/motor, jadwal cuci AC, dan jatuh tempo STNK lengkap dengan 1-klik catat biaya servis dan pengingat Google Calendar.' }
           ],
-          tip: 'Hubungkan setiap target ke dompet khusus (mis. Bank Jago atau Tabungan Darurat) agar dana target tidak tercampur uang belanja harian.'
+          tip: 'Hubungkan target tabungan ke dompet terpisah (mis. Bank Jago / BSI Tabungan) agar dana rencana tidak terpakai untuk belanja harian.'
         },
         inbox: {
           badge: 'Inbox Drafts (Triage Swipe)',
           title: 'Tinjau mutasi otomatis cukup dengan geser kanan atau kiri',
-          summary: 'Jika kamu mengaktifkan sinkronisasi mutasi email/notifikasi Android, seluruh draft masuk ke Inbox Drafts untuk kamu verifikasi sebelum dicatat.',
+          summary: 'Jika Anda mengaktifkan Gmail Bridge privat (Apps Script tanpa audit CASA), seluruh draft mutasi bank masuk ke Inbox Drafts untuk diverifikasi.',
           steps: [
-            { title: 'Mode Tumpukan Swipe', desc: 'Geser kartu ke KANAN untuk Setujui & Catat (tint hijau), atau geser ke KIRI untuk Abaikan (tint merah). Kamu juga bisa beralih ke tampilan Daftar kapan saja.' },
+            { title: 'Mode Tumpukan Swipe', desc: 'Geser kartu ke KANAN untuk Setujui & Catat, atau geser ke KIRI untuk Abaikan. Anda juga bisa beralih ke tampilan Daftar kapan saja.' },
             { title: 'Edit Cepat Sebelum Disetujui', desc: 'Ubah tipe transaksi, dompet, kategori, nominal, atau nama merchant langsung di atas kartu sebelum menggeser.' },
-            { title: 'Deteksi Pasangan Transfer Otomatis', desc: 'Jika ada dua mutasi dengan nominal sama dalam 15 menit di dompet berbeda, Sakuruma memberi peringatan agar kamu bisa menandainya sebagai Transfer.' }
+            { title: 'Deteksi Pasangan Transfer Otomatis', desc: 'Jika ada dua mutasi dengan nominal sama dalam 15 menit di dompet berbeda, Sakuruma membantu menandainya sebagai Transfer.' }
           ],
-          tip: 'Selesaikan seluruh draft menunggu untuk mencapai status Inbox Zero sehingga laporan bulananmu selalu 100% akurat.'
+          tip: 'Selesaikan seluruh draft menunggu untuk mencapai status Inbox Zero sehingga angka Uang Aman dan laporan bulanan Anda selalu akurat.'
         },
         keluarga: {
-          badge: 'Ruang Pasangan & Keluarga',
-          title: 'Bikin obrolan rumah tangga dan keuangan terasa lebih hangat',
-          summary: 'Sakuruma bukan sekadar angka—tersedia ruang refleksi dan permainan ringan agar suami-istri tetap sejalan.',
+          badge: 'Fase Hidup, Money Date & Ruang Berdua',
+          title: 'Menyesuaikan fase hidup—dari Mandiri hingga Berkeluarga',
+          summary: 'Sakuruma tumbuh bersama perjalanan Anda: mulai dari individu mandiri, transisi saat menikah, hingga obrolan hangat rumah tangga.',
           steps: [
-            { title: 'Pertanyaan Harian & Streak', desc: 'Jawab 1 pertanyaan hangat setiap hari. Jawabanmu tetap privat sampai pasangan ikut menjawab, lalu terbuka bersama.' },
-            { title: 'Deck Kartu Obrolan', desc: 'Geser tumpukan kartu topik obrolan santai saat sedang ngopi berdua, acak kartu, dan simpan kartu favoritmu.' },
-            { title: 'Ular Tangga Keluarga 6×6', desc: 'Main berdua di satu layar HP/tablet! Lempar dadu dan buka kartu tantangan obrolan di setiap giliran.' },
-            { title: 'Refleksi Mingguan & Date-Night Roulette', desc: 'Catat syukur, perhatian, dan langkah minggu depan dalam kartu jurnal bertumpuk, lalu putar roda ide kencan hemat.' }
+            { title: 'Fase Individu (Single) -> Baru Menikah', desc: 'Pada fase Mandiri, menu Berdua & Keluarga terlipat rapi. Saat menikah dan mengubah fase ke Baru Menikah, Sakuruma menandai dompet lama Anda tetap Pribadi tanpa menghapus riwayat.' },
+            { title: 'Money Date (4 Langkah) & Ritual 10 Menit', desc: 'Panduan kencan keuangan bulanan 4 langkah bersama pasangan—dari rasa syukur, tinjau angka, rencana bulan depan, hingga simpan foto momen ke Galeri Berdua.' },
+            { title: 'Ruang Berdua, Ular Tangga & Kartu Obrolan', desc: 'Nikmati Pertanyaan Harian ber-streak, Scrapbook Polaroid, Ular Tangga Keluarga 6×6, dan Date-Night Roulette.' }
           ],
-          tip: 'Luangkan 10 menit tiap Minggu sore untuk mengisi Refleksi Mingguan sekaligus mengecek pos anggaran bareng pasangan.'
+          tip: 'Luangkan 10 menit di akhir bulan untuk menjalankan Money Date 4 Langkah sambil menyeduh kopi atau teh bersama pasangan.'
         }
       };
 
@@ -756,6 +788,30 @@
           category: 'fitur',
           q: 'Apakah data transaksi saya bisa diekspor atau dibuka langsung di Excel / Google Sheets?',
           a: 'Bisa banget. Saat menggunakan mode 1-Klik Google Drive atau Apps Script pribadi, seluruh catatan transaksimu tersimpan langsung sebagai file Google Sheets asli di Google Drive kamu sendiri—bisa kamu buka, filter, atau unduh ke Excel kapan saja.'
+        },
+        {
+          id: 'faq-7',
+          category: 'fitur',
+          q: 'Bagaimana cara memunculkan Catat Cepat 1-Baris dari halaman mana pun?',
+          a: 'Di HP/tablet, cukup tahan lama (~0,4 detik) tombol (+) di tengah navbar bawah hingga muncul bilah Catat Cepat tepat di atas navbar (ketuk singkat (+) tetap membuka Form Lengkap). Di laptop/desktop, klik tombol "Kilat" di pojok kanan atas atau tekan Ctrl+K / Cmd+K.'
+        },
+        {
+          id: 'faq-8',
+          category: 'data',
+          q: 'Apa peran Supabase dan Google Gemini AI dibanding Google Drive saya?',
+          a: 'Secara transparan: pada mode Google Drive 1-Klik, transaksi, dompet, kewajiban, dan foto struk disimpan di Google Drive & Sheets pribadi Anda. Supabase menyimpan metadata login, profil keluarga, lisensi, dan data sementara saat Mode Uji Coba. Google Gemini API hanya menerima gambar struk atau teks notifikasi bank saat Anda secara sadar menekan fitur Scan AI (dan fitur AI bisa dimatikan kapan saja di Pengaturan).'
+        },
+        {
+          id: 'faq-9',
+          category: 'data',
+          q: 'Bagaimana jika muncul pesan izin Google Drive kedaluwarsa atau gagal memperbarui token?',
+          a: 'Buka menu Penyimpanan & Akses lalu ketuk tombol "Perbarui Token Drive". Proses ini menyambungkan ulang izin akses Google Anda sambil mempertahankan file Spreadsheet dan folder struk lama tanpa membuat duplikat. Jika sesi login sudah sangat lama, cukup keluar lalu masuk kembali sebelum menekan Perbarui Token Drive.'
+        },
+        {
+          id: 'faq-10',
+          category: 'mulai',
+          q: 'Apa perbedaan Sakuruma Dasar (Gratis Selamanya) dan Sakuruma Serumah Lifetime?',
+          a: 'Sakuruma Dasar gratis selamanya untuk pencatatan inti, Uang Aman Hari Ini, Alokasi Gaji, antrean offline, koneksi Google Drive, dan kuota Scan AI harian dasar. Sakuruma Serumah Lifetime (1x bayar tanpa langganan bulanan) membuka kuota Scan Struk AI lebih tinggi (hingga 30/hari), ekspor Laporan Bulanan Siap Cetak A4, serta akses penuh Program Syiar.'
         }
       ];
 
@@ -765,7 +821,7 @@
       const STORAGE_THEME_KEY = 'sakuruma_guide_theme_v1';
       const STORAGE_CHECKLIST_KEY = 'sakuruma_guide_checklist_v1';
 
-      let activeFeature = 'dompet';
+      let activeFeature = 'uangaman';
       let activePwa = 'android';
       let activeFaqFilter = 'all';
       let openFaqIds = new Set(['faq-1']);

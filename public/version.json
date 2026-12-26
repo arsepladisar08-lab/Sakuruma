@@ -1,11 +1,11 @@
 {
-  "version": "2.7.0",
-  "releasedAt": "2026-12-12T05:30:00Z",
-  "title": "Sakuruma v2.7 — Perencanaan Dana (RAB), Perbaikan Transaksi & RLS Dompet",
+  "version": "3.1.7",
+  "releasedAt": "2026-12-26T01:00:00Z",
+  "title": "Sakuruma v3.1.7 — Stabilitas Token Drive, Catat Kilat Tahan-(+) & Panduan Terbaru",
   "highlights": [
-    "Halaman Anggaran kini dilengkapi fitur Tambah Pos & Rencana Dana (RAB) multi-kelompok dengan Qty × Harga Satuan, subtotal otomatis, dan ekspor CSV.",
-    "Halaman Transaksi kini tampil rapi tanpa tumpang tindih header, dengan pemilih Tanggal cepat (Hari Ini, Kemarin, Kalender) di modal Catat Transaksi.",
-    "Hotfix migrasi SQL RLS non-rekursif untuk menuntaskan error infinite recursion pada trial_wallets.",
-    "Halaman Perawatan Aset (multi-aset, template cepat, riwayat biaya) & Ruang Berdua (apresiasi harian, countdown Date Night, kartu obrolan) ditingkatkan ke versi siap public."
+    "Perbaikan tuntas error Edge Function dan alur Perbarui Token Google Drive (CORS presisi, config.toml, dan refresh sesi JWT otomatis).",
+    "Tahan tombol (+) di navbar bawah (atau klik Kilat / Ctrl+K di desktop) untuk membuka Catat Cepat 1-Baris dari halaman mana pun.",
+    "Uang Aman Hari Ini, Alokasi Gaji 1 Layar, Privasi Dompet 3-Tingkat, Fase Hidup Adaptif, Money Date 4 Langkah, dan Sisihkan Berkah.",
+    "Pembaruan menyeluruh halaman Landing Page dan Pusat Panduan Sakuruma v3.1."
   ]
 }

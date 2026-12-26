@@ -4,8 +4,19 @@ const DEFAULT_ALLOWED_ORIGINS = [
   'https://sakuruma.levelupmedia.workers.dev',
   'http://localhost:5173',
   'http://localhost:4173',
+  'http://localhost:3000',
   'http://127.0.0.1:5173',
 ];
+
+const SAFE_DYNAMIC_ORIGIN_PATTERNS = [
+  /^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)?\.levelupmedia\.workers\.dev$/i,
+  /^https:\/\/[a-z0-9-]+\.sakuruma[a-z0-9-]*\.pages\.dev$/i,
+  /^https:\/\/sakuruma[a-z0-9-]*\.pages\.dev$/i,
+  /^http:\/\/(?:localhost|127\.0\.0\.1):\d+$/i,
+];
+
+const DEFAULT_ALLOW_HEADERS =
+  'authorization, x-client-info, apikey, content-type, x-supabase-api-version, prefer';
 
 function getAllowedOrigins(): string[] {
   try {
@@ -24,23 +35,62 @@ function getAllowedOrigins(): string[] {
 export function resolveAllowedOrigin(req?: Request): string {
   const allowed = getAllowedOrigins();
   const origin = req?.headers?.get('Origin')?.trim() || '';
-  if (origin && allowed.includes(origin)) {
-    return origin;
+  if (origin) {
+    if (allowed.includes(origin)) {
+      return origin;
+    }
+    if (SAFE_DYNAMIC_ORIGIN_PATTERNS.some((re) => re.test(origin))) {
+      return origin;
+    }
   }
   return allowed[0];
+}
+
+function resolveAllowedHeaders(req?: Request): string {
+  const requested = req?.headers?.get('Access-Control-Request-Headers')?.trim() || '';
+  if (!requested) return DEFAULT_ALLOW_HEADERS;
+  const parts = requested
+    .split(',')
+    .map((h) => h.trim().toLowerCase())
+    .filter((h) => /^[a-z0-9-]+$/.test(h));
+  if (parts.length === 0) return DEFAULT_ALLOW_HEADERS;
+  const merged = Array.from(
+    new Set([...DEFAULT_ALLOW_HEADERS.split(',').map((h) => h.trim()), ...parts])
+  );
+  return merged.join(', ');
 }
 
 export function getCorsHeaders(req?: Request): Record<string, string> {
   return {
     'Access-Control-Allow-Origin': resolveAllowedOrigin(req),
-    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Headers': resolveAllowedHeaders(req),
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    Vary: 'Origin',
+    'Access-Control-Max-Age': '86400',
+    Vary: 'Origin, Access-Control-Request-Headers',
   };
 }
 
 // Default non-wildcard CORS header (locked to primary production origin)
 export const CORS_HEADERS: Record<string, string> = getCorsHeaders();
+
+export function applyCorsHeaders(resp: Response, req?: Request): Response {
+  const headers = new Headers(resp.headers);
+  const cors = getCorsHeaders(req);
+  for (const [k, v] of Object.entries(cors)) {
+    headers.set(k, v);
+  }
+  if (!headers.has('X-Content-Type-Options')) {
+    headers.set('X-Content-Type-Options', 'nosniff');
+  }
+  if (!headers.has('Cache-Control')) {
+    headers.set('Cache-Control', 'no-store');
+  }
+  return new Response(resp.body, {
+    status: resp.status,
+    statusText: resp.statusText,
+    headers,
+  });
+}
 
 export function jsonResp(body: unknown, status = 200, req?: Request): Response {
   return new Response(JSON.stringify(body), {
@@ -222,16 +272,12 @@ export async function refreshGoogleAccessToken(params: {
   });
   const data = await resp.json();
   if (!resp.ok || !data.access_token) {
-    const rawDesc = String(data.error_description || data.error || '');
-    if (
-      String(data.error || '').toLowerCase() === 'invalid_grant' ||
-      /expired or revoked|invalid_grant|token has been revoked/i.test(rawDesc)
-    ) {
-      throw new GoogleTokenRevokedError(
-        'Izin akses Google Drive kedaluwarsa atau dicabut (Token has been expired or revoked). Buka menu Penyimpanan & Akses lalu klik "Perbarui Token Drive" — data Spreadsheet lama tetap aman.'
-      );
+    const errCode = String(data.error || '').toLowerCase();
+    const errDesc = String(data.error_description || '');
+    if (errCode === 'invalid_grant' || /expired or revoked/i.test(errDesc)) {
+      throw new GoogleTokenRevokedError();
     }
-    throw new Error(rawDesc || 'Token Google Drive kedaluwarsa. Perbarui token di menu Penyimpanan & Akses.');
+    throw new Error(errDesc || errCode || 'Gagal memperbarui access token Google.');
   }
   return String(data.access_token);
 }

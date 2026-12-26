@@ -9,6 +9,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import {
   CORS_HEADERS,
   getCorsHeaders,
+  applyCorsHeaders,
   encryptSecret,
   exchangeGoogleAuthCode,
   jsonResp,
@@ -176,7 +177,7 @@ async function createSakurumaDriveWorkspace(
   return { spreadsheetId, receiptFolderId };
 }
 
-Deno.serve(async (req) => {
+async function handleDriveConnect(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: getCorsHeaders(req) });
   if (req.method !== 'POST') return jsonResp({ error: 'Method not allowed' }, 405);
 
@@ -268,9 +269,6 @@ Deno.serve(async (req) => {
 
     try {
       const tokens = await exchangeGoogleAuthCode({ code, redirectUri, clientId, clientSecret });
-      if (!tokens.refresh_token) {
-        return jsonResp({ error: 'Google tidak mengembalikan refresh_token. Ulangi izin persetujuan.' }, 400);
-      }
 
       // Ambil email Google dari userinfo
       let googleEmail = userRes.user.email || '';
@@ -381,9 +379,17 @@ Deno.serve(async (req) => {
       let reusedExistingWorkspace = false;
       const { data: existingConn } = await admin
         .from('family_google_connections')
-        .select('spreadsheet_id, receipt_folder_id')
+        .select('spreadsheet_id, receipt_folder_id, encrypted_refresh_token, token_iv')
         .eq('family_id', prof.family_id)
         .maybeSingle();
+
+      if (!tokens.refresh_token && !(existingConn?.encrypted_refresh_token && existingConn?.token_iv)) {
+        return jsonResp(
+          { error: 'Google tidak mengembalikan refresh_token. Silakan cabut akses Sakuruma di myaccount.google.com/permissions lalu ulangi hubungkan.' },
+          400,
+          req
+        );
+      }
 
       const candidateSsId = String(existingConn?.spreadsheet_id || '').trim();
       const candidateFolderId = String(existingConn?.receipt_folder_id || '').trim();
@@ -414,7 +420,12 @@ Deno.serve(async (req) => {
         receiptFolderId = created.receiptFolderId;
       }
 
-      const { cipherB64, ivB64 } = await encryptSecret(tokens.refresh_token, encKey);
+      const { cipherB64, ivB64 } = tokens.refresh_token
+        ? await encryptSecret(tokens.refresh_token, encKey)
+        : {
+            cipherB64: String(existingConn?.encrypted_refresh_token || ''),
+            ivB64: String(existingConn?.token_iv || ''),
+          };
       const { error: upsertErr } = await admin.from('family_google_connections').upsert({
         family_id: prof.family_id,
         connected_by: uid,
@@ -467,5 +478,21 @@ Deno.serve(async (req) => {
     return jsonResp({ ok: true, storage_mode: 'TRIAL' });
   }
 
-  return jsonResp({ error: 'Action tidak dikenali.' }, 400);
+  return jsonResp({ error: 'Action tidak dikenali.' }, 400, req);
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: getCorsHeaders(req) });
+  }
+  try {
+    const resp = await handleDriveConnect(req);
+    return applyCorsHeaders(resp, req);
+  } catch (err) {
+    return jsonResp(
+      { error: err instanceof Error ? err.message : 'Terjadi kendala tak terduga pada google-drive-connect.' },
+      500,
+      req
+    );
+  }
 });

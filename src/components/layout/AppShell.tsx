@@ -1,5 +1,5 @@
 import { isTabHiddenByLifePhase, isTabUnlockedForJourney } from '../../lib/journeyStore';
-import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { type NavTab, useApp } from '../../context/AppContext';
 import { formatMonthLabel, shiftMonthKey } from '../../lib/format';
@@ -14,6 +14,7 @@ import { EASE_PREMIUM, SPRING_SNAPPY } from '../ui/MotionPrimitives';
 import { TOUR_CONFIG } from '../tour/tourConfig';
 import { OfflineQueueBanner } from './OfflineQueueBanner';
 import { LogoutPendingQueueModal } from './LogoutPendingQueueModal';
+import { QuickEntryFloatingBar } from '../tx/QuickEntryFloatingBar';
 
 const ProductTourOverlay = lazy(() =>
   import('../tour/ProductTourOverlay').then((m) => ({ default: m.ProductTourOverlay }))
@@ -61,6 +62,61 @@ export function AppShell({ children }: AppShellProps) {
   const [trialQuota, setTrialQuota] = useState<TrialQuotaState>(() => getLastTrialQuota());
   const [logoutWarnPendingCount, setLogoutWarnPendingCount] = useState(0);
   const [logoutFlushing, setLogoutFlushing] = useState(false);
+  const [quickBarOpen, setQuickBarOpen] = useState(false);
+  const [fabPressing, setFabPressing] = useState(false);
+  const fabTimerRef = useRef<number | null>(null);
+  const fabLongPressedRef = useRef(false);
+
+  const clearFabTimer = useCallback(() => {
+    if (fabTimerRef.current !== null) {
+      window.clearTimeout(fabTimerRef.current);
+      fabTimerRef.current = null;
+    }
+    setFabPressing(false);
+  }, []);
+
+  const handleFabPointerDown = useCallback(() => {
+    fabLongPressedRef.current = false;
+    setFabPressing(true);
+    if (fabTimerRef.current !== null) window.clearTimeout(fabTimerRef.current);
+    fabTimerRef.current = window.setTimeout(() => {
+      fabLongPressedRef.current = true;
+      setFabPressing(false);
+      fabTimerRef.current = null;
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        try {
+          navigator.vibrate(18);
+        } catch {
+          // ignore vibration restriction
+        }
+      }
+      setQuickBarOpen(true);
+    }, 420);
+  }, []);
+
+  const handleFabClick = useCallback(() => {
+    if (fabLongPressedRef.current) {
+      fabLongPressedRef.current = false;
+      return;
+    }
+    openQuickEntry({ txType: 'EXPENSE' });
+  }, [openQuickEntry]);
+
+  useEffect(() => {
+    const onGlobalKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey || e.altKey) && e.key.toLowerCase() === 'k') {
+        const tag = (e.target as HTMLElement | null)?.tagName?.toLowerCase();
+        if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+        e.preventDefault();
+        setQuickBarOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onGlobalKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onGlobalKeyDown);
+      clearFabTimer();
+    };
+  }, [clearFabTimer]);
 
   const handleRequestLogout = useCallback(() => {
     const pendingCount = countPendingOfflineTxForUser(user?.user_id);
@@ -455,6 +511,16 @@ export function AppShell({ children }: AppShellProps) {
             >
               <MatIcon name={maskAmounts ? 'visibility_off' : 'visibility'} size={20} />
               <span>Rp •••</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setQuickBarOpen((prev) => !prev)}
+              title="Catat Cepat 1-Baris (Ctrl/Cmd+K)"
+              className="tactile inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-line bg-elevated px-3 text-xs font-semibold text-ink hover:bg-accent-soft hover:text-accent"
+            >
+              <MatIcon name="bolt" size={18} className="text-accent" />
+              <span>Kilat</span>
             </button>
 
             <button
@@ -857,13 +923,29 @@ export function AppShell({ children }: AppShellProps) {
           <button
             type="button"
             data-tour="quick-entry-mobile"
-            onClick={() => openQuickEntry({ txType: 'EXPENSE' })}
-            aria-label="Catat transaksi baru"
-            className="tactile -mt-5 inline-flex h-12 w-12 items-center justify-center rounded-full border-2 border-surface bg-accent text-accent-on shadow-lg"
+            onClick={handleFabClick}
+            onPointerDown={handleFabPointerDown}
+            onPointerUp={clearFabTimer}
+            onPointerLeave={clearFabTimer}
+            onPointerCancel={clearFabTimer}
+            onContextMenu={(e) => e.preventDefault()}
+            aria-label="Catat transaksi baru (tahan lama untuk Catat Cepat 1-Baris)"
+            title="Ketuk untuk form lengkap, tahan lama untuk Catat Cepat 1-Baris"
+            className={`tactile relative -mt-5 inline-flex h-12 w-12 select-none items-center justify-center rounded-full border-2 border-surface bg-accent text-accent-on shadow-lg transition-transform ${
+              fabPressing ? 'scale-110 ring-4 ring-accent/35' : ''
+            }`}
           >
-            <MatIcon name="add" size={24} />
+            <MatIcon name={fabPressing ? 'bolt' : 'add'} size={24} />
+            <span
+              aria-hidden="true"
+              className="absolute -right-0.5 -top-0.5 inline-flex h-4 w-4 items-center justify-center rounded-full border border-surface bg-pastel-butter text-pastel-butter-ink shadow-xs"
+            >
+              <MatIcon name="bolt" size={10} filled />
+            </span>
           </button>
-          <span className="mt-0.5 max-w-full truncate text-[10px] font-semibold text-accent">Catat</span>
+          <span className="mt-0.5 max-w-full truncate text-[9px] font-semibold text-accent">
+            {fabPressing ? 'Kilat...' : 'Catat · tahan'}
+          </span>
         </div>
 
         <button
@@ -897,6 +979,12 @@ export function AppShell({ children }: AppShellProps) {
           <span className="max-w-full truncate text-[10px] font-semibold">Lainnya</span>
         </button>
       </nav>
+
+      <QuickEntryFloatingBar
+        open={quickBarOpen}
+        onClose={() => setQuickBarOpen(false)}
+        onOpenFullForm={() => openQuickEntry({ txType: 'EXPENSE' })}
+      />
 
       <OfflineIndicator />
 
