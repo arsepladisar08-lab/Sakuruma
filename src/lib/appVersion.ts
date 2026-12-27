@@ -1,9 +1,13 @@
 // Sakuruma Version & Update Detection System (Dual-Layer: version.json + Service Worker)
 
-export const CURRENT_APP_VERSION = '3.1.14';
+export const CURRENT_APP_VERSION = '3.1.16';
 export const CURRENT_RELEASE_TITLE =
-  'Sakuruma v3.1.14 — Google Drive Otomatis Berbayar, Lynk.id Affiliate & Auto-Lisensi, Catat Suara Gemini AI, & Perbaikan Touch FAB';
+  'Sakuruma v3.1.16 — Master Blueprint Konversi Elegan (Free→Lifetime) & VIP Digital Hospitality';
 export const CURRENT_RELEASE_HIGHLIGHTS: string[] = [
+  'Sambutan Karpet Merah otomatis (LifetimeWelcomeModal) saat lisensi Lifetime aktif + tombol Periksa Status Otomatis pasca-pembayaran Lynk.id.',
+  'Mode Tenang VIP (Zero-Clutter Paid Mode): seluruh banner upgrade dan lencana PRO disembunyikan bagi member Lifetime.',
+  'Pengguna Gratis kini mendapat 3× cicipan gratis Catat Suara AI Gemini sebelum muncul kartu upgrade lembut di dalam bilah catat cepat.',
+  'Trust Bar "Tersimpan aman di Google Drive pribadi Anda" dan pintasan 1-klik Buka Spreadsheet langsung dari header & halaman Penyimpanan.',
   'Hubungkan Akun Google & Google Drive Otomatis (1-Klik) kini termasuk Paket Berbayar; koneksi Google Sheets manual tetap gratis selamanya.',
   'Berbagi Kebaikan kini menggunakan Program Affiliate Lynk.id resmi dengan otomatisasi aktivasi paket berbayar berdasarkan email pembelian.',
   'Fitur Catat Cepat Suara (Speech-to-Text + Gemini AI) hadir di bilah pencatatan cepat khusus pengguna Paket Berbayar.',

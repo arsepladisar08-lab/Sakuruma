@@ -13,6 +13,62 @@ export const LIFETIME_DAILY_SCAN_LIMIT = 30;
 export const LIFETIME_GRACE_PERIOD_DAYS = 30;
 export const DEFAULT_LIFETIME_RESTRICTION_START_AT = '2026-12-25T00:00:00+07:00';
 
+/**
+ * P3 (v3.1.15): Kuota cicipan gratis Catat Suara AI ("Magic Taste") untuk pengguna Free
+ * agar bisa merasakan sendiri kemudahan Speech-to-Text + Gemini AI sebelum memutuskan upgrade.
+ */
+export const VOICE_TASTE_MAX_TRIES = 3;
+export const VOICE_TASTE_STORAGE_PREFIX = 'sakuruma_voice_taste_count_v1';
+
+export function getVoiceTasteStorageKey(scopeId?: string | null): string {
+  const clean = String(scopeId || 'guest').trim() || 'guest';
+  return `${VOICE_TASTE_STORAGE_PREFIX}:${clean}`;
+}
+
+export function getVoiceTasteUsageCount(scopeId?: string | null): number {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
+    return 0;
+  }
+  try {
+    const raw = window.localStorage.getItem(getVoiceTasteStorageKey(scopeId));
+    const parsed = Number.parseInt(String(raw || '0'), 10);
+    if (!Number.isFinite(parsed) || parsed < 0) return 0;
+    return Math.min(VOICE_TASTE_MAX_TRIES, parsed);
+  } catch {
+    return 0;
+  }
+}
+
+export function incrementVoiceTasteUsage(scopeId?: string | null): number {
+  const next = Math.min(VOICE_TASTE_MAX_TRIES, getVoiceTasteUsageCount(scopeId) + 1);
+  if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+    try {
+      window.localStorage.setItem(getVoiceTasteStorageKey(scopeId), String(next));
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+  return next;
+}
+
+export function getRemainingVoiceTasteTries(
+  scopeId?: string | null,
+  usedOverride?: number
+): number {
+  const used =
+    typeof usedOverride === 'number' && Number.isFinite(usedOverride)
+      ? Math.max(0, Math.floor(usedOverride))
+      : getVoiceTasteUsageCount(scopeId);
+  return Math.max(0, VOICE_TASTE_MAX_TRIES - used);
+}
+
+export function canTriggerVoiceEntry(
+  canUseVoicePaid: boolean,
+  remainingTasteTries: number
+): boolean {
+  return Boolean(canUseVoicePaid) || remainingTasteTries > 0;
+}
+
 export function resolveLifetimeRestrictionStartAt(override?: string | null): string {
   const explicit = String(override || '').trim();
   if (explicit && Number.isFinite(Date.parse(explicit))) {

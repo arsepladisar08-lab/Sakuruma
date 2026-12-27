@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { useApp } from '../../context/AppContext';
-import { formatIdr } from '../../lib/format';
 import {
   EXPERIENCE_LEVELS,
   LIFE_PHASE_OPTIONS,
@@ -32,14 +31,44 @@ import { SyiarPayoutPanel } from './SyiarPayoutPanel';
 import { StarterKitShareCard } from '../syiar/StarterKitShareCard';
 import { formatFamiliesHelpedSentence } from '../../lib/habitAchievements';
 import { MatIcon } from '../ui/StitchGraphics';
+import { MoneyText } from '../ui/MoneyText';
+import { LifetimeWelcomeModal } from './LifetimeWelcomeModal';
 
 export function LifePhaseAndLifetimePanel() {
-  const { user, journey, updateLifePhase, showToast } = useApp();
+  const { user, journey, updateLifePhase, showToast, setActiveTab, hasRegisteredPin, openPinSetup } = useApp();
   const isSandbox = isDevSandboxToken(getSessionToken());
   const [updatingPhase, setUpdatingPhase] = useState(false);
   const [info, setInfo] = useState<FamilyLicenseAndSyiarInfo | null>(null);
   const [licenseInput, setLicenseInput] = useState('');
   const [redeeming, setRedeeming] = useState(false);
+  const [checkingAutoStatus, setCheckingAutoStatus] = useState(false);
+  const [vipGuideOpen, setVipGuideOpen] = useState(false);
+
+  const handleCheckAutoActivation = async () => {
+    if (!user?.family_id || checkingAutoStatus) return;
+    setCheckingAutoStatus(true);
+    try {
+      const fresh = await fetchFamilyLicenseAndSyiar(user.family_id);
+      if (fresh) {
+        setInfo(fresh);
+        const freshAccess = evaluateLifetimeAccess({
+          licenseTier: fresh.license_tier,
+          familyCreatedAt: fresh.family_created_at,
+          accountCreatedAt: user.created_at,
+        });
+        if (freshAccess.isLifetime) {
+          showToast('Alhamdulillah! Lisensi Sakuruma Lifetime sudah aktif untuk rumah Anda.', 'success');
+          return;
+        }
+      }
+      showToast(
+        'Status masih Sakuruma Dasar. Pembayaran Lynk.id biasanya aktif dalam 5–15 detik — pastikan email pembelian sama dengan email login Sakuruma.',
+        'info'
+      );
+    } finally {
+      setCheckingAutoStatus(false);
+    }
+  };
   const [copiedSyiar, setCopiedSyiar] = useState(false);
   const [customAffiliateUrl, setCustomAffiliateUrl] = useState<string>(() => {
     try {
@@ -154,6 +183,34 @@ export function LifePhaseAndLifetimePanel() {
   return (
     <div className="relative space-y-6">
       <MicroCelebrationBurst triggerKey={marriedBurst} moment="MARRIED_MILESTONE" />
+      <LifetimeWelcomeModal
+        open={vipGuideOpen}
+        familyId={user?.family_id}
+        userEmail={user?.email}
+        familyName={user?.family_name}
+        isDriveConnected={
+          user?.storage_mode === 'BYO_OAUTH_DRIVE' || user?.storage_mode === 'BYO_SHEETS'
+        }
+        hasPinConfigured={hasRegisteredPin}
+        onClose={() => setVipGuideOpen(false)}
+        onConnectDrive={() => {
+          setVipGuideOpen(false);
+          setActiveTab('storage');
+        }}
+        onSetupPrivacy={() => {
+          setVipGuideOpen(false);
+          openPinSetup();
+        }}
+        onTryVoice={() => {
+          setVipGuideOpen(false);
+          setActiveTab('dashboard');
+        }}
+        onOpenCouple={() => {
+          setVipGuideOpen(false);
+          setActiveTab('couple');
+        }}
+      />
+
       <SingleToMarriedTransitionModal
         open={Boolean(pendingMarriedPhase)}
         targetPhase={pendingMarriedPhase}
@@ -244,6 +301,39 @@ export function LifePhaseAndLifetimePanel() {
           </span>
         </div>
 
+        {isLifetime && (
+          <div className="mt-4 flex flex-col gap-3">
+            <div
+              data-testid="lifetime-vip-quiet-summary"
+              className="flex flex-wrap gap-2 text-[11px] font-semibold text-pastel-sage-ink"
+            >
+              <span className="inline-flex items-center gap-1 rounded-full border border-pastel-sage-line bg-pastel-sage/45 px-3 py-1">
+                <MatIcon name="check_circle" size={13} />
+                <span>Google Drive 1-Klik Aktif</span>
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full border border-pastel-sage-line bg-pastel-sage/45 px-3 py-1">
+                <MatIcon name="check_circle" size={13} />
+                <span>Catat Suara Gemini AI Aktif</span>
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full border border-pastel-sage-line bg-pastel-sage/45 px-3 py-1">
+                <MatIcon name="check_circle" size={13} />
+                <span>{LIFETIME_DAILY_SCAN_LIMIT}× Scan Struk AI/Hari · Maks 5 Anggota</span>
+              </span>
+            </div>
+            <div>
+              <button
+                type="button"
+                data-testid="reopen-vip-welcome-btn"
+                onClick={() => setVipGuideOpen(true)}
+                className="tactile inline-flex items-center gap-1.5 rounded-full border border-line bg-canvas px-3.5 py-1.5 text-[11px] font-semibold text-ink hover:border-accent hover:text-accent"
+              >
+                <MatIcon name="checklist" size={15} className="text-pastel-sage-ink" />
+                <span>Buka Panduan Aktivasi VIP (3 Langkah)</span>
+              </button>
+            </div>
+          </div>
+        )}
+
         {access.inGracePeriod && !isLifetime && (
           <div className="mt-4 rounded-2xl border border-amber-300/70 bg-amber-50/70 p-3.5 text-xs text-amber-950 dark:border-amber-700/50 dark:bg-amber-950/30 dark:text-amber-100">
             <div className="flex items-start gap-2">
@@ -320,6 +410,23 @@ export function LifePhaseAndLifetimePanel() {
             </button>
           </form>
         )}
+
+        {!isLifetime && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line/70 bg-canvas/60 px-3.5 py-2.5 text-[11px]">
+            <span className="text-muted">
+              Baru saja bayar di Lynk.id? Lisensi biasanya aktif otomatis dalam 5–15 detik.
+            </span>
+            <button
+              type="button"
+              disabled={checkingAutoStatus}
+              onClick={() => void handleCheckAutoActivation()}
+              className="tactile inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 font-semibold text-ink hover:border-accent hover:text-accent disabled:opacity-50"
+            >
+              <MatIcon name="refresh" size={14} className={checkingAutoStatus ? 'animate-spin' : ''} />
+              <span>{checkingAutoStatus ? 'Menyinkronkan...' : 'Segarkan Status Lisensi'}</span>
+            </button>
+          </div>
+        )}
       </section>
 
       {/* 3. Program Apresiasi Syiar & Jariyah (Single-Tier, Anti-MLM) */}
@@ -368,8 +475,8 @@ export function LifePhaseAndLifetimePanel() {
           </div>
           <div className="rounded-2xl bg-canvas p-3.5">
             <div className="text-[11px] text-muted">Total Apresiasi</div>
-            <div className="mt-1 text-lg font-bold tabular-nums text-income">
-              {formatIdr(info?.total_appreciation_idr ?? 0)}
+            <div className="mt-1 text-lg font-bold text-income">
+              <MoneyText amount={info?.total_appreciation_idr ?? 0} />
             </div>
           </div>
         </div>

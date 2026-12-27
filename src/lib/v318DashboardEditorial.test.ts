@@ -141,7 +141,148 @@ test('v3.1.14: Touch FAB, Anti-Klik-Kanan, Sidebar Expand di kanan logo, dan Spe
   const quickBarSrc = fs.readFileSync(path.join(ROOT, 'src/components/tx/QuickEntryFloatingBar.tsx'), 'utf8');
   assert.match(quickBarSrc, /parseVoiceTranscriptWithGemini/);
   assert.match(quickBarSrc, /canUseVoiceQuickEntry/);
+  const headersSrc = fs.readFileSync(path.join(ROOT, 'public/_headers'), 'utf8');
+  assert.match(headersSrc, /microphone=\(self\)/);
+  assert.doesNotMatch(headersSrc, /microphone=\(\)/);
+  assert.match(quickBarSrc, /getUserMedia/);
+
 
   assert.equal(normalizeSpokenIdr('beli kopi 25 ribu'), 'beli kopi 25rb');
   assert.equal(normalizeSpokenIdr('bayar listrik 1,5 juta'), 'bayar listrik 1,5jt');
+});
+
+test('v3.1.15 P1-P4: Karpet Merah Lifetime, Zero-Clutter VIP, 3x Voice Taste, dan Drive Trust Bar terpasang', async () => {
+  const {
+    VOICE_TASTE_MAX_TRIES,
+    getRemainingVoiceTasteTries,
+    canTriggerVoiceEntry,
+  } = await import('./lifetimeGate.ts');
+
+  assert.equal(VOICE_TASTE_MAX_TRIES, 3);
+  assert.equal(getRemainingVoiceTasteTries('fam-test', 0), 3);
+  assert.equal(getRemainingVoiceTasteTries('fam-test', 2), 1);
+  assert.equal(getRemainingVoiceTasteTries('fam-test', 3), 0);
+  assert.equal(getRemainingVoiceTasteTries('fam-test', 9), 0);
+  assert.equal(canTriggerVoiceEntry(false, 3), true);
+  assert.equal(canTriggerVoiceEntry(false, 1), true);
+  assert.equal(canTriggerVoiceEntry(false, 0), false);
+  assert.equal(canTriggerVoiceEntry(true, 0), true);
+
+  // P1: LifetimeWelcomeModal & AppShell wiring + Periksa Status Otomatis
+  const welcomeSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/settings/LifetimeWelcomeModal.tsx'),
+    'utf8'
+  );
+  assert.match(welcomeSrc, /Alhamdulillah, Rumah Penuh Sakuruma Anda Sudah Aktif/);
+  assert.match(welcomeSrc, /Hubungkan Google Drive 1-Klik/);
+  assert.match(welcomeSrc, /Coba Catat Suara Gemini AI/);
+  assert.match(welcomeSrc, /Undang Pasangan ke Ruang Berdua/);
+
+  const shellSrc = fs.readFileSync(path.join(ROOT, 'src/components/layout/AppShell.tsx'), 'utf8');
+  assert.match(shellSrc, /LifetimeWelcomeModal/);
+  assert.match(shellSrc, /desktop-drive-trust-pill/);
+  assert.match(shellSrc, /mobile-drive-trust-pill/);
+  assert.match(shellSrc, /desktop-lifetime-quiet-pill/);
+
+  // P3: 3x Voice Taste & Soft Inline Upgrade Card di QuickEntryFloatingBar
+  const quickBarSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/tx/QuickEntryFloatingBar.tsx'),
+    'utf8'
+  );
+  assert.match(quickBarSrc, /VOICE_TASTE_MAX_TRIES/);
+  assert.match(quickBarSrc, /voice-taste-upgrade-sheet/);
+  assert.match(quickBarSrc, /Lihat Paket Lifetime/);
+  assert.match(quickBarSrc, /Lanjut Ketik Manual/);
+
+  // P1 + P2 + P4 di StorageAndAccessPage & LifePhaseAndLifetimePanel
+  const storageSrc = fs.readFileSync(
+    path.join(ROOT, 'src/pages/StorageAndAccessPage.tsx'),
+    'utf8'
+  );
+  assert.match(storageSrc, /storage-drive-trust-bar/);
+  assert.match(storageSrc, /Buka Spreadsheet/);
+  assert.match(storageSrc, /handleCheckLynkLicenseStatus/);
+  assert.match(storageSrc, /AKSES LIFETIME · 1-KLIK OTOMATIS/);
+
+  const panelSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/settings/LifePhaseAndLifetimePanel.tsx'),
+    'utf8'
+  );
+  assert.match(panelSrc, /lifetime-vip-quiet-summary/);
+  assert.match(panelSrc, /Segarkan Status Lisensi/);
+});
+
+test('v3.1.16 Master Blueprint: Soft-Gate editorial, De-Commercialization, Checklist VIP, & Privasi Syiar', async () => {
+  const { getSoftGateEditorialCopy } = await import('./gentleAlertCopy.ts');
+  const { isMajorCelebrationMoment, shouldTriggerConfetti } = await import('./celebrationConfetti.ts');
+  const { sanitizeSyiarQuoteForPrivacy } = await import('./syiarCardGenerator.ts');
+
+  // Tahap 1: Soft-gate copy selalu menjamin data lama aman & tanpa bahasa dingin "Fitur Terkunci"
+  const voiceLow = getSoftGateEditorialCopy('voice', 1, 3);
+  assert.equal(voiceLow.isExhausted, false);
+  assert.match(voiceLow.reassurance, /aman/i);
+  assert.doesNotMatch(voiceLow.title, /Fitur Terkunci/i);
+
+  const trialFull = getSoftGateEditorialCopy('trial_quota', 0, 100);
+  assert.equal(trialFull.isExhausted, true);
+  assert.match(trialFull.reassurance, /Tidak ada data yang dihapus/i);
+
+  // Tahap 2: LIFETIME_ACTIVATED celebration menghormati prefers-reduced-motion
+  assert.equal(isMajorCelebrationMoment('LIFETIME_ACTIVATED'), true);
+  assert.equal(shouldTriggerConfetti('LIFETIME_ACTIVATED', false), true);
+  assert.equal(shouldTriggerConfetti('LIFETIME_ACTIVATED', true), false);
+
+  // Tahap 2: Instant De-Commercialization di AppShell & 3-Step Checklist di LifetimeWelcomeModal
+  const shellSrc = fs.readFileSync(path.join(ROOT, 'src/components/layout/AppShell.tsx'), 'utf8');
+  assert.match(shellSrc, /user\?\.storage_mode === 'TRIAL' && !isLifetimeFamily/);
+
+  const welcomeSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/settings/LifetimeWelcomeModal.tsx'),
+    'utf8'
+  );
+  assert.match(welcomeSrc, /LIFETIME_ACTIVATED/);
+  assert.match(welcomeSrc, /1\. Amankan Brankas Pribadi/);
+  assert.match(welcomeSrc, /2\. Pasang Kunci Privasi/);
+  assert.match(welcomeSrc, /3\. Sesuaikan Fase Hidup/);
+  assert.match(welcomeSrc, /lifetime-checklist-progress/);
+
+  const panelSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/settings/LifePhaseAndLifetimePanel.tsx'),
+    'utf8'
+  );
+  assert.match(panelSrc, /reopen-vip-welcome-btn/);
+  assert.match(panelSrc, /<MoneyText/);
+
+  // Tahap 1.2 & 1.3: Jembatan misi awal & Peek Don't Block Drive
+  const questSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/dashboard/JourneyQuestCard.tsx'),
+    'utf8'
+  );
+  assert.match(questSrc, /journey-lifetime-bridge/);
+
+  const storageSrc = fs.readFileSync(
+    path.join(ROOT, 'src/pages/StorageAndAccessPage.tsx'),
+    'utf8'
+  );
+  assert.match(storageSrc, /drive-sovereignty-peek/);
+
+  // Tahap 4: Proteksi privasi nominal bawaan pada kartu Syiar & rasio 4:5 / 9:16
+  const sanitized = sanitizeSyiarQuoteForPrivacy('Alhamdulillah bisa tabung Rp 5.000.000 dan sedekah 250rb bulan ini');
+  assert.doesNotMatch(sanitized, /5\.000\.000/);
+  assert.doesNotMatch(sanitized, /250rb/i);
+  assert.match(sanitized, /\[terjaga\]/);
+
+  const syiarModalSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/dashboard/SyiarAchievementCardModal.tsx'),
+    'utf8'
+  );
+  assert.match(syiarModalSrc, /sanitizeSyiarQuoteForPrivacy/);
+  assert.match(syiarModalSrc, /9:16 Story/);
+
+  const donationSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/dashboard/SupportDonationCard.tsx'),
+    'utf8'
+  );
+  assert.match(donationSrc, /humble-support-donation-card/);
+  assert.match(donationSrc, /<MoneyText/);
 });

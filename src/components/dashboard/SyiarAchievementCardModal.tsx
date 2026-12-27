@@ -14,6 +14,8 @@ import {
 import {
   downloadDataUrl,
   renderSyiarAchievementCardDataUrl,
+  sanitizeSyiarQuoteForPrivacy,
+  type SyiarPosterRatio,
 } from '../../lib/syiarCardGenerator';
 import { MatIcon } from '../ui/StitchGraphics';
 
@@ -42,6 +44,7 @@ export function SyiarAchievementCardModal({
       'Pelan-pelan, tercatat rapi di rumah sendiri—menjaga ketenangan hati dan keberkahan rezeki.'
   );
   const [includeRefCode, setIncludeRefCode] = useState(true);
+  const [posterRatio, setPosterRatio] = useState<SyiarPosterRatio>('4:5');
   const [familiesHelped, setFamiliesHelped] = useState<number>(0);
 
   useEffect(() => {
@@ -92,9 +95,10 @@ export function SyiarAchievementCardModal({
       longestStreakDays: habitSummary.longestStreakDays,
       xpPoints: journey?.xp_points || 0,
       ritualCompleted,
-      gratitudeQuote: quote,
+      gratitudeQuote: sanitizeSyiarQuoteForPrivacy(quote),
       referralCode: includeRefCode ? referralCode : null,
       familiesHelpedCount: familiesHelped,
+      aspectRatio: posterRatio,
     });
     if (!dataUrl) {
       showToast('Browser tidak mendukung pembuatan gambar PNG.', 'error');
@@ -181,7 +185,7 @@ export function SyiarAchievementCardModal({
           </div>
 
           <p className="mt-4 border-l-2 border-accent pl-3 text-xs italic leading-relaxed text-ink/90">
-            &ldquo;{quote}&rdquo;
+            &ldquo;{sanitizeSyiarQuoteForPrivacy(quote)}&rdquo;
           </p>
 
           <p
@@ -199,6 +203,35 @@ export function SyiarAchievementCardModal({
         </div>
 
         <div className="mt-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-pastel-sage-line bg-pastel-sage/35 px-3 py-2 text-[11px] text-pastel-sage-ink">
+            <span className="inline-flex items-center gap-1.5 font-semibold">
+              <MatIcon name="shield" size={14} />
+              <span>Privasi bawaan: angka Rupiah otomatis disamarkan</span>
+            </span>
+            <div className="inline-flex items-center gap-1 rounded-full border border-line bg-surface p-0.5 text-[10px]">
+              <button
+                type="button"
+                aria-pressed={posterRatio === '4:5'}
+                onClick={() => setPosterRatio('4:5')}
+                className={`rounded-full px-2 py-0.5 font-bold ${
+                  posterRatio === '4:5' ? 'bg-accent text-accent-on' : 'text-muted hover:text-ink'
+                }`}
+              >
+                4:5 Feed
+              </button>
+              <button
+                type="button"
+                aria-pressed={posterRatio === '9:16'}
+                onClick={() => setPosterRatio('9:16')}
+                className={`rounded-full px-2 py-0.5 font-bold ${
+                  posterRatio === '9:16' ? 'bg-accent text-accent-on' : 'text-muted hover:text-ink'
+                }`}
+              >
+                9:16 Story
+              </button>
+            </div>
+          </div>
+
           <label className="flex flex-col gap-1 text-xs font-medium text-muted">
             <span>Kutipan syukur di kartu (opsional)</span>
             <textarea

@@ -1,4 +1,5 @@
--- Migrasi v3.1.14: Otomatisasi Lisensi Berbayar Sakuruma via Webhook Lynk.id (by Email)
+-- Migrasi v3.1.14 (Fix): Otomatisasi Lisensi Berbayar Sakuruma via Webhook Lynk.id (by Email)
+-- Menggunakan tabel kanonik Sakuruma: public.profiles (family_id) & public.families (license_tier, license_activated_at)
 -- Jalankan file ini di Supabase Dashboard -> SQL Editor
 
 create table if not exists public.pending_email_licenses (
@@ -28,7 +29,7 @@ create policy "service_role_all_pending_email_licenses"
   using (auth.role() = 'service_role')
   with check (auth.role() = 'service_role');
 
--- RPC 1: Aktivasi langsung oleh webhook saat email pembeli sudah terdaftar di Sakuruma
+-- RPC 1: Aktivasi langsung oleh webhook saat email pembeli sudah terdaftar & punya family_id di public.profiles
 create or replace function public.activate_lifetime_license_by_email(
   p_email text,
   p_tier text default 'LIFETIME_SERUMAH',
@@ -42,26 +43,27 @@ as $$
 declare
   v_family_id uuid;
   v_clean_email text := lower(trim(coalesce(p_email, '')));
+  v_tier text := coalesce(nullif(trim(p_tier), ''), 'LIFETIME_SERUMAH');
 begin
   if v_clean_email = '' then
     return jsonb_build_object('activated', false, 'reason', 'empty_email');
   end if;
 
-  select fm.family_id
+  select p.family_id
     into v_family_id
-  from public.family_members fm
-  join auth.users u on u.id = fm.user_id
+  from public.profiles p
+  join auth.users u on u.id = p.id
   where lower(u.email) = v_clean_email
-  order by fm.created_at asc
+    and p.family_id is not null
   limit 1;
 
   if v_family_id is null then
-    return jsonb_build_object('activated', false, 'reason', 'user_not_registered_yet');
+    return jsonb_build_object('activated', false, 'reason', 'user_not_registered_or_no_family_yet');
   end if;
 
   update public.families
-     set license_tier = coalesce(nullif(p_tier, ''), 'LIFETIME_SERUMAH'),
-         updated_at = now()
+     set license_tier = v_tier,
+         license_activated_at = now()
    where id = v_family_id;
 
   update public.pending_email_licenses
@@ -72,12 +74,13 @@ begin
      and status = 'PENDING'
      and (p_ref_id is null or lynk_ref_id = p_ref_id);
 
-  return jsonb_build_object('activated', true, 'family_id', v_family_id, 'tier', p_tier);
+  return jsonb_build_object('activated', true, 'family_id', v_family_id, 'tier', v_tier);
 end;
 $$;
 
--- Trigger otomatis: jika user membeli di Lynk.id LEBIH DULU baru mendaftar di Sakuruma,
--- begitu baris family_members terbentuk, lisensi berbayar otomatis aktif tanpa input kode!
+-- Trigger otomatis pada public.profiles:
+-- Jika user membeli di Lynk.id LEBIH DULU lalu baru mendaftar/membuat keluarga di Sakuruma,
+-- begitu profiles.family_id terisi, lisensi berbayar langsung aktif otomatis tanpa input kode!
 create or replace function public.trg_claim_pending_lynk_license()
 returns trigger
 language plpgsql
@@ -88,7 +91,11 @@ declare
   v_email text;
   v_tier text;
 begin
-  select lower(email) into v_email from auth.users where id = new.user_id;
+  if new.family_id is null then
+    return new;
+  end if;
+
+  select lower(email) into v_email from auth.users where id = new.id;
   if v_email is null then
     return new;
   end if;
@@ -104,7 +111,7 @@ begin
   if v_tier is not null then
     update public.families
        set license_tier = v_tier,
-           updated_at = now()
+           license_activated_at = now()
      where id = new.family_id;
 
     update public.pending_email_licenses
@@ -119,8 +126,9 @@ begin
 end;
 $$;
 
-drop trigger if exists after_family_member_claim_lynk_license on public.family_members;
-create trigger after_family_member_claim_lynk_license
-  after insert on public.family_members
+drop trigger if exists after_profile_claim_lynk_license on public.profiles;
+create trigger after_profile_claim_lynk_license
+  after insert or update of family_id on public.profiles
   for each row
+  when (new.family_id is not null)
   execute function public.trg_claim_pending_lynk_license();

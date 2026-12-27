@@ -6,8 +6,15 @@ import { callGas, getSessionToken, isDevSandboxToken, isGasSuccess } from '../..
 import { parseQuickTxLine } from '../../lib/journeyStore';
 import { formatIdr, getTodayDateKey } from '../../lib/format';
 import { fetchFamilyLicenseAndSyiar } from '../../lib/lifetimeAndSyiar';
-import { evaluateLifetimeAccess } from '../../lib/lifetimeGate';
+import {
+  VOICE_TASTE_MAX_TRIES,
+  canTriggerVoiceEntry,
+  evaluateLifetimeAccess,
+  getRemainingVoiceTasteTries,
+  incrementVoiceTasteUsage,
+} from '../../lib/lifetimeGate';
 import { parseVoiceTranscriptWithGemini } from '../../lib/geminiVoiceParser';
+import { getSoftGateEditorialCopy } from '../../lib/gentleAlertCopy';
 import { MatIcon } from '../ui/StitchGraphics';
 import { SPRING_SNAPPY, EASE_PREMIUM } from '../ui/MotionPrimitives';
 import type { WalletRecord } from '../../types/contract';
@@ -52,6 +59,11 @@ export function QuickEntryFloatingBar({
   const [canUseVoiceAi, setCanUseVoiceAi] = useState<boolean>(() =>
     isDevSandboxToken(getSessionToken())
   );
+  const voiceScopeId = user?.family_id || user?.user_id || 'guest';
+  const [voiceTasteRemaining, setVoiceTasteRemaining] = useState<number>(() =>
+    getRemainingVoiceTasteTries(voiceScopeId)
+  );
+  const [showVoiceUpgradeSheet, setShowVoiceUpgradeSheet] = useState(false);
   const [listening, setListening] = useState(false);
   const [aiParsingVoice, setAiParsingVoice] = useState(false);
   const [voiceUsedGemini, setVoiceUsedGemini] = useState(false);
@@ -59,6 +71,10 @@ export function QuickEntryFloatingBar({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const finalTranscriptRef = useRef<string>('');
+
+  useEffect(() => {
+    setVoiceTasteRemaining(getRemainingVoiceTasteTries(voiceScopeId));
+  }, [voiceScopeId, open]);
 
   useEffect(() => {
     if (!open) {
@@ -69,6 +85,7 @@ export function QuickEntryFloatingBar({
       }
       setListening(false);
       setAiParsingVoice(false);
+      setShowVoiceUpgradeSheet(false);
       return;
     }
     const timer = window.setTimeout(() => {
@@ -134,16 +151,20 @@ export function QuickEntryFloatingBar({
     return activeWallets[0];
   }, [activeWallets, parsed?.walletHint]);
 
-  const handleToggleVoice = () => {
-    if (!canUseVoiceAi) {
-      showToast(
-        'Catat Cepat Suara (Speech-to-Text + Gemini AI) khusus Paket Berbayar. Upgrade di menu Penyimpanan & Akses.',
-        'info'
-      );
-      onClose();
-      setActiveTab('storage');
+  const voiceAllowedNow = canTriggerVoiceEntry(canUseVoiceAi, voiceTasteRemaining);
+  const voiceSoftGate = useMemo(
+    () => getSoftGateEditorialCopy('voice', voiceTasteRemaining, VOICE_TASTE_MAX_TRIES),
+    [voiceTasteRemaining]
+  );
+
+  const handleToggleVoice = async () => {
+    if (!voiceAllowedNow) {
+      // P3: Jangan tutup modal atau usir user — tampilkan kartu upgrade lembut di dalam bar
+      setShowVoiceUpgradeSheet(true);
       return;
     }
+
+    setShowVoiceUpgradeSheet(false);
 
     if (listening) {
       try {
@@ -151,6 +172,11 @@ export function QuickEntryFloatingBar({
       } catch {
         // ignore
       }
+      return;
+    }
+
+    if (typeof window !== 'undefined' && !window.isSecureContext) {
+      showToast('Mikrofon memerlukan koneksi aman (HTTPS). Buka langsung https://sakuruma.pages.dev.', 'error');
       return;
     }
 
@@ -174,6 +200,37 @@ export function QuickEntryFloatingBar({
       return;
     }
 
+    const isEmbeddedIframe = (() => {
+      try {
+        return window.self !== window.top;
+      } catch {
+        return true;
+      }
+    })();
+
+    // Pancing dialog izin mikrofon OS/Browser lebih dulu (penting di Android/HarmonyOS/PWA)
+    if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        stream.getTracks().forEach((track) => track.stop());
+      } catch (permErr) {
+        const errName = permErr instanceof Error ? permErr.name : '';
+        if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError' || errName === 'SecurityError') {
+          showToast(
+            isEmbeddedIframe
+              ? 'Pratinjau iframe memblokir mikrofon. Buka langsung di https://sakuruma.pages.dev lalu izinkan Mikrofon.'
+              : 'Izin mikrofon ditolak. Ketuk ikon gembok/pengaturan di bilah alamat browser → Izinkan Mikrofon untuk situs ini.',
+            'error'
+          );
+          return;
+        }
+        if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError') {
+          showToast('Perangkat mikrofon tidak ditemukan di perangkat ini.', 'error');
+          return;
+        }
+      }
+    }
+
     const rec = new SpeechCtor();
     rec.lang = 'id-ID';
     rec.interimResults = true;
@@ -193,8 +250,15 @@ export function QuickEntryFloatingBar({
 
     rec.onerror = (ev) => {
       setListening(false);
-      if (ev.error === 'not-allowed') {
-        showToast('Izin mikrofon ditolak. Aktifkan izin mikrofon pada browser Anda.', 'error');
+      if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
+        showToast(
+          isEmbeddedIframe
+            ? 'Pratinjau iframe memblokir mikrofon. Buka langsung di https://sakuruma.pages.dev.'
+            : 'Izin mikrofon ditolak. Aktifkan izin Mikrofon di pengaturan situs browser lalu muat ulang halaman.',
+          'error'
+        );
+      } else if (ev.error === 'audio-capture') {
+        showToast('Mikrofon tidak dapat diakses (mungkin sedang dipakai aplikasi lain).', 'error');
       } else if (ev.error !== 'no-speech' && ev.error !== 'aborted') {
         showToast('Gagal menangkap suara. Coba ucapkan lebih jelas.', 'error');
       }
@@ -204,6 +268,19 @@ export function QuickEntryFloatingBar({
       setListening(false);
       const spoken = finalTranscriptRef.current.trim();
       if (!spoken) return;
+
+      // P3: Hitung kuota cicipan gratis hanya ketika suara benar-benar tertangkap
+      if (!canUseVoiceAi) {
+        const usedAfter = incrementVoiceTasteUsage(voiceScopeId);
+        const remainingAfter = getRemainingVoiceTasteTries(voiceScopeId, usedAfter);
+        setVoiceTasteRemaining(remainingAfter);
+        if (remainingAfter === 0) {
+          showToast(
+            `Cicipan gratis Catat Suara AI (${VOICE_TASTE_MAX_TRIES}/${VOICE_TASTE_MAX_TRIES}) telah dipakai. Anda bisa lanjut ketik manual atau buka akses Lifetime kapan saja.`,
+            'info'
+          );
+        }
+      }
 
       setAiParsingVoice(true);
       void parseVoiceTranscriptWithGemini(
@@ -319,7 +396,11 @@ export function QuickEntryFloatingBar({
                 <div>
                   <h2 className="text-xs font-extrabold text-ink">Catat Cepat 1-Baris</h2>
                   <p className="text-[10px] text-muted">
-                    Ketik cepat atau ucapkan via Suara AI Gemini · bisa offline
+                    {canUseVoiceAi
+                      ? 'Ketik cepat atau ucapkan via Suara AI Gemini · bisa offline'
+                      : voiceTasteRemaining > 0
+                      ? `Ketik cepat atau cicipi Suara AI Gemini (${voiceTasteRemaining}/${VOICE_TASTE_MAX_TRIES} gratis)`
+                      : 'Ketik cepat 1 baris · bisa offline'}
                   </p>
                 </div>
               </div>
@@ -364,29 +445,31 @@ export function QuickEntryFloatingBar({
                   className="min-h-[44px] flex-1 rounded-2xl border border-line bg-canvas px-3.5 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none"
                 />
 
-                {/* Speech-to-Text + Gemini AI Button (Khusus Paket Berbayar) */}
+                {/* Speech-to-Text + Gemini AI Button (P2 Zero-Clutter untuk Lifetime, P3 3x Cicipan Gratis untuk Free) */}
                 <button
                   type="button"
                   onClick={handleToggleVoice}
                   disabled={aiParsingVoice || saving}
                   aria-label={
-                    canUseVoiceAi
+                    voiceAllowedNow
                       ? listening
                         ? 'Hentikan rekaman suara'
                         : 'Catat dengan suara (Gemini AI)'
-                      : 'Catat dengan suara (Khusus Paket Berbayar)'
+                      : 'Cicipan suara habis — lihat paket Lifetime'
                   }
                   title={
                     canUseVoiceAi
                       ? 'Catat Cepat Suara + Gemini AI'
-                      : 'Khusus Paket Berbayar (Upgrade di Penyimpanan & Akses)'
+                      : voiceTasteRemaining > 0
+                      ? `Cicipan Gratis Suara AI (${voiceTasteRemaining}/${VOICE_TASTE_MAX_TRIES} tersisa)`
+                      : 'Cicipan suara gratis habis — lihat Paket Lifetime'
                   }
                   className={`tactile relative inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-2xl border transition-all ${
                     listening
                       ? 'border-expense bg-expense text-white ring-4 ring-expense/25'
                       : aiParsingVoice
                       ? 'border-accent bg-accent-soft text-accent'
-                      : canUseVoiceAi
+                      : voiceAllowedNow
                       ? 'border-line bg-elevated text-ink hover:border-accent hover:bg-accent-soft hover:text-accent'
                       : 'border-pastel-butter-line bg-pastel-butter/60 text-pastel-butter-ink'
                   }`}
@@ -397,7 +480,16 @@ export function QuickEntryFloatingBar({
                     filled={listening}
                     className={listening || aiParsingVoice ? 'animate-pulse' : ''}
                   />
-                  {!canUseVoiceAi && (
+                  {/* P2: Pengguna Lifetime tidak melihat lencana PRO atau kuota */}
+                  {!canUseVoiceAi && voiceTasteRemaining > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -right-1.5 -top-1.5 rounded-full border border-pastel-sage-line bg-pastel-sage px-1.5 py-0.5 text-[8px] font-extrabold leading-none text-pastel-sage-ink"
+                    >
+                      {voiceTasteRemaining}/{VOICE_TASTE_MAX_TRIES}
+                    </span>
+                  )}
+                  {!canUseVoiceAi && voiceTasteRemaining === 0 && (
                     <span
                       aria-hidden="true"
                       className="absolute -right-1 -top-1 rounded-full bg-[#221F1D] px-1 py-0.5 text-[8px] font-extrabold leading-none text-[#E7B354]"
@@ -416,6 +508,81 @@ export function QuickEntryFloatingBar({
                   <span>{saving ? '...' : 'Catat'}</span>
                 </button>
               </div>
+
+              {/* P3: Soft Inline Upgrade Card setelah 3x cicipan habis (tidak menutup modal) */}
+              {showVoiceUpgradeSheet && !canUseVoiceAi && (
+                <div
+                  data-testid="voice-taste-upgrade-sheet"
+                  className="rounded-2xl border border-pastel-butter-line bg-pastel-butter/45 p-3.5 text-xs"
+                >
+                  <div className="flex items-start gap-2.5">
+                    <MatIcon
+                      name="auto_awesome"
+                      size={18}
+                      filled
+                      className="mt-0.5 shrink-0 text-pastel-butter-ink"
+                    />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <p className="font-bold text-ink">{voiceSoftGate.title}</p>
+                      <p className="text-[11px] leading-relaxed text-muted">{voiceSoftGate.body}</p>
+                      <p className="text-[10px] font-medium text-pastel-sage-ink">
+                        {voiceSoftGate.reassurance}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2 pt-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowVoiceUpgradeSheet(false);
+                            onClose();
+                            setActiveTab('storage');
+                          }}
+                          className="tactile inline-flex min-h-[34px] items-center justify-center gap-1 rounded-xl bg-accent px-3 text-[11px] font-bold text-accent-on shadow-xs hover:opacity-95"
+                        >
+                          <MatIcon name="workspace_premium" size={14} filled />
+                          <span>Lihat Paket Lifetime</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowVoiceUpgradeSheet(false);
+                            inputRef.current?.focus();
+                          }}
+                          className="tactile inline-flex min-h-[34px] items-center justify-center rounded-xl border border-line bg-surface px-3 text-[11px] font-semibold text-ink hover:border-accent/40"
+                        >
+                          Lanjut Ketik Manual
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Tahap 1.1: Pengingat lembut saat cicipan tersisa 1-2x (tanpa mengganggu input) */}
+              {!canUseVoiceAi &&
+                !showVoiceUpgradeSheet &&
+                voiceTasteRemaining > 0 &&
+                voiceTasteRemaining <= 2 &&
+                !listening &&
+                !aiParsingVoice && (
+                  <div
+                    data-testid="voice-taste-low-pill"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-pastel-sage-line/70 bg-pastel-sage/30 px-3 py-1.5 text-[10px] text-pastel-sage-ink"
+                  >
+                    <span>
+                      <strong>{voiceSoftGate.badge}</strong> · Ketik manual &amp; data lama tetap gratis selamanya.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        setActiveTab('storage');
+                      }}
+                      className="font-bold underline decoration-dotted underline-offset-2 hover:opacity-80"
+                    >
+                      Info Lifetime
+                    </button>
+                  </div>
+                )}
 
               {(listening || aiParsingVoice) && (
                 <div className="flex items-center gap-2 rounded-xl bg-accent-soft/60 px-3 py-1.5 text-[11px] font-semibold text-accent">

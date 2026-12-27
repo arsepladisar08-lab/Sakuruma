@@ -18,6 +18,7 @@ import { SmartIntegrationsCard } from '../components/integrations/SmartIntegrati
 import { LifePhaseAndLifetimePanel } from '../components/settings/LifePhaseAndLifetimePanel';
 import { fetchFamilyLicenseAndSyiar, getLifetimeCheckoutUrl } from '../lib/lifetimeAndSyiar';
 import { evaluateLifetimeAccess } from '../lib/lifetimeGate';
+import { buildGoogleSpreadsheetUrl } from '../lib/kotakAmanah';
 import { DriveMemoryMigrationCard } from '../components/storage/DriveMemoryMigrationCard';
 import { DataLocationDiagramCard } from '../components/storage/DataLocationDiagramCard';
 import { PrivacyFeatureSwitchesCard } from '../components/storage/PrivacyFeatureSwitchesCard';
@@ -84,6 +85,34 @@ export default function StorageAndAccessPage() {
   const [driveStatus, setDriveStatus] = useState<DriveConnectionStatus>({ connected: false });
   const [connectingDrive, setConnectingDrive] = useState(false);
   const [canUseAutoDrive, setCanUseAutoDrive] = useState<boolean>(() => isDevSandboxToken(getSessionToken()));
+  const [checkingLicense, setCheckingLicense] = useState(false);
+  const handleCheckLynkLicenseStatus = useCallback(async () => {
+    if (!user?.family_id || checkingLicense) return;
+    setCheckingLicense(true);
+    try {
+      await refreshSupabaseProfile();
+      const info = await fetchFamilyLicenseAndSyiar(user.family_id);
+      if (info) {
+        const evalRes = evaluateLifetimeAccess({
+          licenseTier: info.license_tier,
+          familyCreatedAt: info.family_created_at,
+          accountCreatedAt: user.created_at,
+        });
+        setCanUseAutoDrive(evalRes.canUseAutoDriveConnect);
+        if (evalRes.isLifetime) {
+          showToast('Alhamdulillah! Lisensi Sakuruma Lifetime sudah aktif untuk rumah Anda.', 'success');
+          triggerRefresh();
+          return;
+        }
+      }
+      showToast(
+        'Status masih Sakuruma Dasar. Pembayaran Lynk.id biasanya aktif otomatis dalam 5–15 detik — pastikan email pembelian sama dengan email login Anda.',
+        'info'
+      );
+    } finally {
+      setCheckingLicense(false);
+    }
+  }, [user?.family_id, user?.created_at, checkingLicense, refreshSupabaseProfile, showToast, triggerRefresh]);
   useEffect(() => {
     if (isDevSandboxToken(getSessionToken())) {
       setCanUseAutoDrive(true);
@@ -369,6 +398,10 @@ export default function StorageAndAccessPage() {
   };
 
   const quotaPct = Math.min(100, Math.round((trialRows.length / trialLimit) * 100));
+  const activeSpreadsheetUrl = buildGoogleSpreadsheetUrl(
+    driveStatus.spreadsheet_id || user?.spreadsheet_id || null
+  );
+  const isDriveConnected = storageMode === 'BYO_OAUTH_DRIVE' || storageMode === 'BYO_SHEETS';
 
   return (
     <div className="flex flex-col gap-5">
@@ -387,6 +420,42 @@ export default function StorageAndAccessPage() {
           </p>
         </div>
       </div>
+
+      {/* P4: Trust Bar Google Drive Pribadi + Pintasan 1-Klik Buka Spreadsheet */}
+      {isDriveConnected && activeSpreadsheetUrl && (
+        <section
+          data-testid="storage-drive-trust-bar"
+          className="card-surface flex flex-col gap-3 rounded-2xl border border-pastel-sage-line bg-pastel-sage/45 p-4 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="flex items-start gap-3">
+            <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface text-pastel-sage-ink shadow-xs">
+              <MatIcon name="verified_user" size={19} />
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex h-2 w-2 rounded-full bg-emerald-600 dark:bg-emerald-400" />
+                <p className="text-xs font-bold text-pastel-sage-ink sm:text-sm">
+                  Tersimpan aman di Google Drive pribadi Anda
+                </p>
+              </div>
+              <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
+                Seluruh catatan transaksi tersimpan langsung di Google Sheets milik Anda sendiri
+                {driveStatus.google_email ? ` (${driveStatus.google_email})` : ''} — bukan di server pihak ketiga.
+              </p>
+            </div>
+          </div>
+          <a
+            href={activeSpreadsheetUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="tactile inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-bold text-accent-on shadow-xs hover:opacity-95"
+          >
+            <MatIcon name="table_view" size={16} />
+            <span>Buka Spreadsheet</span>
+            <MatIcon name="open_in_new" size={14} />
+          </a>
+        </section>
+      )}
 
       {/* Super Admin Platform Panel (role diverifikasi server-side via platform_role === 'SUPER_ADMIN') */}
       {isSuperAdmin && adminStats && (
@@ -519,9 +588,19 @@ export default function StorageAndAccessPage() {
         <section className="card-surface flex flex-col gap-4 rounded-2xl border border-accent/35 bg-surface p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <span className="inline-flex items-center gap-1 rounded-full bg-pastel-butter px-2.5 py-0.5 text-[11px] font-extrabold text-pastel-butter-ink">
-                <MatIcon name="workspace_premium" size={13} filled />
-                <span>PAKET BERBAYAR · 1-KLIK OTOMATIS</span>
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
+                  canUseAutoDrive
+                    ? 'bg-pastel-sage text-pastel-sage-ink'
+                    : 'bg-pastel-butter text-pastel-butter-ink'
+                }`}
+              >
+                <MatIcon name={canUseAutoDrive ? 'verified' : 'workspace_premium'} size={13} filled />
+                <span>
+                  {canUseAutoDrive
+                    ? 'AKSES LIFETIME · 1-KLIK OTOMATIS'
+                    : 'PAKET BERBAYAR · 1-KLIK OTOMATIS'}
+                </span>
               </span>
               <h2 className="mt-1.5 flex items-center gap-2 text-base font-bold text-ink">
                 <MatIcon name="add_to_drive" size={20} className="text-accent" />
@@ -614,25 +693,55 @@ export default function StorageAndAccessPage() {
               ) : (
                 <div className="rounded-2xl border border-pastel-butter-line bg-pastel-butter/40 p-4">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="space-y-1">
+                    <div className="space-y-2">
                       <p className="text-xs font-extrabold text-ink">
                         Fitur Koneksi Google Drive Otomatis (1-Klik) khusus Paket Berbayar
                       </p>
                       <p className="text-[11px] leading-relaxed text-muted">
                         Upgrade sekali bayar untuk menghubungkan Google Drive otomatis tanpa salin kode,
                         membuka Catat Suara AI Gemini, 30× scan struk AI/hari, &amp; Cetak Laporan A4.
-                        (Jalur hubungkan Google Sheets manual di bawah tetap gratis selamanya.)
+                        Data uji coba Anda tetap aman dan jalur Google Sheets manual di bawah tetap gratis selamanya.
                       </p>
+                      {/* TAHAP 1.3 (v3.1.16): Pratinjau Kedaulatan Data (Peek, Don't Block) */}
+                      <div
+                        data-testid="drive-sovereignty-peek"
+                        className="rounded-xl border border-line/70 bg-surface/85 px-3 py-2 text-[11px]"
+                      >
+                        <div className="flex items-center gap-1.5 font-semibold text-pastel-sage-ink">
+                          <MatIcon name="folder_shared" size={14} />
+                          <span>Pratinjau arsip pribadi Anda saat Lifetime aktif:</span>
+                        </div>
+                        <p className="mt-1 font-mono text-[10px] text-muted">
+                          Google Drive Saya / Sakuruma Keuangan / Database {user?.family_name || 'Rumah'}.gsheet
+                        </p>
+                      </div>
                     </div>
-                    <a
-                      href={getLifetimeCheckoutUrl()}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="tactile inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-bold text-accent-on shadow-sm hover:opacity-95"
-                    >
-                      <MatIcon name="workspace_premium" size={16} filled />
-                      <span>Upgrade di Lynk.id</span>
-                    </a>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <a
+                        href={getLifetimeCheckoutUrl()}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="tactile inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-bold text-accent-on shadow-sm hover:opacity-95"
+                      >
+                        <MatIcon name="workspace_premium" size={16} filled />
+                        <span>Upgrade di Lynk.id</span>
+                      </a>
+                      <button
+                        type="button"
+                        disabled={checkingLicense}
+                        onClick={() => void handleCheckLynkLicenseStatus()}
+                        className="tactile inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 text-xs font-semibold text-ink hover:border-accent hover:text-accent disabled:opacity-50"
+                      >
+                        <MatIcon
+                          name="refresh"
+                          size={15}
+                          className={checkingLicense ? 'animate-spin' : ''}
+                        />
+                        <span>
+                          {checkingLicense ? 'Memeriksa...' : 'Sudah bayar di Lynk.id? Periksa Status'}
+                        </span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}

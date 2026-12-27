@@ -4,7 +4,11 @@ import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useStat
 import { AnimatePresence, motion } from 'framer-motion';
 import { type NavTab, useApp } from '../../context/AppContext';
 import { formatMonthLabel, shiftMonthKey } from '../../lib/format';
-import { IS_SIMULATION_MODE, flushPendingOfflineTransactions } from '../../lib/gasClient';
+import { IS_SIMULATION_MODE, flushPendingOfflineTransactions, getSessionToken, isDevSandboxToken } from '../../lib/gasClient';
+import { buildGoogleSpreadsheetUrl } from '../../lib/kotakAmanah';
+import { fetchFamilyLicenseAndSyiar } from '../../lib/lifetimeAndSyiar';
+import { evaluateLifetimeAccess } from '../../lib/lifetimeGate';
+import { LifetimeWelcomeModal, hasSeenLifetimeWelcome, markLifetimeWelcomeSeen } from '../settings/LifetimeWelcomeModal';
 import { countPendingOfflineTxForUser } from '../../lib/offlineTxQueue';
 import { getLastTrialQuota, refreshTrialQuota, subscribeTrialQuota, type TrialQuotaState } from '../../lib/trialAdapter';
 import type { ScopeFilter } from '../../types/contract';
@@ -65,6 +69,48 @@ export function AppShell({ children }: AppShellProps) {
   const [logoutWarnPendingCount, setLogoutWarnPendingCount] = useState(0);
   const [logoutFlushing, setLogoutFlushing] = useState(false);
   const [quickBarOpen, setQuickBarOpen] = useState(false);
+  const [isLifetimeFamily, setIsLifetimeFamily] = useState(false);
+  const [lifetimeWelcomeOpen, setLifetimeWelcomeOpen] = useState(false);
+
+  const driveSheetUrl = useMemo(() => {
+    if (user?.storage_mode !== 'BYO_OAUTH_DRIVE' && user?.storage_mode !== 'BYO_SHEETS') {
+      return null;
+    }
+    return buildGoogleSpreadsheetUrl(user?.spreadsheet_id);
+  }, [user?.storage_mode, user?.spreadsheet_id]);
+
+  useEffect(() => {
+    const isSandbox = isDevSandboxToken(getSessionToken());
+    if (isSandbox) {
+      setIsLifetimeFamily(true);
+      return;
+    }
+    if (!user?.family_id) {
+      setIsLifetimeFamily(false);
+      return;
+    }
+    let active = true;
+    void fetchFamilyLicenseAndSyiar(user.family_id).then((info) => {
+      if (!active || !info) return;
+      const evalRes = evaluateLifetimeAccess({
+        licenseTier: info.license_tier,
+        familyCreatedAt: info.family_created_at,
+        accountCreatedAt: user.created_at,
+      });
+      setIsLifetimeFamily(evalRes.isLifetime);
+      if (evalRes.isLifetime && !hasSeenLifetimeWelcome(user.family_id)) {
+        setLifetimeWelcomeOpen(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [user?.family_id, user?.created_at]);
+
+  const closeLifetimeWelcome = useCallback(() => {
+    if (user?.family_id) markLifetimeWelcomeSeen(user.family_id);
+    setLifetimeWelcomeOpen(false);
+  }, [user?.family_id]);
   const [fabPressing, setFabPressing] = useState(false);
   const fabTimerRef = useRef<number | null>(null);
   const fabLongPressedRef = useRef(false);
@@ -435,8 +481,12 @@ export function AppShell({ children }: AppShellProps) {
           sidebarCollapsed ? 'md:pl-[76px]' : 'md:pl-[240px]'
         }`}
       >
-        {user?.storage_mode === 'TRIAL' && (
-          <div className="flex flex-wrap items-center justify-center gap-2 border-b border-warning/25 bg-warning-soft px-4 py-1.5 text-center text-xs font-semibold text-warning">
+        {/* TAHAP 2.3 (v3.1.16): Instant De-Commercialization — banner Uji Coba hanya untuk akun Free */}
+        {user?.storage_mode === 'TRIAL' && !isLifetimeFamily && (
+          <div
+            data-testid="trial-quota-top-banner"
+            className="flex flex-wrap items-center justify-center gap-2 border-b border-warning/25 bg-warning-soft px-4 py-1.5 text-center text-xs font-semibold text-warning"
+          >
             <span>Uji Coba: sisa {trialQuota.remaining}/{trialQuota.limit || user.trial_tx_limit || 100} transaksi</span>
             <button
               type="button"
@@ -479,10 +529,37 @@ export function AppShell({ children }: AppShellProps) {
               </button>
             </div>
 
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-pastel-sage-line bg-pastel-sage px-2.5 py-1 text-[11px] font-medium text-pastel-sage-ink">
-              <span className="h-2 w-2 rounded-full bg-pastel-sage-ink" />
-              <span>Tersinkron</span>
-            </span>
+            {driveSheetUrl ? (
+              <a
+                href={driveSheetUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="desktop-drive-trust-pill"
+                title="Data tersimpan di Google Drive pribadi Anda · klik untuk buka Spreadsheet"
+                className="tactile inline-flex items-center gap-1.5 rounded-full border border-pastel-sage-line bg-pastel-sage px-2.5 py-1 text-[11px] font-semibold text-pastel-sage-ink hover:opacity-90"
+              >
+                <span className="h-2 w-2 rounded-full bg-emerald-600 dark:bg-emerald-400" />
+                <span>Tersimpan di Drive Anda</span>
+                <span className="opacity-60">·</span>
+                <span className="underline decoration-dotted underline-offset-2">Buka Sheet</span>
+                <MatIcon name="open_in_new" size={12} />
+              </a>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-pastel-sage-line bg-pastel-sage px-2.5 py-1 text-[11px] font-medium text-pastel-sage-ink">
+                <span className="h-2 w-2 rounded-full bg-pastel-sage-ink" />
+                <span>Tersinkron</span>
+              </span>
+            )}
+
+            {isLifetimeFamily && (
+              <span
+                data-testid="desktop-lifetime-quiet-pill"
+                className="hidden items-center gap-1 rounded-full border border-line bg-elevated/80 px-2.5 py-1 text-[11px] font-semibold text-muted xl:inline-flex"
+              >
+                <MatIcon name="verified" size={13} className="text-pastel-sage-ink" />
+                <span>Sakuruma Serumah · Lifetime</span>
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-2.5">
@@ -589,10 +666,25 @@ export function AppShell({ children }: AppShellProps) {
             </div>
 
             <div className="flex shrink-0 items-center gap-1.5">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-pastel-sage-line bg-pastel-sage px-2.5 py-1 text-[11px] font-medium text-pastel-sage-ink">
-                <span className="h-1.5 w-1.5 rounded-full bg-pastel-sage-ink" />
-                <span>Tersinkron</span>
-              </span>
+              {driveSheetUrl ? (
+                <a
+                  href={driveSheetUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="mobile-drive-trust-pill"
+                  title="Buka Google Sheets di Drive pribadi Anda"
+                  className="tactile inline-flex items-center gap-1 rounded-full border border-pastel-sage-line bg-pastel-sage px-2.5 py-1 text-[11px] font-semibold text-pastel-sage-ink"
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400" />
+                  <span>Drive Anda</span>
+                  <MatIcon name="open_in_new" size={11} />
+                </a>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-pastel-sage-line bg-pastel-sage px-2.5 py-1 text-[11px] font-medium text-pastel-sage-ink">
+                  <span className="h-1.5 w-1.5 rounded-full bg-pastel-sage-ink" />
+                  <span>Tersinkron</span>
+                </span>
+              )}
 
               {activeTab !== 'dashboard' && (
                 <>
@@ -1008,6 +1100,32 @@ export function AppShell({ children }: AppShellProps) {
         open={quickBarOpen}
         onClose={() => setQuickBarOpen(false)}
         onOpenFullForm={() => openQuickEntry({ txType: 'EXPENSE' })}
+      />
+
+      <LifetimeWelcomeModal
+        open={lifetimeWelcomeOpen}
+        familyId={user?.family_id}
+        userEmail={user?.email}
+        familyName={user?.family_name}
+        isDriveConnected={Boolean(driveSheetUrl)}
+        hasPinConfigured={hasRegisteredPin}
+        onClose={closeLifetimeWelcome}
+        onConnectDrive={() => {
+          closeLifetimeWelcome();
+          setActiveTab('storage');
+        }}
+        onSetupPrivacy={() => {
+          closeLifetimeWelcome();
+          openPinSetup();
+        }}
+        onTryVoice={() => {
+          closeLifetimeWelcome();
+          setQuickBarOpen(true);
+        }}
+        onOpenCouple={() => {
+          closeLifetimeWelcome();
+          setActiveTab('couple');
+        }}
       />
 
       <OfflineIndicator />

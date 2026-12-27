@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { MatIcon } from '../ui/StitchGraphics';
 import { ModalPortal } from '../ui/ModalPortal';
 import { useApp } from '../../context/AppContext';
+import { MoneyText } from '../ui/MoneyText';
 
 const SUPPORT_URL = 'https://lynk.id/levelupmedia';
 
@@ -9,7 +10,7 @@ const DONATION_TIERS = [
   {
     id: 'coffee',
     label: 'Traktir Kopi',
-    amount: 'Rp 15.000',
+    amountValue: 15000,
     desc: 'Penyemangat jaga ritme update rutin',
     icon: 'local_cafe',
     tone: 'bg-pastel-butter/70 text-pastel-butter-ink border-pastel-butter-line',
@@ -17,7 +18,7 @@ const DONATION_TIERS = [
   {
     id: 'server',
     label: 'Dukung Server',
-    amount: 'Rp 35.000',
+    amountValue: 35000,
     desc: 'Bantu biaya domain & infrastruktur',
     icon: 'dns',
     tone: 'bg-pastel-sky/70 text-pastel-sky-ink border-pastel-sky-line',
@@ -25,7 +26,7 @@ const DONATION_TIERS = [
   {
     id: 'patron',
     label: 'Sahabat Sakuruma',
-    amount: 'Rp 75.000',
+    amountValue: 75000,
     desc: 'Apresiasi penuh untuk fitur keluarga baru',
     icon: 'volunteer_activism',
     tone: 'bg-pastel-sage/70 text-pastel-sage-ink border-pastel-sage-line',
@@ -57,7 +58,8 @@ export function SupportDonationCard({ compact = false }: SupportDonationCardProp
   return (
     <>
       <div
-        className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-pastel-peach-line/80 bg-gradient-to-r from-pastel-peach/40 via-surface to-pastel-butter/35 ${
+        data-testid="humble-support-donation-card"
+        className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line/80 bg-canvas/75 ${
           compact ? 'px-3.5 py-2.5' : 'px-4 py-3'
         }`}
       >
@@ -151,9 +153,10 @@ export function SupportDonationCard({ compact = false }: SupportDonationCardProp
                         <div className="truncate text-[11px] text-muted">{tier.desc}</div>
                       </div>
                     </div>
-                    <span className="shrink-0 text-xs font-extrabold text-accent tabular-nums">
-                      {tier.amount}
-                    </span>
+                    <MoneyText
+                      amount={tier.amountValue}
+                      className="shrink-0 text-xs font-extrabold text-accent"
+                    />
                   </button>
                 );
               })}

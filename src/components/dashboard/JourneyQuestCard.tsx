@@ -1,4 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { getSessionToken, isDevSandboxToken } from '../../lib/gasClient';
+import { fetchFamilyLicenseAndSyiar } from '../../lib/lifetimeAndSyiar';
+import { evaluateLifetimeAccess } from '../../lib/lifetimeGate';
 import { motion, useReducedMotion } from 'framer-motion';
 import { useApp } from '../../context/AppContext';
 import {
@@ -50,7 +53,29 @@ const QUEST_ACCENTS = [
 ] as const;
 
 export function JourneyQuestCard() {
-  const { journey, setActiveTab, claimJourneyLevelUp } = useApp();
+  const { user, journey, setActiveTab, claimJourneyLevelUp } = useApp();
+  const [isLifetime, setIsLifetime] = useState<boolean>(() => isDevSandboxToken(getSessionToken()));
+
+  useEffect(() => {
+    if (isDevSandboxToken(getSessionToken())) {
+      setIsLifetime(true);
+      return;
+    }
+    if (!user?.family_id) return;
+    let active = true;
+    void fetchFamilyLicenseAndSyiar(user.family_id).then((info) => {
+      if (!active || !info) return;
+      const evalRes = evaluateLifetimeAccess({
+        licenseTier: info.license_tier,
+        familyCreatedAt: info.family_created_at,
+        accountCreatedAt: user.created_at,
+      });
+      setIsLifetime(evalRes.isLifetime);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user?.family_id, user?.created_at]);
   const reducedMotion = Boolean(useReducedMotion());
   const [levelUpBurst, setLevelUpBurst] = useState(0);
 
@@ -338,6 +363,32 @@ export function JourneyQuestCard() {
 
         {/* TAHAP 10.1: Misi khusus fase Individu / Mandiri */}
         {journey.life_phase === 'SINGLE' && <SinglePhaseMissionsCard />}
+
+        {/* TAHAP 1.2 (v3.1.16): Jembatan konversi alami setelah milestone awal (hilang 100% saat Lifetime) */}
+        {!isLifetime && (doneCount >= 1 || journey.current_level >= 2) && (
+          <div
+            data-testid="journey-lifetime-bridge"
+            className="mt-4 flex flex-col gap-2.5 rounded-2xl border border-line/80 bg-canvas/80 p-3.5 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="min-w-0">
+              <p className="text-[11px] font-bold text-ink">
+                Ritme keuanganmu sudah mulai terbentuk dengan tenang.
+              </p>
+              <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
+                Satu lisensi Sakuruma Lifetime menemani lintas fase hidup — dari lajang, menikah,
+                hingga keluarga serumah — dengan arsip abadi di Google Drive pribadimu.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab('storage')}
+              className="tactile inline-flex min-h-[36px] shrink-0 items-center justify-center gap-1.5 rounded-full border border-accent/40 bg-surface px-3.5 text-[11px] font-bold text-accent hover:bg-accent-soft"
+            >
+              <span>Pelajari Akses Lifetime</span>
+              <MatIcon name="arrow_forward" size={14} />
+            </button>
+          </div>
+        )}
       </div>
     </section>
   );

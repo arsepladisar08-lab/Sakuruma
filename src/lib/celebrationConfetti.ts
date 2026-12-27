@@ -4,6 +4,7 @@ export type CelebrationMoment =
   | 'MARRIED_MILESTONE'
   | 'GAME_VICTORY'
   | 'FIRST_DRIVE_CONNECTED'
+  | 'LIFETIME_ACTIVATED'
   | 'ROUTINE_TX'
   | 'DAILY_CHECKIN'
   | 'INBOX_CLEARED';
@@ -14,6 +15,7 @@ const MAJOR_CELEBRATION_MOMENTS: ReadonlySet<CelebrationMoment> = new Set<Celebr
   'MARRIED_MILESTONE',
   'GAME_VICTORY',
   'FIRST_DRIVE_CONNECTED',
+  'LIFETIME_ACTIVATED',
 ]);
 
 /**
