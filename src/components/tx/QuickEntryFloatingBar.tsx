@@ -34,6 +34,7 @@ interface SpeechRecognitionInstance {
   stop: () => void;
   abort: () => void;
   onresult: ((ev: { results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
+  onspeechend?: (() => void) | null;
   onerror: ((ev: { error?: string }) => void) | null;
   onend: (() => void) | null;
 }
@@ -71,6 +72,25 @@ export function QuickEntryFloatingBar({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const finalTranscriptRef = useRef<string>('');
+  const silenceTimerRef = useRef<number | null>(null);
+  const noSpeechTimerRef = useRef<number | null>(null);
+  const stopFallbackTimerRef = useRef<number | null>(null);
+  const voiceProcessedRef = useRef<boolean>(false);
+
+  const clearVoiceTimers = () => {
+    if (silenceTimerRef.current !== null) {
+      window.clearTimeout(silenceTimerRef.current);
+      silenceTimerRef.current = null;
+    }
+    if (noSpeechTimerRef.current !== null) {
+      window.clearTimeout(noSpeechTimerRef.current);
+      noSpeechTimerRef.current = null;
+    }
+    if (stopFallbackTimerRef.current !== null) {
+      window.clearTimeout(stopFallbackTimerRef.current);
+      stopFallbackTimerRef.current = null;
+    }
+  };
 
   useEffect(() => {
     setVoiceTasteRemaining(getRemainingVoiceTasteTries(voiceScopeId));
@@ -78,11 +98,13 @@ export function QuickEntryFloatingBar({
 
   useEffect(() => {
     if (!open) {
+      clearVoiceTimers();
       try {
         recognitionRef.current?.abort();
       } catch {
         // ignore
       }
+      recognitionRef.current = null;
       setListening(false);
       setAiParsingVoice(false);
       setShowVoiceUpgradeSheet(false);
@@ -123,6 +145,7 @@ export function QuickEntryFloatingBar({
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
+      clearVoiceTimers();
     };
   }, [open, user?.family_id, user?.created_at]);
 
@@ -167,6 +190,7 @@ export function QuickEntryFloatingBar({
     setShowVoiceUpgradeSheet(false);
 
     if (listening) {
+      clearVoiceTimers();
       try {
         recognitionRef.current?.stop();
       } catch {
@@ -237,34 +261,14 @@ export function QuickEntryFloatingBar({
     rec.continuous = false;
     rec.maxAlternatives = 1;
     finalTranscriptRef.current = '';
+    voiceProcessedRef.current = false;
+    clearVoiceTimers();
     setVoiceUsedGemini(false);
 
-    rec.onresult = (ev) => {
-      let combined = '';
-      for (let i = 0; i < ev.results.length; i += 1) {
-        combined += ev.results[i][0]?.transcript || '';
-      }
-      finalTranscriptRef.current = combined.trim();
-      setLineInput(finalTranscriptRef.current);
-    };
-
-    rec.onerror = (ev) => {
-      setListening(false);
-      if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
-        showToast(
-          isEmbeddedIframe
-            ? 'Pratinjau iframe memblokir mikrofon. Buka langsung di https://sakuruma.pages.dev.'
-            : 'Izin mikrofon ditolak. Aktifkan izin Mikrofon di pengaturan situs browser lalu muat ulang halaman.',
-          'error'
-        );
-      } else if (ev.error === 'audio-capture') {
-        showToast('Mikrofon tidak dapat diakses (mungkin sedang dipakai aplikasi lain).', 'error');
-      } else if (ev.error !== 'no-speech' && ev.error !== 'aborted') {
-        showToast('Gagal menangkap suara. Coba ucapkan lebih jelas.', 'error');
-      }
-    };
-
-    rec.onend = () => {
+    const finalizeVoiceSession = () => {
+      if (voiceProcessedRef.current) return;
+      voiceProcessedRef.current = true;
+      clearVoiceTimers();
       setListening(false);
       const spoken = finalTranscriptRef.current.trim();
       if (!spoken) return;
@@ -299,11 +303,96 @@ export function QuickEntryFloatingBar({
         });
     };
 
+    const requestAutoStop = () => {
+      clearVoiceTimers();
+      try {
+        rec.stop();
+      } catch {
+        // ignore
+      }
+      // Fallback jika browser Android/HarmonyOS tidak kunjung memicu onend setelah stop()
+      stopFallbackTimerRef.current = window.setTimeout(() => {
+        try {
+          rec.abort();
+        } catch {
+          // ignore
+        }
+        finalizeVoiceSession();
+      }, 700);
+    };
+
+    const scheduleSilenceStop = (delayMs: number) => {
+      if (silenceTimerRef.current !== null) {
+        window.clearTimeout(silenceTimerRef.current);
+      }
+      silenceTimerRef.current = window.setTimeout(() => {
+        requestAutoStop();
+      }, delayMs);
+    };
+
+    rec.onresult = (ev) => {
+      if (noSpeechTimerRef.current !== null) {
+        window.clearTimeout(noSpeechTimerRef.current);
+        noSpeechTimerRef.current = null;
+      }
+      let combined = '';
+      let hasFinal = false;
+      for (let i = 0; i < ev.results.length; i += 1) {
+        const item = ev.results[i];
+        combined += item[0]?.transcript || '';
+        if (item.isFinal) hasFinal = true;
+      }
+      finalTranscriptRef.current = combined.trim();
+      setLineInput(finalTranscriptRef.current);
+
+      // Otomatis berhenti begitu user selesai berbicara (900ms jika final, 1600ms jika jeda interim)
+      if (finalTranscriptRef.current) {
+        scheduleSilenceStop(hasFinal ? 900 : 1600);
+      }
+    };
+
+    rec.onspeechend = () => {
+      if (finalTranscriptRef.current) {
+        scheduleSilenceStop(600);
+      } else {
+        requestAutoStop();
+      }
+    };
+
+    rec.onerror = (ev) => {
+      clearVoiceTimers();
+      setListening(false);
+      if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
+        showToast(
+          isEmbeddedIframe
+            ? 'Pratinjau iframe memblokir mikrofon. Buka langsung di https://sakuruma.pages.dev.'
+            : 'Izin mikrofon ditolak. Aktifkan izin Mikrofon di pengaturan situs browser lalu muat ulang halaman.',
+          'error'
+        );
+      } else if (ev.error === 'audio-capture') {
+        showToast('Mikrofon tidak dapat diakses (mungkin sedang dipakai aplikasi lain).', 'error');
+      } else if (ev.error !== 'no-speech' && ev.error !== 'aborted') {
+        showToast('Gagal menangkap suara. Coba ucapkan lebih jelas.', 'error');
+      }
+    };
+
+    rec.onend = () => {
+      finalizeVoiceSession();
+    };
+
     recognitionRef.current = rec;
     try {
       setListening(true);
       rec.start();
+      // Hentikan otomatis jika 6 detik tidak ada suara sama sekali
+      noSpeechTimerRef.current = window.setTimeout(() => {
+        if (!finalTranscriptRef.current) {
+          requestAutoStop();
+          showToast('Tidak ada suara terdeteksi. Ketuk mikrofon lalu ucapkan transaksi Anda.', 'info');
+        }
+      }, 6000);
     } catch {
+      clearVoiceTimers();
       setListening(false);
       showToast('Tidak dapat memulai mikrofon saat ini.', 'error');
     }

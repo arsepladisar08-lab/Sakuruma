@@ -286,3 +286,22 @@ test('v3.1.16 Master Blueprint: Soft-Gate editorial, De-Commercialization, Check
   assert.match(donationSrc, /humble-support-donation-card/);
   assert.match(donationSrc, /<MoneyText/);
 });
+
+test('v3.1.16 Hotfix: scroll lock & voice auto-stop terjaga (ModalPortal hanya mount saat open & silence timer aktif)', () => {
+  const welcomeSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/settings/LifetimeWelcomeModal.tsx'),
+    'utf8'
+  );
+  // Pastikan ModalPortal berada DI DALAM {open && (...)} sehingga tidak mengunci scroll saat modal tertutup
+  const openGuardIdx = welcomeSrc.indexOf('{open && (');
+  const portalIdx = welcomeSrc.indexOf('<ModalPortal>');
+  assert.ok(openGuardIdx > -1 && portalIdx > openGuardIdx, 'ModalPortal wajib berada di dalam guard {open && (...)}');
+
+  const quickBarSrc = fs.readFileSync(
+    path.join(ROOT, 'src/components/tx/QuickEntryFloatingBar.tsx'),
+    'utf8'
+  );
+  assert.match(quickBarSrc, /silenceTimerRef/);
+  assert.match(quickBarSrc, /onspeechend/);
+  assert.match(quickBarSrc, /requestAutoStop/);
+});

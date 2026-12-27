@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { ModalPortal, useBodyScrollLock } from '../ui/ModalPortal';
+import { ModalPortal } from '../ui/ModalPortal';
 import { MicroCelebrationBurst } from '../ui/MicroCelebration';
 import { MatIcon } from '../ui/StitchGraphics';
 import { EASE_PREMIUM, SPRING_SNAPPY } from '../ui/MotionPrimitives';
@@ -123,7 +123,6 @@ export function LifetimeWelcomeModal({
   onTryVoice,
   onOpenCouple,
 }: LifetimeWelcomeModalProps) {
-  useBodyScrollLock(open);
   const reducedMotion = useReducedMotion();
   const [celebrateKey, setCelebrateKey] = useState(0);
   const [checklist, setChecklist] = useState<LifetimeChecklistState>(() =>
@@ -152,9 +151,9 @@ export function LifetimeWelcomeModal({
   };
 
   return (
-    <ModalPortal>
-      <AnimatePresence>
-        {open && (
+    <AnimatePresence>
+      {open && (
+        <ModalPortal>
           <div
             role="dialog"
             aria-modal="true"
@@ -336,8 +335,8 @@ export function LifetimeWelcomeModal({
               </div>
             </motion.div>
           </div>
-        )}
-      </AnimatePresence>
-    </ModalPortal>
+        </ModalPortal>
+      )}
+    </AnimatePresence>
   );
 }
