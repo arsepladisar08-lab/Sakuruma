@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { getGoalCoverTheme } from '../components/dashboard/EditorialGoalCovers';
+import { evaluateLifetimeAccess } from './lifetimeGate';
+import { normalizeSpokenIdr } from './geminiVoiceParser';
 
 const ROOT = process.cwd();
 
@@ -88,4 +90,58 @@ test('v3.1.13: TransactionsPage dan FinanceCharts memakai satu strip ringkasan &
   assert.match(tx, /showFlowChart && \(/);
   assert.match(charts, /preserveAspectRatio="xMidYMid meet"/);
   assert.match(charts, /max-w-\[760px\]/);
+});
+
+test('v3.1.14: Paket Berbayar mengunci Google Drive Otomatis & Catat Suara Gemini AI untuk user gratis', () => {
+  const freeAccess = evaluateLifetimeAccess({ licenseTier: 'FREE', now: new Date('2026-12-27T00:00:00Z') });
+  assert.equal(freeAccess.canUseAutoDriveConnect, false);
+  assert.equal(freeAccess.canUseVoiceQuickEntry, false);
+
+  const paidAccess = evaluateLifetimeAccess({ licenseTier: 'LIFETIME_SERUMAH', now: new Date('2026-12-27T00:00:00Z') });
+  assert.equal(paidAccess.canUseAutoDriveConnect, true);
+  assert.equal(paidAccess.canUseVoiceQuickEntry, true);
+
+  const storageSrc = fs.readFileSync(path.join(ROOT, 'src/pages/StorageAndAccessPage.tsx'), 'utf8');
+  assert.match(storageSrc, /canUseAutoDrive/);
+  assert.match(storageSrc, /PAKET BERBAYAR/);
+});
+
+test('v3.1.14: CORS Edge Function mendukung Preview Google AI Studio & webhook Lynk.id tersedia', () => {
+  const cryptoSrc = fs.readFileSync(path.join(ROOT, 'supabase/functions/_shared/crypto.ts'), 'utf8');
+  assert.match(cryptoSrc, /sakuruma\.pages\.dev/);
+  assert.match(cryptoSrc, /usercontent\\\.goog/);
+  assert.match(cryptoSrc, /aistudio\\\.google\\\.com/);
+
+  const webhookPath = path.join(ROOT, 'supabase/functions/lynk-webhook/index.ts');
+  assert.equal(fs.existsSync(webhookPath), true);
+  const webhookSrc = fs.readFileSync(webhookPath, 'utf8');
+  assert.match(webhookSrc, /activate_lifetime_license_by_email/);
+
+  const migrationPath = path.join(ROOT, 'supabase/migrations/20261227_lynk_auto_license.sql');
+  assert.equal(fs.existsSync(migrationPath), true);
+
+  const guidePath = path.join(ROOT, 'docs/PANDUAN-OTOMATISASI-LYNKID.md');
+  assert.equal(fs.existsSync(guidePath), true);
+});
+
+test('v3.1.14: Touch FAB, Anti-Klik-Kanan, Sidebar Expand di kanan logo, dan Speech-to-Text Gemini AI terpasang', () => {
+  const fabSrc = fs.readFileSync(path.join(ROOT, 'src/components/layout/DesktopQuickFab.tsx'), 'utf8');
+  assert.match(fabSrc, /touch-none/);
+  assert.match(fabSrc, /setPointerCapture/);
+
+  const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+  assert.match(appSrc, /useDisableContextMenu/);
+
+  const cssSrc = fs.readFileSync(path.join(ROOT, 'src/index.css'), 'utf8');
+  assert.match(cssSrc, /-webkit-touch-callout:\s*none/);
+
+  const shellSrc = fs.readFileSync(path.join(ROOT, 'src/components/layout/AppShell.tsx'), 'utf8');
+  assert.match(shellSrc, /absolute -right-5 top-1\/2/);
+
+  const quickBarSrc = fs.readFileSync(path.join(ROOT, 'src/components/tx/QuickEntryFloatingBar.tsx'), 'utf8');
+  assert.match(quickBarSrc, /parseVoiceTranscriptWithGemini/);
+  assert.match(quickBarSrc, /canUseVoiceQuickEntry/);
+
+  assert.equal(normalizeSpokenIdr('beli kopi 25 ribu'), 'beli kopi 25rb');
+  assert.equal(normalizeSpokenIdr('bayar listrik 1,5 juta'), 'bayar listrik 1,5jt');
 });

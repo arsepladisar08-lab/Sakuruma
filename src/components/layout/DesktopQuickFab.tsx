@@ -5,7 +5,7 @@ import { MatIcon } from '../ui/StitchGraphics';
 import { SPRING_SNAPPY } from '../ui/MotionPrimitives';
 
 /**
- * Halaman-halaman desktop tempat tombol FAB Catat/Kilat tampil melayang.
+ * Halaman-halaman desktop/tablet tempat tombol FAB Catat/Kilat tampil melayang.
  * Sengaja disembunyikan di halaman administratif/pengaturan (settings, storage, family)
  * agar tidak mengganggu formulir konfigurasi.
  */
@@ -24,6 +24,7 @@ export const DESKTOP_FAB_VISIBLE_TABS: ReadonlySet<NavTab> = new Set<NavTab>([
 const HOLD_DURATION_MS = 460;
 const RING_RADIUS = 30;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+const TOUCH_MOVE_TOLERANCE_PX = 16;
 
 interface DesktopQuickFabProps {
   activeTab: NavTab;
@@ -32,9 +33,11 @@ interface DesktopQuickFabProps {
 }
 
 /**
- * v3.1.13 — Desktop Floating Action Button (pojok kanan bawah bulat melayang):
- * - Klik singkat  -> Catat Transaksi (form lengkap)
- * - Tahan (460ms) -> Catat Kilat 1-Baris (dengan animasi cincin pengisi emas & denyut petir)
+ * v3.1.14 — Desktop & Tablet Floating Action Button (pojok kanan bawah bulat melayang):
+ * - Klik / tap singkat -> Catat Transaksi (form lengkap)
+ * - Tahan (460ms)      -> Catat Kilat 1-Baris (dengan animasi cincin pengisi emas & denyut petir)
+ * Diperbaiki tuntas untuk layar sentuh (tablet & desktop touch screen) dengan `touch-none`,
+ * pointer capture, dan toleransi gerak jari agar tap tidak pernah dibatalkan browser.
  */
 export function DesktopQuickFab({
   activeTab,
@@ -50,6 +53,10 @@ export function DesktopQuickFab({
 
   const holdTimerRef = useRef<number | null>(null);
   const holdTriggeredRef = useRef(false);
+  const pointerActiveRef = useRef(false);
+  const activePointerIdRef = useRef<number | null>(null);
+  const startPosRef = useRef<{ x: number; y: number } | null>(null);
+  const lastActionAtRef = useRef<number>(0);
 
   const cancelHold = useCallback(() => {
     if (holdTimerRef.current !== null) {
@@ -59,6 +66,13 @@ export function DesktopQuickFab({
     setHolding(false);
   }, []);
 
+  const resetPointerState = useCallback(() => {
+    cancelHold();
+    pointerActiveRef.current = false;
+    activePointerIdRef.current = null;
+    startPosRef.current = null;
+  }, [cancelHold]);
+
   useEffect(() => {
     return () => {
       if (holdTimerRef.current !== null) {
@@ -67,27 +81,78 @@ export function DesktopQuickFab({
     };
   }, []);
 
+  const triggerTransactionSafely = useCallback(() => {
+    const now = Date.now();
+    if (now - lastActionAtRef.current < 260) return;
+    lastActionAtRef.current = now;
+    onOpenTransaction();
+  }, [onOpenTransaction]);
+
   const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
-    if (e.button !== 0) return;
+    // Mouse hanya menerima tombol utama (kiri); touch & pen selalu diterima
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (pointerActiveRef.current) return;
+
+    pointerActiveRef.current = true;
+    activePointerIdRef.current = e.pointerId;
+    startPosRef.current = { x: e.clientX, y: e.clientY };
     holdTriggeredRef.current = false;
     setHolding(true);
+
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore if browser disallows capture
+    }
+
     holdTimerRef.current = window.setTimeout(() => {
       holdTriggeredRef.current = true;
       holdTimerRef.current = null;
       setHolding(false);
       setFlashBurst(true);
+      lastActionAtRef.current = Date.now();
       window.setTimeout(() => setFlashBurst(false), 520);
       onOpenQuickBar();
     }, HOLD_DURATION_MS);
   };
 
-  const handlePointerUp = () => {
+  const handlePointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!pointerActiveRef.current || activePointerIdRef.current !== e.pointerId) return;
+    if (!startPosRef.current) return;
+    const dx = e.clientX - startPosRef.current.x;
+    const dy = e.clientY - startPosRef.current.y;
+    if (Math.hypot(dx, dy) > TOUCH_MOVE_TOLERANCE_PX) {
+      resetPointerState();
+    }
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!pointerActiveRef.current || activePointerIdRef.current !== e.pointerId) return;
     const wasHoldTriggered = holdTriggeredRef.current;
-    cancelHold();
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+    resetPointerState();
     if (!wasHoldTriggered) {
-      onOpenTransaction();
+      triggerTransactionSafely();
     }
     holdTriggeredRef.current = false;
+  };
+
+  const handlePointerCancel = () => {
+    resetPointerState();
+    holdTriggeredRef.current = false;
+  };
+
+  const handleClickFallback = (e: React.MouseEvent<HTMLButtonElement>) => {
+    // Fallback untuk synthetic click / assistive tech yang tidak mengirim pointer events
+    if (e.detail === 0 || Date.now() - lastActionAtRef.current > 350) {
+      triggerTransactionSafely();
+    }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
@@ -96,7 +161,7 @@ export function DesktopQuickFab({
       if (e.shiftKey) {
         onOpenQuickBar();
       } else {
-        onOpenTransaction();
+        triggerTransactionSafely();
       }
     }
   };
@@ -128,7 +193,7 @@ export function DesktopQuickFab({
               >
                 {holding ? (
                   <div className="flex items-center gap-2 text-xs font-bold">
-                    <MatIcon name="bolt" size={16} filled className="text-[#E7B354] animate-pulse" />
+                    <MatIcon name="bolt" size={16} filled className="animate-pulse text-[#E7B354]" />
                     <span>Tahan untuk Catat Kilat...</span>
                   </div>
                 ) : (
@@ -154,7 +219,6 @@ export function DesktopQuickFab({
 
           {/* Circular Floating Button with SVG Hold-to-Charge Ring */}
           <div className="relative flex h-16 w-16 items-center justify-center">
-            {/* Ambient Pulse Glow when Holding or Flash Burst */}
             <AnimatePresence>
               {(holding || flashBurst) && !reducedMotion && (
                 <motion.span
@@ -172,7 +236,6 @@ export function DesktopQuickFab({
               )}
             </AnimatePresence>
 
-            {/* Circular Progress Ring SVG during Hold */}
             <svg
               aria-hidden="true"
               width="66"
@@ -213,14 +276,17 @@ export function DesktopQuickFab({
             <motion.button
               type="button"
               data-tour="quick-entry-desktop"
-              onPointerEnter={() => setHovered(true)}
-              onPointerLeave={() => {
-                setHovered(false);
-                cancelHold();
+              onPointerEnter={(e) => {
+                if (e.pointerType === 'mouse') setHovered(true);
+              }}
+              onPointerLeave={(e) => {
+                if (e.pointerType === 'mouse') setHovered(false);
               }}
               onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
-              onPointerCancel={cancelHold}
+              onPointerCancel={handlePointerCancel}
+              onClick={handleClickFallback}
               onContextMenu={(e) => e.preventDefault()}
               onKeyDown={handleKeyDown}
               whileHover={reducedMotion ? undefined : { scale: 1.06 }}
@@ -234,7 +300,7 @@ export function DesktopQuickFab({
               transition={SPRING_SNAPPY}
               aria-label="Catat Transaksi (klik) atau Catat Kilat (tahan)"
               title="Klik: Catat Transaksi · Tahan: Catat Kilat (Ctrl+K)"
-              className={`relative flex h-14 w-14 select-none items-center justify-center rounded-full border-2 border-surface text-accent-on shadow-[0_14px_32px_rgba(174,66,31,0.38)] transition-colors focus:outline-none focus-visible:ring-4 focus-visible:ring-accent/40 ${
+              className={`touch-none relative flex h-14 w-14 select-none items-center justify-center rounded-full border-2 border-surface text-accent-on shadow-[0_14px_32px_rgba(174,66,31,0.38)] transition-colors focus:outline-none focus-visible:ring-4 focus-visible:ring-accent/40 ${
                 holding
                   ? 'bg-[#221F1D] text-[#E7B354]'
                   : 'bg-accent hover:brightness-105'
@@ -256,7 +322,6 @@ export function DesktopQuickFab({
                 <MatIcon name={holding ? 'bolt' : 'add'} size={26} filled={holding} />
               </motion.span>
 
-              {/* Subtle Golden Lightning Corner Pill */}
               <span
                 aria-hidden="true"
                 className={`absolute -right-0.5 -top-0.5 inline-flex h-5 w-5 items-center justify-center rounded-full border-2 border-surface shadow-xs transition-transform ${

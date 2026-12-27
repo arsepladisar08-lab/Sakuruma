@@ -6,6 +6,7 @@ import { VersionUpdateBanner } from './components/pwa/VersionUpdateBanner';
 import { EASE_PREMIUM } from './components/ui/MotionPrimitives';
 import { extractInviteCodeFromSearch, savePendingInviteCode } from './lib/inviteLink';
 import { captureReferralFromUrl } from './lib/lifetimeAndSyiar';
+import { useDisableContextMenu } from './lib/uxSecurityGuard';
 import { isTabHiddenByLifePhase } from './lib/journeyStore';
 
 // TAHAP 8A.1: Lazy-load halaman berat & modal sekunder agar bundel utama tetap ramping di seluler
@@ -215,6 +216,7 @@ function SakurumaRouter() {
 }
 
 export default function App() {
+  useDisableContextMenu();
   return (
     <MotionConfig reducedMotion="user">
       <AppProvider>

@@ -16,6 +16,8 @@ import { AdminGameTopicsPanel } from '../components/security/AdminGameTopicsPane
 import { SuperAdminLicensePanel } from '../components/security/SuperAdminLicensePanel';
 import { SmartIntegrationsCard } from '../components/integrations/SmartIntegrationsCard';
 import { LifePhaseAndLifetimePanel } from '../components/settings/LifePhaseAndLifetimePanel';
+import { fetchFamilyLicenseAndSyiar, getLifetimeCheckoutUrl } from '../lib/lifetimeAndSyiar';
+import { evaluateLifetimeAccess } from '../lib/lifetimeGate';
 import { DriveMemoryMigrationCard } from '../components/storage/DriveMemoryMigrationCard';
 import { DataLocationDiagramCard } from '../components/storage/DataLocationDiagramCard';
 import { PrivacyFeatureSwitchesCard } from '../components/storage/PrivacyFeatureSwitchesCard';
@@ -81,6 +83,27 @@ export default function StorageAndAccessPage() {
   const [copiedLink, setCopiedLink] = useState(false);
   const [driveStatus, setDriveStatus] = useState<DriveConnectionStatus>({ connected: false });
   const [connectingDrive, setConnectingDrive] = useState(false);
+  const [canUseAutoDrive, setCanUseAutoDrive] = useState<boolean>(() => isDevSandboxToken(getSessionToken()));
+  useEffect(() => {
+    if (isDevSandboxToken(getSessionToken())) {
+      setCanUseAutoDrive(true);
+      return;
+    }
+    if (!user?.family_id) return;
+    let active = true;
+    void fetchFamilyLicenseAndSyiar(user.family_id).then((info) => {
+      if (!active || !info) return;
+      const evalRes = evaluateLifetimeAccess({
+        licenseTier: info.license_tier,
+        familyCreatedAt: info.family_created_at,
+        accountCreatedAt: user.created_at,
+      });
+      setCanUseAutoDrive(evalRes.canUseAutoDriveConnect);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user?.family_id, user?.created_at]);
   const [migrateTrialToDrive, setMigrateTrialToDrive] = useState(true);
 
   const loadTrial = useCallback(async () => {
@@ -496,8 +519,9 @@ export default function StorageAndAccessPage() {
         <section className="card-surface flex flex-col gap-4 rounded-2xl border border-accent/35 bg-surface p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-bold text-accent">
-                DIREKOMENDASIKAN · 1-KLIK
+              <span className="inline-flex items-center gap-1 rounded-full bg-pastel-butter px-2.5 py-0.5 text-[11px] font-extrabold text-pastel-butter-ink">
+                <MatIcon name="workspace_premium" size={13} filled />
+                <span>PAKET BERBAYAR · 1-KLIK OTOMATIS</span>
               </span>
               <h2 className="mt-1.5 flex items-center gap-2 text-base font-bold text-ink">
                 <MatIcon name="add_to_drive" size={20} className="text-accent" />
@@ -565,27 +589,53 @@ export default function StorageAndAccessPage() {
                   </span>
                 </label>
               )}
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  disabled={connectingDrive}
-                  onClick={() => void handleStartDriveOAuth()}
-                  className="tactile inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-accent px-5 text-sm font-semibold text-accent-on shadow-sm hover:opacity-95 disabled:opacity-50"
-                >
-                  <MatIcon name="add_to_drive" size={18} />
-                  <span>
-                    {connectingDrive ? 'Mengarahkan ke Google...' : 'Hubungkan Google Drive (1-Klik)'}
-                  </span>
-                </button>
-                <a
-                  href="/privacy.html"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-xs font-semibold text-muted hover:text-accent hover:underline"
-                >
-                  Pelajari Privasi Scope drive.file
-                </a>
-              </div>
+              {canUseAutoDrive ? (
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    disabled={connectingDrive}
+                    onClick={() => void handleStartDriveOAuth()}
+                    className="tactile inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-accent px-5 text-sm font-semibold text-accent-on shadow-sm hover:opacity-95 disabled:opacity-50"
+                  >
+                    <MatIcon name="add_to_drive" size={18} />
+                    <span>
+                      {connectingDrive ? 'Mengarahkan ke Google...' : 'Hubungkan Google Drive (1-Klik)'}
+                    </span>
+                  </button>
+                  <a
+                    href="/privacy.html"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs font-semibold text-muted hover:text-accent hover:underline"
+                  >
+                    Pelajari Privasi Scope drive.file
+                  </a>
+                </div>
+              ) : (
+                <div className="rounded-2xl border border-pastel-butter-line bg-pastel-butter/40 p-4">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="space-y-1">
+                      <p className="text-xs font-extrabold text-ink">
+                        Fitur Koneksi Google Drive Otomatis (1-Klik) khusus Paket Berbayar
+                      </p>
+                      <p className="text-[11px] leading-relaxed text-muted">
+                        Upgrade sekali bayar untuk menghubungkan Google Drive otomatis tanpa salin kode,
+                        membuka Catat Suara AI Gemini, 30× scan struk AI/hari, &amp; Cetak Laporan A4.
+                        (Jalur hubungkan Google Sheets manual di bawah tetap gratis selamanya.)
+                      </p>
+                    </div>
+                    <a
+                      href={getLifetimeCheckoutUrl()}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="tactile inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-bold text-accent-on shadow-sm hover:opacity-95"
+                    >
+                      <MatIcon name="workspace_premium" size={16} filled />
+                      <span>Upgrade di Lynk.id</span>
+                    </a>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </section>

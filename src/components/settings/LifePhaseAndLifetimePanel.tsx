@@ -41,6 +41,21 @@ export function LifePhaseAndLifetimePanel() {
   const [licenseInput, setLicenseInput] = useState('');
   const [redeeming, setRedeeming] = useState(false);
   const [copiedSyiar, setCopiedSyiar] = useState(false);
+  const [customAffiliateUrl, setCustomAffiliateUrl] = useState<string>(() => {
+    try {
+      return window.localStorage.getItem('sakuruma_lynk_affiliate_url_v1') || '';
+    } catch {
+      return '';
+    }
+  });
+  const saveAffiliateUrl = (val: string) => {
+    setCustomAffiliateUrl(val);
+    try {
+      window.localStorage.setItem('sakuruma_lynk_affiliate_url_v1', val.trim());
+    } catch {
+      // ignore
+    }
+  };
   const [pendingMarriedPhase, setPendingMarriedPhase] = useState<LifePhase | null>(null);
   const [marriedBurst, setMarriedBurst] = useState(0);
 
@@ -268,9 +283,10 @@ export function LifePhaseAndLifetimePanel() {
               </div>
               <div className="mt-1 text-lg font-bold text-ink">Akses Selamanya · Maks 5 Anggota</div>
               <ul className="mt-2.5 space-y-1.5 text-xs text-muted">
-                <li>• Scan struk AI hingga {LIFETIME_DAILY_SCAN_LIMIT}×/hari per anggota</li>
-                <li>• Cetak / simpan PDF Laporan Bulanan Siap Cetak A4</li>
-                <li>• 1 lisensi untuk seluruh keluarga serumah &amp; dukung aplikasi bebas iklan</li>
+                <li>• <strong>Hubungkan Google Drive Otomatis (1-Klik)</strong> tanpa salin kode</li>
+                <li>• <strong>Catat Cepat Suara (Speech-to-Text + Gemini AI)</strong></li>
+                <li>• Scan struk AI hingga {LIFETIME_DAILY_SCAN_LIMIT}×/hari &amp; Cetak Laporan A4</li>
+                <li>• 1 lisensi untuk seluruh keluarga serumah (maks 5 anggota)</li>
               </ul>
               <a
                 href={getLifetimeCheckoutUrl()}
@@ -311,15 +327,15 @@ export function LifePhaseAndLifetimePanel() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider text-accent">
-              Berbagi Kebaikan · Syiar &amp; Jariyah
+              Berbagi Kebaikan · Program Affiliate Lynk.id
             </p>
             <h2 className="mt-0.5 text-lg font-bold tracking-tight text-ink">
-              Ajak Sahabat Menata Rezeki Lebih Tenang
+              Bagikan Sakuruma &amp; Dapatkan Komisi Langsung di Lynk.id
             </h2>
             <p className="mt-1 max-w-xl text-xs leading-relaxed text-muted">
-              Setiap sahabat atau pasangan muda yang terbantu lewat tautanmu tercatat otomatis
-              (1 tingkat, transparan, bebas skema berjenjang). Saat mereka memutuskan membeli akses
-              Lifetime, Sakuruma menyisihkan apresiasi khusus untukmu.
+              Program Berbagi Kebaikan kini mengikuti aturan resmi <strong>Lynk.id Affiliate</strong>.
+              Daftar gratis sebagai affiliator produk digital Sakuruma di Lynk.id, bagikan tautan
+              afiliasimu, dan terima komisi otomatis langsung di dashboard Lynk.id setiap ada pembelian.
             </p>
           </div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-pastel-sage/75 px-3 py-1 text-xs font-semibold text-pastel-sage-ink">
@@ -358,9 +374,48 @@ export function LifePhaseAndLifetimePanel() {
           </div>
         </div>
 
-        <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+        {/* Kotak Aktivasi Affiliate Lynk.id */}
+        <div className="mt-4 rounded-2xl border border-pastel-peach-line bg-gradient-to-br from-pastel-peach/45 via-surface to-pastel-butter/35 p-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-ink">
+                <MatIcon name="storefront" size={16} className="text-accent" />
+                <span>Komisi Otomatis via Lynk.id Affiliate</span>
+              </div>
+              <p className="text-[11px] leading-relaxed text-muted">
+                1) Buka produk Sakuruma di Lynk.id · 2) Aktifkan &amp; salin link Affiliate Anda ·
+                3) Tempel di kolom bawah agar tombol WhatsApp &amp; Starter Kit memakai link komisi Anda.
+              </p>
+            </div>
+            <a
+              href={getLifetimeCheckoutUrl()}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="tactile inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-bold text-accent-on shadow-xs hover:opacity-95"
+            >
+              <MatIcon name="open_in_new" size={15} />
+              <span>Ambil Link Affiliate Lynk.id</span>
+            </a>
+          </div>
+
+          <div className="mt-3 flex flex-col gap-1.5">
+            <label htmlFor="lynk-affiliate-input" className="text-[11px] font-bold text-ink">
+              Tautan Affiliate Lynk.id Anda (opsional)
+            </label>
+            <input
+              id="lynk-affiliate-input"
+              type="url"
+              value={customAffiliateUrl}
+              onChange={(e) => saveAffiliateUrl(e.target.value)}
+              placeholder="Contoh: https://lynk.id/levelupmedia/sakuruma?ref=namaanda"
+              className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-xs text-ink placeholder:text-muted/60 focus:border-accent"
+            />
+          </div>
+        </div>
+
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row">
           <div className="flex h-11 flex-1 items-center justify-between gap-2 rounded-xl border border-line bg-canvas px-3.5">
-            <span className="truncate font-mono text-xs text-ink">{shareUrl}</span>
+            <span className="truncate font-mono text-xs text-ink">{customAffiliateUrl.trim() || shareUrl}</span>
             <button
               type="button"
               onClick={() => void handleCopySyiar()}

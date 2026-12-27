@@ -1,6 +1,7 @@
 // Shared AES-256-GCM encryption, HMAC OAuth state signing, strict CORS allowlist & Google OAuth helpers for Supabase Edge Functions (Deno)
 
 const DEFAULT_ALLOWED_ORIGINS = [
+  'https://sakuruma.pages.dev',
   'https://sakuruma.levelupmedia.workers.dev',
   'http://localhost:5173',
   'http://localhost:4173',
@@ -12,6 +13,11 @@ const SAFE_DYNAMIC_ORIGIN_PATTERNS = [
   /^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)?\.levelupmedia\.workers\.dev$/i,
   /^https:\/\/[a-z0-9-]+\.sakuruma[a-z0-9-]*\.pages\.dev$/i,
   /^https:\/\/sakuruma[a-z0-9-]*\.pages\.dev$/i,
+  // Google AI Studio App Preview & Cloud IDE preview sandboxes
+  /^https:\/\/[a-z0-9.-]+\.scf\.usercontent\.goog$/i,
+  /^https:\/\/[a-z0-9.-]+\.usercontent\.goog$/i,
+  /^https:\/\/(?:[a-z0-9-]+\.)?aistudio\.google\.com$/i,
+  /^https:\/\/[a-z0-9.-]+\.webcontainer\.io$/i,
   /^http:\/\/(?:localhost|127\.0\.0\.1):\d+$/i,
 ];
 

@@ -541,3 +541,13 @@ body:has([role="dialog"]) {
   overflow: hidden !important;
   overscroll-behavior: none;
 }
+
+/* v3.1.14 — Nonaktifkan callout long-press sistem pada browser & PWA (tetap izinkan input teks) */
+body {
+  -webkit-touch-callout: none;
+}
+input, textarea, [contenteditable="true"] {
+  -webkit-touch-callout: default;
+  user-select: text;
+  -webkit-user-select: text;
+}

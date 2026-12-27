@@ -51,6 +51,10 @@ export interface LifetimeAccessEvaluation {
   restrictionStartAt: string;
   dailyScanLimit: number;
   canPrintA4Report: boolean;
+  /** Hubungkan Google Drive Otomatis (1-Klik OAuth) khusus Paket Berbayar */
+  canUseAutoDriveConnect: boolean;
+  /** Catat Cepat Suara (Speech-to-Text + Gemini AI) khusus Paket Berbayar */
+  canUseVoiceQuickEntry: boolean;
   effectiveTier: 'LIFETIME' | 'GRACE_PERIOD' | 'FREE';
   tierLabel: string;
   graceBannerText: string | null;
@@ -97,6 +101,8 @@ export function evaluateLifetimeAccess(
       restrictionStartAt,
       dailyScanLimit: lifetimeScanLimit,
       canPrintA4Report: true,
+      canUseAutoDriveConnect: true,
+      canUseVoiceQuickEntry: true,
       effectiveTier: 'LIFETIME',
       tierLabel: tier === 'LIFETIME_FOUNDER' ? 'Sakuruma Lifetime Founder' : 'Sakuruma Serumah Lifetime',
       graceBannerText: null,
@@ -130,6 +136,8 @@ export function evaluateLifetimeAccess(
       restrictionStartAt,
       dailyScanLimit: lifetimeScanLimit,
       canPrintA4Report: true,
+      canUseAutoDriveConnect: false,
+      canUseVoiceQuickEntry: false,
       effectiveTier: 'GRACE_PERIOD',
       tierLabel: `Sakuruma Dasar · Masa Transisi (${graceDaysRemaining} hari tersisa)`,
       graceBannerText: `Masa transisi ramah (${graceDaysRemaining} hari lagi): Anda masih menikmati ${lifetimeScanLimit} scan struk AI/hari & Cetak Laporan A4 penuh. Setelahnya, pencatatan inti, dompet, anggaran, dan Uang Aman tetap gratis selamanya.`,
@@ -146,6 +154,8 @@ export function evaluateLifetimeAccess(
     restrictionStartAt,
     dailyScanLimit: freeScanLimit,
     canPrintA4Report: false,
+    canUseAutoDriveConnect: false,
+    canUseVoiceQuickEntry: false,
     effectiveTier: 'FREE',
     tierLabel: 'Sakuruma Dasar (Gratis Selamanya)',
     graceBannerText: null,

@@ -1,12 +1,12 @@
 {
-  "version": "3.1.12",
-  "releasedAt": "2026-12-26T11:50:00+07:00",
-  "title": "Sakuruma v3.1.12 — Plus Jakarta Sans Penuh, Modal Portal Anti-Scroll, Stack Swipe & Navbar Kalender",
+  "version": "3.1.14",
+  "releasedAt": "2026-12-27T08:00:00+07:00",
+  "title": "Sakuruma v3.1.14 — Google Drive Otomatis Berbayar, Lynk.id Affiliate & Auto-Lisensi, Catat Suara Gemini AI, & Perbaikan Touch FAB",
   "highlights": [
-    "Tipografi kembali penuh ke Plus Jakarta Sans di seluruh halaman dan navigasi.",
-    "Seluruh modal kini otomatis di tengah layar dengan background terkunci (ModalPortal + ref-counted scroll lock) untuk desktop dan mobile.",
-    "Animasi Stack Swipe interaktif pada Kartu Hero Ringkasan dan Kartu Target Tabungan di Beranda.",
-    "Tombol Kalender disematkan di navbar bawah mobile, dan logo Sakuruma di bagian atas menjadi shortcut cepat ke Beranda.",
-    "Strip ringkasan tunggal dan frame grafik halaman Transaksi diproporsionalkan untuk desktop dan mobile."
+    "Hubungkan Akun Google & Google Drive Otomatis (1-Klik) kini termasuk Paket Berbayar; koneksi Google Sheets manual tetap gratis selamanya.",
+    "Berbagi Kebaikan kini menggunakan Program Affiliate Lynk.id resmi dengan otomatisasi aktivasi paket berbayar berdasarkan email pembelian.",
+    "Fitur Catat Cepat Suara (Speech-to-Text + Gemini AI) hadir di bilah pencatatan cepat khusus pengguna Paket Berbayar.",
+    "Perbaikan tombol Catat Transaksi mengambang di tablet & desktop layar sentuh, tombol buka sidebar di samping kanan logo, serta proteksi anti klik kanan di browser & PWA.",
+    "Perbaikan CORS Edge Function agar koneksi Google Drive & Gemini AI lancar di Preview Google AI Studio maupun domain sakuruma.pages.dev."
   ]
 }

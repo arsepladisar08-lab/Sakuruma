@@ -153,6 +153,11 @@ async function invokeDriveEdgeFunction<T = Record<string, unknown>>(
     };
   } catch {
     const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    const host = typeof window !== 'undefined' ? window.location.hostname.toLowerCase() : '';
+    const isAiStudioPreview =
+      host.endsWith('.usercontent.goog') ||
+      host.includes('aistudio.google.com') ||
+      host.endsWith('.webcontainer.io');
     return {
       ok: false,
       status: 0,
@@ -160,6 +165,8 @@ async function invokeDriveEdgeFunction<T = Record<string, unknown>>(
       isNetworkError: true,
       errorMessage: offline
         ? 'Perangkat sedang offline. Sambungkan internet lalu coba lagi.'
+        : isAiStudioPreview
+        ? `Preview AI Studio (${host}) diblokir CORS atau jaringan sandbox saat menghubungi ${functionName}. Deploy ulang Edge Function terbaru di Supabase (CORS *.usercontent.goog sudah ditambahkan di v3.1.14) atau uji langsung di https://sakuruma.pages.dev.`
         : `Tidak dapat menjangkau Edge Function ${functionName}. Pastikan fungsi sudah di-deploy ulang di Supabase dan koneksi internet stabil.`,
     };
   }

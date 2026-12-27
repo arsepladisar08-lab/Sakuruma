@@ -1,14 +1,14 @@
 // Sakuruma Version & Update Detection System (Dual-Layer: version.json + Service Worker)
 
-export const CURRENT_APP_VERSION = '3.1.13';
+export const CURRENT_APP_VERSION = '3.1.14';
 export const CURRENT_RELEASE_TITLE =
-  'Sakuruma v3.1.13 — Domain sakuruma.pages.dev, Desktop FAB Klik/Tahan, Papan Misi Petualangan & Kalender Stack Swipe';
+  'Sakuruma v3.1.14 — Google Drive Otomatis Berbayar, Lynk.id Affiliate & Auto-Lisensi, Catat Suara Gemini AI, & Perbaikan Touch FAB';
 export const CURRENT_RELEASE_HIGHLIGHTS: string[] = [
-  'Tipografi kembali penuh ke Plus Jakarta Sans di seluruh halaman dan navigasi untuk tampilan yang tajam dan konsisten.',
-  'Perbaikan menyeluruh seluruh modal via ModalPortal: posisi otomatis di tengah layar dan latar belakang terkunci (tidak ikut ter-scroll) di desktop maupun mobile.',
-  'Animasi tumpukan geser (Stack Swipe) interaktif untuk Kartu Hero Ringkasan dan Kartu Target Tabungan di Beranda.',
-  'Tombol Kalender kini hadir langsung di navbar bawah mobile, dan logo Sakuruma di atas menjadi shortcut cepat menuju Beranda.',
-  'Penyempurnaan halaman Transaksi dengan satu strip ringkasan proporsional dan frame grafik arus kas yang seimbang di desktop & mobile.',
+  'Hubungkan Akun Google & Google Drive Otomatis (1-Klik) kini termasuk Paket Berbayar; koneksi Google Sheets manual tetap gratis selamanya.',
+  'Berbagi Kebaikan kini menggunakan Program Affiliate Lynk.id resmi dengan otomatisasi aktivasi paket berbayar berdasarkan email pembelian.',
+  'Fitur Catat Cepat Suara (Speech-to-Text + Gemini AI) hadir di bilah pencatatan cepat khusus pengguna Paket Berbayar.',
+  'Perbaikan menyeluruh tombol Catat Transaksi mengambang di tablet & desktop layar sentuh, pemindahan tombol buka sidebar ke kanan logo, serta proteksi anti klik kanan di browser & PWA.',
+  'Perbaikan CORS Edge Function agar koneksi Google Drive & Gemini AI berjalan mulus di Preview Google AI Studio maupun domain sakuruma.pages.dev.',
 ];
 
 export interface RemoteVersionManifest {

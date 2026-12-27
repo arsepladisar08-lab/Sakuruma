@@ -276,8 +276,12 @@ export function AppShell({ children }: AppShellProps) {
         }`}
       >
         <div className="flex flex-col gap-6">
-          {/* Brand Header (Logo & Nama = Shortcut Beranda) */}
-          <div className={`flex items-center gap-2 pt-1 ${sidebarCollapsed ? 'flex-col justify-center' : 'justify-between px-1'}`}>
+          {/* Brand Header (Logo & Nama = Shortcut Beranda; tombol expand menempel di samping kanan logo saat collapsed) */}
+          <div
+            className={`relative flex items-center gap-2 pt-1 ${
+              sidebarCollapsed ? 'justify-center' : 'justify-between px-1'
+            }`}
+          >
             <button
               type="button"
               onClick={goHome}
@@ -302,9 +306,13 @@ export function AppShell({ children }: AppShellProps) {
               onClick={toggleSidebar}
               title={sidebarCollapsed ? 'Perluas sidebar (Ctrl+B)' : 'Kecilkan sidebar (Ctrl+B)'}
               aria-label={sidebarCollapsed ? 'Perluas sidebar' : 'Kecilkan sidebar'}
-              className="tactile inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-elevated hover:text-ink"
+              className={
+                sidebarCollapsed
+                  ? 'tactile absolute -right-5 top-1/2 z-40 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full border border-line bg-surface text-muted shadow-sm transition-colors hover:border-accent hover:bg-accent-soft hover:text-accent'
+                  : 'tactile inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-elevated hover:text-ink'
+              }
             >
-              <MatIcon name={sidebarCollapsed ? 'chevron_right' : 'chevron_left'} size={18} />
+              <MatIcon name={sidebarCollapsed ? 'chevron_right' : 'chevron_left'} size={sidebarCollapsed ? 16 : 18} />
             </button>
           </div>
 
