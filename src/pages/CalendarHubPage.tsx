@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { callGas, getCachedGas, isGasSuccess } from '../lib/gasClient';
 import { formatIdr, formatMonthLabel, shiftMonthKey } from '../lib/format';
+import { MoneyText } from '../components/ui/MoneyText';
 import { buildGoogleCalendarUrl, downloadIcsReminder } from '../lib/calendarReminder';
 import { extractMaintenanceCalendarEvents, loadMaintenanceAssets } from '../lib/maintenanceStore';
 import { buildObligationCalendarEvents } from '../lib/obligationsAndSinkingFund';
@@ -64,6 +65,7 @@ export default function CalendarHubPage() {
     });
     return cached?.obligations ?? [];
   });
+  const [calendarFilter, setCalendarFilter] = useState<'ALL' | 'CASHFLOW' | 'OBLIGATION' | 'FAMILY'>('ALL');
   const [selectedDay, setSelectedDay] = useState<string>(() => {
     const todayWib = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
     return todayWib.startsWith(monthKey) ? todayWib : `${monthKey}-01`;
@@ -158,15 +160,32 @@ export default function CalendarHubPage() {
     return list;
   }, [transactions, checkins, obligations, monthKey, user?.family_id]);
 
+  const filteredItems = useMemo(() => {
+    if (calendarFilter === 'ALL') return allItems;
+    return allItems.filter((it) => {
+      if (calendarFilter === 'CASHFLOW') {
+        return it.kind === 'TX_INCOME' || it.kind === 'TX_EXPENSE';
+      }
+      if (calendarFilter === 'OBLIGATION') {
+        return (
+          it.kind === 'OBLIGATION_BILL' ||
+          it.kind === 'OBLIGATION_SHARING' ||
+          it.kind === 'SINKING_FUND'
+        );
+      }
+      return it.kind === 'MAINTENANCE' || it.kind === 'DATE_NIGHT' || it.kind === 'CHECKIN';
+    });
+  }, [allItems, calendarFilter]);
+
   const itemsByDate = useMemo(() => {
     const map = new Map<string, UnifiedCalendarItem[]>();
-    for (const it of allItems) {
+    for (const it of filteredItems) {
       const arr = map.get(it.dateIso) || [];
       arr.push(it);
       map.set(it.dateIso, arr);
     }
     return map;
-  }, [allItems]);
+  }, [filteredItems]);
 
   // Build Monday-first calendar grid
   const calendarCells = useMemo(() => {
@@ -184,6 +203,15 @@ export default function CalendarHubPage() {
   }, [monthKey]);
 
   const selectedItems = itemsByDate.get(selectedDay) || [];
+  const selectedDayCashflow = useMemo(() => {
+    let inc = 0;
+    let exp = 0;
+    for (const it of selectedItems) {
+      if (it.kind === 'TX_INCOME') inc += it.amount || 0;
+      else if (it.kind === 'TX_EXPENSE') exp += it.amount || 0;
+    }
+    return { inc, exp };
+  }, [selectedItems]);
 
   const monthlyStats = useMemo(() => {
     let income = 0;
@@ -276,6 +304,14 @@ export default function CalendarHubPage() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={() => setActiveTab('budgets')}
+            className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-xs font-semibold text-ink shadow-xs hover:bg-elevated"
+          >
+            <MatIcon name="pie_chart" size={16} className="text-accent" />
+            <span>Anggaran</span>
+          </button>
+          <button
+            type="button"
             onClick={handleExportMonthlyMoneyDate}
             className="tactile inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-accent px-4 text-xs font-semibold text-white shadow-xs"
           >
@@ -351,6 +387,37 @@ export default function CalendarHubPage() {
           </button>
         </StaggerItem>
       </StaggerContainer>
+
+      {/* Filter Cepat Kalender — Pintu Tunggal Arus Kas, Anggaran, Tagihan, & Keluarga */}
+      <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Filter tampilan kalender">
+        {(
+          [
+            { id: 'ALL', label: 'Semua Agenda', icon: 'apps' },
+            { id: 'CASHFLOW', label: 'Arus Kas & Anggaran', icon: 'account_balance_wallet' },
+            { id: 'OBLIGATION', label: 'Tagihan & Sinking Fund', icon: 'receipt_long' },
+            { id: 'FAMILY', label: 'Perawatan & Berdua', icon: 'favorite' },
+          ] as const
+        ).map((tab) => {
+          const active = calendarFilter === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setCalendarFilter(tab.id)}
+              className={`tactile inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors ${
+                active
+                  ? 'bg-accent text-accent-on shadow-xs'
+                  : 'border border-line bg-surface text-muted hover:bg-elevated hover:text-ink'
+              }`}
+            >
+              <MatIcon name={tab.icon} size={15} />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
 
       {/* Main Split: Swipeable Calendar Stack (7 cols) + Selected Day Recap (5 cols) */}
       <div className="grid items-start gap-5 lg:grid-cols-12">
@@ -462,6 +529,23 @@ export default function CalendarHubPage() {
               </span>
             </div>
 
+            {(selectedDayCashflow.inc > 0 || selectedDayCashflow.exp > 0) && (
+              <div className="grid grid-cols-2 gap-2 rounded-2xl border border-line/70 bg-canvas/80 p-2.5 text-[11px]">
+                <div>
+                  <span className="text-muted">Masuk hari ini</span>
+                  <p className="font-bold text-income tabular-nums">
+                    +<MoneyText amount={selectedDayCashflow.inc} />
+                  </p>
+                </div>
+                <div>
+                  <span className="text-muted">Keluar hari ini</span>
+                  <p className="font-bold text-ink tabular-nums">
+                    -<MoneyText amount={selectedDayCashflow.exp} />
+                  </p>
+                </div>
+              </div>
+            )}
+
             {selectedItems.length === 0 ? (
               <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-line bg-canvas/60 px-4 py-10 text-center">
                 <MatIcon name="event_note" size={26} className="text-muted" />
@@ -487,8 +571,13 @@ export default function CalendarHubPage() {
                           <p className="truncate text-xs font-bold text-ink">{item.title}</p>
                           <p className="truncate text-[11px] text-muted">{item.subtitle}</p>
                           {typeof item.amount === 'number' && item.amount > 0 && (
-                            <p className="mt-0.5 text-xs font-extrabold text-ink tabular-nums">
-                              {formatIdr(item.amount)}
+                            <p
+                              className={`mt-0.5 text-xs font-extrabold tabular-nums ${
+                                item.kind === 'TX_INCOME' ? 'text-income' : 'text-ink'
+                              }`}
+                            >
+                              {item.kind === 'TX_INCOME' ? '+' : item.kind === 'TX_EXPENSE' ? '-' : ''}
+                              <MoneyText amount={item.amount} />
                             </p>
                           )}
                         </div>

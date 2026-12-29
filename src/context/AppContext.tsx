@@ -3,6 +3,8 @@ import type { Session } from '@supabase/supabase-js';
 import {
   callGas,
   clearSession,
+  hydrateOfflineCachesFromIdb,
+  purgeAllLocalUserData,
   getCachedGas,
   getSessionToken,
   isGasSuccess,
@@ -329,13 +331,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [monthKey]
   );
 
+  useEffect(() => {
+    void hydrateOfflineCachesFromIdb();
+  }, []);
+
   const logout = useCallback(async () => {
     if (user?.user_id) {
       lockSessionNow(user.user_id);
     }
     // allSettled: jaringan putus / server error tidak boleh membuat user tersangkut di aplikasi
     await Promise.allSettled([callGas('auth.logout'), signOutSupabase()]);
-    clearSession();
+    await purgeAllLocalUserData(user?.user_id);
     setUser(null);
     setPinLocked(false);
     setPinSetupOpen(false);

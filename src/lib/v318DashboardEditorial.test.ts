@@ -62,7 +62,7 @@ test('v3.1.13: ModalPortal & scroll lock aktif di seluruh modal utama untuk desk
   const portal = fs.readFileSync(path.join(ROOT, 'src/components/ui/ModalPortal.tsx'), 'utf8');
   const css = fs.readFileSync(path.join(ROOT, 'src/index.css'), 'utf8');
   const txDrawer = fs.readFileSync(path.join(ROOT, 'src/components/tx/TransactionDrawer.tsx'), 'utf8');
-  const budgets = fs.readFileSync(path.join(ROOT, 'src/pages/BudgetsPage.tsx'), 'utf8');
+  const loginPage = fs.readFileSync(path.join(ROOT, 'src/pages/LoginPage.tsx'), 'utf8');
   const pinModal = fs.readFileSync(path.join(ROOT, 'src/components/security/PinStepUpModal.tsx'), 'utf8');
 
   assert.match(portal, /createPortal/);
@@ -70,7 +70,7 @@ test('v3.1.13: ModalPortal & scroll lock aktif di seluruh modal utama untuk desk
   assert.match(css, /html:has\(\[role="dialog"\]\)/);
   assert.match(txDrawer, /<ModalPortal>/);
   assert.match(txDrawer, /items-center justify-center/);
-  assert.match(budgets, /<ModalPortal>/);
+  assert.match(loginPage, /<ModalPortal>/);
   assert.match(pinModal, /<ModalPortal>/);
 });
 
@@ -304,4 +304,83 @@ test('v3.1.16 Hotfix: scroll lock & voice auto-stop terjaga (ModalPortal hanya m
   assert.match(quickBarSrc, /silenceTimerRef/);
   assert.match(quickBarSrc, /onspeechend/);
   assert.match(quickBarSrc, /requestAutoStop/);
+});
+
+test('v3.1.17: Validasi Premium di sisi server Supabase aktif pada google-drive-connect dengan proteksi pengguna lama', () => {
+  const driveFn = fs.readFileSync(
+    path.join(ROOT, 'supabase/functions/google-drive-connect/index.ts'),
+    'utf8'
+  );
+  assert.match(driveFn, /families\(name, license_tier\)/);
+  assert.match(driveFn, /LIFETIME_SERUMAH/);
+  assert.match(driveFn, /LIFETIME_REQUIRED/);
+  assert.match(driveFn, /legacyConn\?\.spreadsheet_id/);
+});
+
+test('v3.1.17: Duplikasi kalender di BudgetsPage dihapus dan CalendarHubPage menjadi pintu tunggal', () => {
+  const budgets = fs.readFileSync(path.join(ROOT, 'src/pages/BudgetsPage.tsx'), 'utf8');
+  const calHub = fs.readFileSync(path.join(ROOT, 'src/pages/CalendarHubPage.tsx'), 'utf8');
+
+  assert.doesNotMatch(budgets, /calendarOpen/);
+  assert.doesNotMatch(budgets, /buildBudgetCalendarMonth/);
+  assert.doesNotMatch(budgets, /ModalPortal/);
+
+  assert.match(calHub, /calendarFilter/);
+  assert.match(calHub, /Arus Kas & Anggaran/);
+  assert.match(calHub, /selectedDayCashflow/);
+  assert.match(calHub, /MoneyText/);
+});
+
+test('v3.1.17: Perawatan Aset dan Ruang Berdua memiliki hierarki prioritas, error/loading state, dan loop retensi', () => {
+  const maint = fs.readFileSync(path.join(ROOT, 'src/pages/MaintenancePage.tsx'), 'utf8');
+  const couple = fs.readFileSync(path.join(ROOT, 'src/pages/CoupleSpacePage.tsx'), 'utf8');
+
+  assert.match(maint, /Perlu Perhatian Segera/);
+  assert.match(maint, /walletError/);
+  assert.match(maint, /Muat Ulang Dompet/);
+
+  assert.match(couple, /loadingCouple/);
+  assert.match(couple, /loadError/);
+  assert.match(couple, /Coba Lagi/);
+  assert.match(couple, /checkedInThisWeek/);
+});
+
+test('v3.1.17: Mode Offline-First memakai Service Worker v5, IndexedDB, resolusi konflik, dan hapus data saat logout', () => {
+  const sw = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
+  const idb = fs.readFileSync(path.join(ROOT, 'src/lib/offlineIdbStore.ts'), 'utf8');
+  const queue = fs.readFileSync(path.join(ROOT, 'src/lib/offlineTxQueue.ts'), 'utf8');
+  const banner = fs.readFileSync(path.join(ROOT, 'src/components/layout/OfflineQueueBanner.tsx'), 'utf8');
+  const appCtx = fs.readFileSync(path.join(ROOT, 'src/context/AppContext.tsx'), 'utf8');
+
+  assert.match(sw, /sakuruma-shell-v5/);
+  assert.match(idb, /sakuruma_offline_v1/);
+  assert.match(idb, /clearAllOfflineIdbData/);
+  assert.match(queue, /'CONFLICT'/);
+  assert.match(queue, /isSyncConflictFailure/);
+  assert.match(banner, /Mode Offline Aktif/);
+  assert.match(banner, /Coba Kirim Ulang/);
+  assert.match(appCtx, /purgeAllLocalUserData/);
+  assert.match(appCtx, /hydrateOfflineCachesFromIdb/);
+});
+
+test('v3.1.17: Splash Screen menggambar logo SVG garis demi garis lalu circular reveal, sekali per sesi, dan reduced-motion safe', () => {
+  const splash = fs.readFileSync(path.join(ROOT, 'src/components/ui/SakurumaSplashScreen.tsx'), 'utf8');
+  const app = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+
+  assert.match(splash, /sakuruma_splash_seen_v1/);
+  assert.match(splash, /sakuruma-circular-reveal-mask/);
+  assert.match(splash, /pathLength/);
+  assert.match(splash, /useReducedMotion/);
+  assert.match(app, /<SakurumaSplashScreen \/>/);
+});
+
+test('v3.1.17: LoginPage mengutamakan Google Social Login, melindungi akun lama, dan memuat poster SaaS desktop serta ringkas di mobile', () => {
+  const login = fs.readFileSync(path.join(ROOT, 'src/pages/LoginPage.tsx'), 'utf8');
+
+  assert.match(login, /data-testid="google-login-primary"/);
+  assert.match(login, /Lanjutkan dengan Google/);
+  assert.match(login, /Masuk dengan Email &amp; Sandi \(Akun Lama\)/);
+  assert.match(login, /Uang Aman Hari Ini/);
+  assert.match(login, /lg:hidden/);
+  assert.match(login, /lg:col-span-7/);
 });

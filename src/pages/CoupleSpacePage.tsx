@@ -75,18 +75,41 @@ export default function CoupleSpacePage() {
   const [spinning, setSpinning] = useState(false);
   const [latestRound, setLatestRound] = useState<RouletteRoundRecord | null>(null);
 
+  const [loadingCouple, setLoadingCouple] = useState<boolean>(
+    () => checkins.length === 0 && rounds.length === 0
+  );
+  const [loadError, setLoadError] = useState<string | null>(null);
+
   const loadData = async () => {
-    const [cRes, rRes] = await Promise.all([
-      callGas<{ checkins: CheckinRecord[]; migration_required?: boolean }>('checkin.list', { limit: 20 }),
-      callGas<{ rounds: RouletteRoundRecord[]; migration_required?: boolean }>('roulette.list', { limit: 12 }),
-    ]);
-    if (isGasSuccess(cRes) && cRes.data) {
-      setCheckins(cRes.data.checkins || []);
-      setCheckinMigrationNeeded(Boolean(cRes.data.migration_required));
-    }
-    if (isGasSuccess(rRes) && rRes.data) {
-      setRounds(rRes.data.rounds || []);
-      setRouletteMigrationNeeded(Boolean(rRes.data.migration_required));
+    setLoadError(null);
+    if (checkins.length === 0 && rounds.length === 0) setLoadingCouple(true);
+    try {
+      const [cRes, rRes] = await Promise.all([
+        callGas<{ checkins: CheckinRecord[]; migration_required?: boolean }>('checkin.list', { limit: 20 }),
+        callGas<{ rounds: RouletteRoundRecord[]; migration_required?: boolean }>('roulette.list', { limit: 12 }),
+      ]);
+      let failed = false;
+      if (isGasSuccess(cRes) && cRes.data) {
+        setCheckins(cRes.data.checkins || []);
+        setCheckinMigrationNeeded(Boolean(cRes.data.migration_required));
+      } else {
+        failed = true;
+      }
+      if (isGasSuccess(rRes) && rRes.data) {
+        setRounds(rRes.data.rounds || []);
+        setRouletteMigrationNeeded(Boolean(rRes.data.migration_required));
+      } else {
+        failed = true;
+      }
+      if (failed && checkins.length === 0 && rounds.length === 0) {
+        setLoadError('Sebagian data Ruang Berdua belum dapat dimuat. Periksa koneksi atau coba muat ulang.');
+      }
+    } catch {
+      if (checkins.length === 0 && rounds.length === 0) {
+        setLoadError('Koneksi terputus saat memuat Ruang Berdua. Ketuk Coba Lagi saat sinyal stabil.');
+      }
+    } finally {
+      setLoadingCouple(false);
     }
   };
 
@@ -175,6 +198,12 @@ export default function CoupleSpacePage() {
   };
 
   const highlightedRound = latestRound || rounds[0] || null;
+  const checkedInThisWeek = (() => {
+    const latest = checkins[0];
+    if (!latest?.created_at) return false;
+    const diffMs = Date.now() - new Date(latest.created_at).getTime();
+    return Number.isFinite(diffMs) && diffMs >= 0 && diffMs <= 7 * 24 * 60 * 60 * 1000;
+  })();
 
   return (
     <div className="space-y-6">
@@ -229,6 +258,80 @@ export default function CoupleSpacePage() {
         </StaggerContainer>
       )}
 
+      {/* Error & Loading State Ruang Berdua */}
+      {loadError && (
+        <div
+          role="alert"
+          className="mx-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-2 rounded-2xl border border-expense/30 bg-expense-soft/60 px-4 py-3 text-xs text-ink"
+        >
+          <span className="flex items-center gap-2 font-medium">
+            <MatIcon name="cloud_off" size={16} className="text-expense" />
+            <span>{loadError}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => void loadData()}
+            className="tactile inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-surface px-3.5 text-xs font-semibold text-ink shadow-xs hover:bg-elevated"
+          >
+            <MatIcon name="refresh" size={15} />
+            <span>Coba Lagi</span>
+          </button>
+        </div>
+      )}
+
+      {loadingCouple && (
+        <div
+          aria-busy="true"
+          className="mx-auto grid w-full max-w-3xl grid-cols-3 gap-2.5 animate-pulse"
+        >
+          <div className="h-20 rounded-2xl bg-elevated/80" />
+          <div className="h-20 rounded-2xl bg-elevated/80" />
+          <div className="h-20 rounded-2xl bg-elevated/80" />
+        </div>
+      )}
+
+      {/* Ritual Mingguan Berdua — Alasan Kembali Setiap Pekan */}
+      <section
+        aria-label="Status ritual mingguan berdua"
+        className={`mx-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-3 rounded-3xl border px-4 py-3.5 ${
+          checkedInThisWeek
+            ? 'border-pastel-sage-line bg-pastel-sage/35'
+            : 'border-pastel-blush-line bg-pastel-blush/35'
+        }`}
+      >
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface text-accent shadow-xs">
+            <MatIcon name={checkedInThisWeek ? 'task_alt' : 'calendar_today'} size={18} />
+          </span>
+          <div>
+            <p className="text-xs font-bold text-ink">
+              {checkedInThisWeek
+                ? `Ritual pekan ini sudah tuntas (${checkins.length} minggu tercatat)`
+                : 'Waktunya Check-In 2 Menit Pekan Ini'}
+            </p>
+            <p className="text-[11px] text-muted">
+              {checkedInThisWeek
+                ? 'Langkah berikutnya: putar Date-Night Roulette untuk ide kencan hemat akhir pekan.'
+                : 'Berbagi satu hal yang disyukuri dan satu fokus anggaran membuat keuangan terasa lebih tenang.'}
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            if (checkedInThisWeek) {
+              setSubTab('roulette');
+            } else {
+              setMoneyDateOpen(true);
+            }
+          }}
+          className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-accent px-4 text-xs font-semibold text-accent-on shadow-xs"
+        >
+          <MatIcon name={checkedInThisWeek ? 'casino' : 'favorite'} size={16} />
+          <span>{checkedInThisWeek ? 'Putar Ide Kencan' : 'Mulai Ritual 2 Menit'}</span>
+        </button>
+      </section>
+
       {/* Sub-Tab Switcher: Check-In Mingguan & Date-Night Roulette */}
       <section id="couple-tools-anchor" className="flex flex-wrap items-center justify-between gap-3 pt-2">
         <div className="flex items-start gap-3">
@@ -248,7 +351,7 @@ export default function CoupleSpacePage() {
           <button
             type="button"
             onClick={() => setMoneyDateOpen(true)}
-            className="tactile inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-pastel-blush-line bg-pastel-blush px-4 text-xs font-semibold text-pastel-blush-ink hover:opacity-95"
+            className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-pastel-blush-line bg-pastel-blush px-4 text-xs font-semibold text-pastel-blush-ink hover:opacity-95"
           >
             <MatIcon name="favorite" size={16} />
             <span>Mulai Money Date (4 Langkah)</span>

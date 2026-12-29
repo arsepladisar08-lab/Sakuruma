@@ -29,9 +29,16 @@ import {
   enqueueOfflineTransaction,
   flushOfflineTxQueue,
   isTransientNetworkFailure,
+  clearOfflineTxQueueForUser,
+  hydrateOfflineQueueFromIdb,
   readOfflineTxQueue,
   type OfflineFlushSummary,
 } from './offlineTxQueue.ts';
+import {
+  clearAllOfflineIdbData,
+  hydrateAllOfflineSnapshots,
+  writeOfflineSnapshot,
+} from './offlineIdbStore.ts';
 import {
   canActorWriteWallet,
   computePartnerPersonalAllocation,
@@ -295,6 +302,50 @@ export function setCachedGas<TData = unknown>(
   } catch {
     // Abaikan jika kuota localStorage penuh / private browsing
   }
+  void writeOfflineSnapshot(key, data);
+}
+
+export async function hydrateOfflineCachesFromIdb(): Promise<void> {
+  try {
+    const snapshots = await hydrateAllOfflineSnapshots();
+    const now = Date.now();
+    for (const snap of snapshots) {
+      if (!snap || typeof snap.key !== 'string' || typeof snap.ts !== 'number') continue;
+      if (now - snap.ts >= SWR_CACHE_MAX_AGE_MS * 7) continue;
+      if (!memoryReadCache.has(snap.key)) {
+        memoryReadCache.set(snap.key, { ts: snap.ts, data: snap.data });
+      }
+    }
+    await hydrateOfflineQueueFromIdb();
+  } catch {
+    // Abaikan kegagalan hidrasi IndexedDB
+  }
+}
+
+export async function purgeAllLocalUserData(userId?: string | null): Promise<void> {
+  clearSession();
+  clearOfflineTxQueueForUser(userId);
+  try {
+    const removablePrefixes = [
+      SWR_CACHE_PREFIX,
+      'sakuruma_journey_',
+      'sakuruma_maintenance_',
+      'sakuruma_obligations_',
+      'sakuruma_couple_memory_',
+      'sakuruma_voice_taste_',
+    ];
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && removablePrefixes.some((p) => k.startsWith(p))) {
+        keysToRemove.push(k);
+      }
+    }
+    keysToRemove.forEach((k) => localStorage.removeItem(k));
+  } catch {
+    // Abaikan jika storage terbatas
+  }
+  await clearAllOfflineIdbData();
 }
 
 export function invalidateGasCache(): void {

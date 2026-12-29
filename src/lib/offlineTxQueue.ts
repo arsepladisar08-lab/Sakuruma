@@ -13,8 +13,11 @@
 
 import type { GasResponseEnvelope } from '../types/contract.ts';
 import { newIdempotencyKey } from './format.ts';
+import { mirrorOfflineQueueToIdb, readOfflineQueueFromIdb } from './offlineIdbStore.ts';
 
 export const OFFLINE_TX_QUEUE_STORAGE_KEY = 'sakuruma_offline_tx_queue_v1';
+
+export type OfflineQueueStatus = 'PENDING' | 'FAILED' | 'CONFLICT';
 
 export interface OfflineQueuedTransaction {
   idempotencyKey: string;
@@ -22,7 +25,7 @@ export interface OfflineQueuedTransaction {
   payload: Record<string, unknown>;
   createdAt: string;
   attempts: number;
-  status: 'PENDING' | 'FAILED';
+  status: OfflineQueueStatus;
   lastError: string | null;
 }
 
@@ -87,7 +90,7 @@ export function readOfflineTxQueue(): OfflineQueuedTransaction[] {
         payload: rawItem.payload as Record<string, unknown>,
         createdAt: typeof rawItem.createdAt === 'string' ? rawItem.createdAt : new Date().toISOString(),
         attempts: Number.isFinite(Number(rawItem.attempts)) ? Math.max(0, Number(rawItem.attempts)) : 0,
-        status: rawItem.status === 'FAILED' ? 'FAILED' : 'PENDING',
+        status: rawItem.status === 'FAILED' ? 'FAILED' : rawItem.status === 'CONFLICT' ? 'CONFLICT' : 'PENDING',
         lastError: typeof rawItem.lastError === 'string' ? rawItem.lastError : null,
       }));
   } catch {
@@ -123,6 +126,7 @@ function writeOfflineTxQueue(items: OfflineQueuedTransaction[]): void {
   } catch {
     // Abaikan jika penyimpanan browser terbatas
   }
+  void mirrorOfflineQueueToIdb(items as unknown as Array<{ idempotencyKey: string; [k: string]: unknown }>);
   emitQueueChange();
 }
 
@@ -178,6 +182,45 @@ export function enqueueOfflineTransaction(input: {
 export function removeOfflineQueuedTransaction(idempotencyKey: string): void {
   const next = readOfflineTxQueue().filter((item) => item.idempotencyKey !== idempotencyKey);
   writeOfflineTxQueue(next);
+}
+
+export function retryOfflineQueuedTransaction(idempotencyKey: string): void {
+  const next = readOfflineTxQueue().map((item) =>
+    item.idempotencyKey === idempotencyKey
+      ? { ...item, status: 'PENDING' as const, lastError: null }
+      : item
+  );
+  writeOfflineTxQueue(next);
+}
+
+export function clearOfflineTxQueueForUser(userId?: string | null): void {
+  const uid = normalizeUserId(userId);
+  if (!uid) {
+    writeOfflineTxQueue([]);
+    return;
+  }
+  const next = readOfflineTxQueue().filter((item) => item.userId !== uid && item.userId !== null);
+  writeOfflineTxQueue(next);
+}
+
+export async function hydrateOfflineQueueFromIdb(): Promise<void> {
+  const existing = readOfflineTxQueue();
+  if (existing.length > 0) return;
+  const fromIdb = await readOfflineQueueFromIdb<OfflineQueuedTransaction>();
+  if (fromIdb.length > 0) {
+    writeOfflineTxQueue(fromIdb);
+  }
+}
+
+export function isSyncConflictFailure(res: { code?: unknown; message?: unknown }): boolean {
+  const code = String(res.code || '').toUpperCase();
+  const msg = String(res.message || '').toLowerCase();
+  return (
+    code === 'ERR_CONFLICT' ||
+    code === 'CONFLICT' ||
+    code === '409' ||
+    /conflict|bentrok|versi berubah|saldo berubah|sudah ada|already exists|duplicate/i.test(msg)
+  );
 }
 
 /**
@@ -294,7 +337,7 @@ export async function flushOfflineTxQueue(
     const liveItem = readOfflineTxQueue().find((q) => q.idempotencyKey === snapshotItem.idempotencyKey);
     if (!liveItem) continue;
 
-    if (liveItem.status === 'FAILED') {
+    if (liveItem.status === 'FAILED' || liveItem.status === 'CONFLICT') {
       failedPermanent += 1;
       continue;
     }
@@ -324,12 +367,17 @@ export async function flushOfflineTxQueue(
         break;
       }
 
-      // Kegagalan validasi / izin permanen (mis. saldo/dompet tidak valid atau kuota habis)
+      // Deteksi konflik data (409 / versi/saldo berubah) vs kegagalan validasi permanen
+      const nextStatus: OfflineQueueStatus = isSyncConflictFailure(res) ? 'CONFLICT' : 'FAILED';
       applySingleQueueMutation(liveItem.idempotencyKey, {
         ...liveItem,
         attempts: liveItem.attempts + 1,
-        status: 'FAILED',
-        lastError: res.message || 'Transaksi ditolak oleh server.',
+        status: nextStatus,
+        lastError:
+          res.message ||
+          (nextStatus === 'CONFLICT'
+            ? 'Data berubah di perangkat lain. Periksa lalu pilih kirim ulang atau hapus.'
+            : 'Transaksi ditolak oleh server.'),
       });
       failedPermanent += 1;
     } catch (e) {

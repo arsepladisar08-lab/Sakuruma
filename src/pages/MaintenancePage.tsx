@@ -473,6 +473,41 @@ export default function MaintenancePage() {
     showToast('Membuka pengingat servis di Google Calendar.', 'success');
   };
 
+  const urgentItems = useMemo(() => {
+    const rows: Array<{
+      asset: MaintenanceAsset;
+      item: MaintenanceItem;
+      status: MaintenanceHealthStatus;
+      reason: string;
+    }> = [];
+    for (const asset of assets) {
+      for (const item of asset.items) {
+        const evalRes = computeMaintenanceItemStatus(item, asset.odometerKm);
+        if (evalRes.status === 'TERLEWAT' || evalRes.status === 'SEGERA') {
+          rows.push({
+            asset,
+            item,
+            status: evalRes.status,
+            reason: evalRes.scheduleSummary || (evalRes.status === 'TERLEWAT' ? 'Sudah melewati jadwal' : 'Mendekati jadwal servis'),
+          });
+        }
+      }
+    }
+    return rows.sort((a, b) => (a.status === 'TERLEWAT' && b.status !== 'TERLEWAT' ? -1 : 1));
+  }, [assets]);
+
+  const [walletError, setWalletError] = useState<string | null>(null);
+
+  const retryLoadWallets = async () => {
+    setWalletError(null);
+    const res = await callGas<{ wallets: WalletRecord[] }>('wallet.list');
+    if (isGasSuccess(res) && res.data?.wallets) {
+      setWallets(res.data.wallets);
+    } else {
+      setWalletError(res.message || 'Daftar dompet gagal dimuat. Mode offline tetap dapat menyimpan jadwal servis.');
+    }
+  };
+
   const statusColors = (status: MaintenanceHealthStatus) => {
     if (status === 'TERLEWAT') return { pill: 'bg-pastel-blush text-pastel-blush-ink', bar: 'bg-expense' };
     if (status === 'SEGERA') return { pill: 'bg-pastel-butter text-pastel-butter-ink', bar: 'bg-[#D97706]' };
@@ -503,7 +538,7 @@ export default function MaintenancePage() {
           <button
             type="button"
             onClick={openAddAssetModal}
-            className="tactile inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 text-xs font-semibold text-ink shadow-xs hover:bg-elevated"
+            className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-xs font-semibold text-ink shadow-xs hover:bg-elevated"
           >
             <MatIcon name="add_business" size={16} />
             <span>Aset Baru</span>
@@ -511,13 +546,123 @@ export default function MaintenancePage() {
           <button
             type="button"
             onClick={openAddItemForm}
-            className="tactile inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-accent px-4 text-xs font-semibold text-accent-on shadow-xs"
+            className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-accent px-4 text-xs font-semibold text-accent-on shadow-xs"
           >
             <MatIcon name="add_circle" size={16} />
             <span>Tambah Jadwal</span>
           </button>
         </div>
       </div>
+
+      {/* Error state dompet dengan tombol coba lagi */}
+      {walletError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-expense/30 bg-expense-soft/60 px-4 py-3 text-xs text-ink"
+        >
+          <span className="flex items-center gap-2 font-medium">
+            <MatIcon name="wifi_off" size={16} className="text-expense" />
+            <span>{walletError}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => void retryLoadWallets()}
+            className="tactile inline-flex min-h-[38px] items-center gap-1 rounded-full bg-surface px-3 text-xs font-semibold text-ink shadow-xs hover:bg-elevated"
+          >
+            <MatIcon name="refresh" size={15} />
+            <span>Muat Ulang Dompet</span>
+          </button>
+        </div>
+      )}
+
+      {/* Action-First Urgent Strip / Ritual Bulanan Perawatan */}
+      {urgentItems.length > 0 ? (
+        <section
+          aria-label="Jadwal perawatan prioritas"
+          className="rounded-3xl border border-pastel-blush-line bg-pastel-blush/35 p-4 shadow-xs"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-surface text-expense shadow-xs">
+                <MatIcon name="notification_important" size={18} />
+              </span>
+              <div>
+                <h2 className="text-sm font-bold text-ink">
+                  Perlu Perhatian Segera ({urgentItems.length})
+                </h2>
+                <p className="text-[11px] text-muted">
+                  Tuntaskan servis terdekat agar tidak membengkak jadi biaya darurat.
+                </p>
+              </div>
+            </div>
+          </div>
+          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {urgentItems.slice(0, 4).map(({ asset, item, status, reason }) => (
+              <div
+                key={`${asset.id}_${item.id}`}
+                className="flex items-center justify-between gap-2 rounded-2xl border border-line/70 bg-surface px-3.5 py-2.5"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        status === 'TERLEWAT'
+                          ? 'bg-pastel-blush text-pastel-blush-ink'
+                          : 'bg-pastel-butter text-pastel-butter-ink'
+                      }`}
+                    >
+                      {status === 'TERLEWAT' ? 'Terlewat' : 'Segera'}
+                    </span>
+                    <span className="truncate text-[11px] font-medium text-muted">{asset.name}</span>
+                  </div>
+                  <p className="mt-0.5 truncate text-xs font-bold text-ink">{item.name}</p>
+                  <p className="truncate text-[11px] text-muted">{reason}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveCategory(asset.category);
+                    setSelectedAssetId(asset.id);
+                    handleOpenLogService(item);
+                  }}
+                  className="tactile inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-full bg-accent px-3.5 text-xs font-semibold text-accent-on shadow-xs"
+                >
+                  <MatIcon name="check_circle" size={15} />
+                  <span>Catat</span>
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : (
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-pastel-sage-line bg-pastel-sage/35 px-4 py-3.5">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface text-income shadow-xs">
+              <MatIcon name="verified" size={19} />
+            </span>
+            <div>
+              <p className="text-xs font-bold text-ink">Semua aset dalam kondisi terjaga</p>
+              <p className="text-[11px] text-muted">
+                Sisihkan sekitar{' '}
+                <strong className="font-bold text-ink tabular-nums">
+                  {formatIdr(Math.max(50000, Math.round(globalStats.upcomingEstimatedCost / 6)))}/bulan
+                </strong>{' '}
+                agar dana servis rutin selalu siap tanpa mengganggu kas harian.
+              </p>
+            </div>
+          </div>
+          {currentAsset?.category === 'KENDARAAN' && (
+            <button
+              type="button"
+              onClick={handleOpenKmModal}
+              className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-xs font-semibold text-ink shadow-xs hover:bg-elevated"
+            >
+              <MatIcon name="speed" size={16} className="text-accent" />
+              <span>Perbarui Odometer</span>
+            </button>
+          )}
+        </section>
+      )}
 
       {/* Global Maintenance Health & Cost KPI Strip */}
       <StaggerContainer className="grid grid-cols-1 gap-3 sm:grid-cols-3">

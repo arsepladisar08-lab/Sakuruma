@@ -3,6 +3,7 @@ import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { AppProvider, useApp } from './context/AppContext';
 import { AppShell } from './components/layout/AppShell';
 import { VersionUpdateBanner } from './components/pwa/VersionUpdateBanner';
+import { SakurumaSplashScreen } from './components/ui/SakurumaSplashScreen';
 import { EASE_PREMIUM } from './components/ui/MotionPrimitives';
 import { extractInviteCodeFromSearch, savePendingInviteCode } from './lib/inviteLink';
 import { captureReferralFromUrl } from './lib/lifetimeAndSyiar';
@@ -220,6 +221,7 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <AppProvider>
+        <SakurumaSplashScreen />
         <SakurumaRouter />
       </AppProvider>
     </MotionConfig>

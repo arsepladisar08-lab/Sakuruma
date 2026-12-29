@@ -1,26 +1,37 @@
-const CACHE_NAME = 'sakuruma-shell-v4';
+// Sakuruma Service Worker — Offline-First App Shell & Asset Cache (v5)
+// Menjaga aplikasi tetap bisa dibuka tanpa internet setelah kunjungan pertama,
+// sementara data sensitif API selalu dikelola oleh lapisan IndexedDB & dibersihkan saat logout.
+
+const CACHE_NAME = 'sakuruma-shell-v5';
 const PRECACHE_URLS = [
   '/',
+  '/index.html',
   '/manifest.webmanifest',
-  '/icon.svg',
-  '/pwa-192x192.png',
-  '/pwa-512x512.png',
+  '/icon-192.png',
+  '/icon-512.png',
   '/apple-touch-icon.png',
 ];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE_URLS)).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE_URLS)).catch(() => {})
   );
+  self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches
-      .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+    )
   );
+  self.clients.claim();
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('fetch', (event) => {
@@ -30,108 +41,50 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Navigation requests: network-first, ONLY cache exact '/' without query string to prevent cache poisoning
-  // (visiting /panduan.html, /privacy.html, /terms.html, or /?drive_oauth=callback must never overwrite '/')
+  // Jangan pernah cache panggilan API, auth callback, atau version.json
+  if (
+    url.pathname.startsWith('/api/') ||
+    url.pathname === '/version.json' ||
+    url.searchParams.has('code') ||
+    url.searchParams.has('access_token')
+  ) {
+    return;
+  }
+
+  // Navigasi halaman (SPA): network-first dengan fallback instan ke cached /index.html saat offline
   if (request.mode === 'navigate') {
-    const isRootShell = url.pathname === '/' && !url.search;
     event.respondWith(
       fetch(request)
-        .then((response) => {
-          if (isRootShell && response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put('/', copy)).catch(() => {});
+        .then((res) => {
+          if (res && res.ok) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', clone)).catch(() => {});
           }
-          return response;
+          return res;
         })
-        .catch(() =>
-          caches
-            .match(isRootShell ? '/' : request)
-            .then((cached) => cached || caches.match('/'))
-            .then((fallback) => fallback || Response.error())
-        )
+        .catch(() => caches.match('/index.html').then((cached) => cached || caches.match('/')))
     );
     return;
   }
 
-  // Static assets: stale-while-revalidate
+  // Aset statis ter-hash (/assets/*) & ikon/manifest: cache-first dengan pengisian latar belakang
   if (
     url.pathname.startsWith('/assets/') ||
-    url.pathname.endsWith('.png') ||
-    url.pathname.endsWith('.svg') ||
-    url.pathname.endsWith('.webmanifest')
+    /\.(?:js|css|woff2?|png|svg|ico|webp|webmanifest)$/i.test(url.pathname)
   ) {
     event.respondWith(
       caches.match(request).then((cached) => {
-        const networkFetch = fetch(request)
-          .then((response) => {
-            if (response.ok) {
-              const copy = response.clone();
-              caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
+        if (cached) return cached;
+        return fetch(request)
+          .then((res) => {
+            if (res && res.ok) {
+              const clone = res.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(request, clone)).catch(() => {});
             }
-            return response;
+            return res;
           })
-          .catch(() => cached || Response.error());
-        return cached || networkFetch;
+          .catch(() => cached);
       })
     );
-  }
-});
-
-// Native Web Push listener (zero-cost PWA notifications for family expenses & inbox drafts)
-self.addEventListener('push', (event) => {
-  let payload = {
-    title: 'Sakuruma',
-    body: 'Ada aktivitas keuangan keluarga baru yang siap ditinjau.',
-    url: '/inbox',
-    tag: 'sakuruma-push',
-  };
-  if (event.data) {
-    try {
-      const parsed = event.data.json();
-      payload = {
-        title: parsed.title || payload.title,
-        body: parsed.body || payload.body,
-        url: parsed.url || payload.url,
-        tag: parsed.tag || payload.tag,
-      };
-    } catch {
-      const text = event.data.text();
-      if (text) payload.body = text;
-    }
-  }
-
-  event.waitUntil(
-    self.registration.showNotification(payload.title, {
-      body: payload.body,
-      icon: '/pwa-192x192.png',
-      badge: '/pwa-192x192.png',
-      tag: payload.tag,
-      data: { url: payload.url },
-    })
-  );
-});
-
-self.addEventListener('notificationclick', (event) => {
-  event.notification.close();
-  const targetUrl = (event.notification.data && event.notification.data.url) || '/';
-  event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
-      for (const client of clients) {
-        if (client.url.startsWith(self.location.origin) && 'focus' in client) {
-          client.navigate(targetUrl).catch(() => {});
-          return client.focus();
-        }
-      }
-      if (self.clients.openWindow) {
-        return self.clients.openWindow(targetUrl);
-      }
-      return undefined;
-    })
-  );
-});
-
-self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'SKIP_WAITING') {
-    self.skipWaiting();
   }
 });

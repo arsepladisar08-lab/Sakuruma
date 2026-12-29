@@ -198,7 +198,7 @@ async function handleDriveConnect(req: Request): Promise<Response> {
 
   const { data: prof } = await admin
     .from('profiles')
-    .select('family_id, family_role, platform_role, families(name)')
+    .select('family_id, family_role, platform_role, families(name, license_tier)')
     .eq('id', uid)
     .single();
 
@@ -215,6 +215,32 @@ async function handleDriveConnect(req: Request): Promise<Response> {
   }
 
   const action = String(body.action || '');
+
+  // Validasi Premium di sisi server (Supabase) untuk koneksi Google Drive 1-klik.
+  // Pengguna lama yang sudah memiliki spreadsheet_id terhubung tetap dilindungi agar bisa reconnect/refresh token.
+  if (action === 'start' || action === 'complete') {
+    const famRow = Array.isArray(prof.families) ? prof.families[0] : prof.families;
+    const licenseTier = String((famRow as { license_tier?: string } | null)?.license_tier || 'FREE_TRIAL').toUpperCase();
+    const isLifetimeOrAdmin = licenseTier === 'LIFETIME_SERUMAH' || prof.platform_role === 'SUPER_ADMIN';
+    if (!isLifetimeOrAdmin) {
+      const { data: legacyConn } = await admin
+        .from('family_google_connections')
+        .select('spreadsheet_id')
+        .eq('family_id', prof.family_id)
+        .maybeSingle();
+      if (!legacyConn?.spreadsheet_id) {
+        return jsonResp(
+          {
+            error:
+              'Koneksi Google Drive otomatis 1-klik tersedia untuk pemegang Lisensi Sakuruma Lifetime. Anda tetap dapat memakai pencatatan gratis atau menyambungkan Google Sheets manual (BYO GAS).',
+            code: 'LIFETIME_REQUIRED',
+          },
+          403,
+          req
+        );
+      }
+    }
+  }
 
   if (action === 'start') {
     if (!clientId || !encKey) {

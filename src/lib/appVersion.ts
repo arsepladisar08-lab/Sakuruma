@@ -1,8 +1,8 @@
 // Sakuruma Version & Update Detection System (Dual-Layer: version.json + Service Worker)
 
-export const CURRENT_APP_VERSION = '3.1.16';
+export const CURRENT_APP_VERSION = '3.1.17';
 export const CURRENT_RELEASE_TITLE =
-  'Sakuruma v3.1.16 — Master Blueprint Konversi Elegan (Free→Lifetime) & VIP Digital Hospitality';
+  'Sakuruma v3.1.17 — Master Blueprint Konversi Elegan (Free→Lifetime) & VIP Digital Hospitality';
 export const CURRENT_RELEASE_HIGHLIGHTS: string[] = [
   'Sambutan Karpet Merah otomatis (LifetimeWelcomeModal) saat lisensi Lifetime aktif + tombol Periksa Status Otomatis pasca-pembayaran Lynk.id.',
   'Mode Tenang VIP (Zero-Clutter Paid Mode): seluruh banner upgrade dan lencana PRO disembunyikan bagi member Lifetime.',
