@@ -363,15 +363,18 @@ test('v3.1.17: Mode Offline-First memakai Service Worker v5, IndexedDB, resolusi
   assert.match(appCtx, /hydrateOfflineCachesFromIdb/);
 });
 
-test('v3.1.17: Splash Screen menggambar logo SVG garis demi garis lalu circular reveal, sekali per sesi, dan reduced-motion safe', () => {
+test('v3.1.17: Splash Screen menggambar logo SVG garis demi garis lalu circular reveal setelah login & PIN, < 2 detik, dan reduced-motion safe', () => {
   const splash = fs.readFileSync(path.join(ROOT, 'src/components/ui/SakurumaSplashScreen.tsx'), 'utf8');
   const app = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+  const appCtx = fs.readFileSync(path.join(ROOT, 'src/context/AppContext.tsx'), 'utf8');
 
-  assert.match(splash, /sakuruma_splash_seen_v1/);
-  assert.match(splash, /sakuruma-circular-reveal-mask/);
+  assert.match(splash, /triggerId: number/);
+  assert.match(splash, /sakuruma-circular-reveal-mask-/);
   assert.match(splash, /pathLength/);
   assert.match(splash, /useReducedMotion/);
-  assert.match(app, /<SakurumaSplashScreen \/>/);
+  assert.match(app, /<SplashScreenHost \/>/);
+  assert.match(appCtx, /splashTriggerId/);
+  assert.match(appCtx, /setSplashTriggerId/);
 });
 
 test('v3.1.17: LoginPage mengutamakan Google Social Login, melindungi akun lama, dan memuat poster SaaS desktop serta ringkas di mobile', () => {
@@ -383,4 +386,25 @@ test('v3.1.17: LoginPage mengutamakan Google Social Login, melindungi akun lama,
   assert.match(login, /Uang Aman Hari Ini/);
   assert.match(login, /lg:hidden/);
   assert.match(login, /lg:col-span-7/);
+  assert.match(login, /login-offline-notice/);
+  assert.match(login, /Login pertama butuh internet/);
+  assert.match(login, /sakuruma-login-poster\.webp/);
+  assert.match(login, /sakuruma-mobile-preview\.webp/);
+  assert.equal(fs.existsSync(path.join(ROOT, 'public/sakuruma-login-poster.webp')), true);
+  assert.equal(fs.existsSync(path.join(ROOT, 'public/sakuruma-mobile-preview.webp')), true);
+});
+
+test('v3.1.17 Tahap 3: Paket Jadwal Standar 1-klik, Streak Mingguan & Pengingat Pasangan, dan pembersihan budgetCalendar', () => {
+  const maintSrc = fs.readFileSync(path.join(ROOT, 'src/pages/MaintenancePage.tsx'), 'utf8');
+  assert.match(maintSrc, /STANDARD_MAINTENANCE_PRESETS/);
+  assert.match(maintSrc, /handleInstallStandardPackage/);
+  assert.match(maintSrc, /Pasang Paket Jadwal Standar/);
+
+  const coupleSrc = fs.readFileSync(path.join(ROOT, 'src/pages/CoupleSpacePage.tsx'), 'utf8');
+  assert.match(coupleSrc, /weeklyStreak/);
+  assert.match(coupleSrc, /recentFourWeeksDots/);
+  assert.match(coupleSrc, /pendingFromPartner/);
+  assert.match(coupleSrc, /Streak \{weeklyStreak\} pekan/);
+
+  assert.equal(fs.existsSync(path.join(ROOT, 'src/lib/budgetCalendar.ts')), false);
 });

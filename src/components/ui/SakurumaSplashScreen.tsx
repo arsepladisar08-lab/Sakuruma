@@ -1,54 +1,55 @@
 import { useEffect, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 
-const SPLASH_SESSION_KEY = 'sakuruma_splash_seen_v1';
+interface SakurumaSplashScreenProps {
+  /**
+   * Counter pemicu dari AppContext.
+   * Bernilai 0 saat baru membuka Landing/Login (tidak tampil).
+   * Bertambah setiap kali pengguna selesai login (Google/Email) atau berhasil memasukkan PIN.
+   */
+  triggerId: number;
+}
 
 /**
  * Splash Screen Editorial Sakuruma:
  * 1. Menggambar logo rumah & dompet garis demi garis (SVG pathLength).
  * 2. Membuka halaman aplikasi lewat circular reveal dari pusat logo.
- * 3. Durasi total ~1,8 detik, tampil sekali per sesi, menghormati prefers-reduced-motion,
- *    dan 100% berjalan offline tanpa aset jaringan eksternal.
+ * 3. Tampil setelah login dan setelah memasukkan PIN, durasi total ~1,8 detik (< 2 detik),
+ *    menghormati prefers-reduced-motion, dan 100% berjalan offline tanpa aset jaringan.
  */
-export function SakurumaSplashScreen() {
+export function SakurumaSplashScreen({ triggerId }: SakurumaSplashScreenProps) {
   const prefersReduced = useReducedMotion();
-  const [visible, setVisible] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    try {
-      return sessionStorage.getItem(SPLASH_SESSION_KEY) !== '1';
-    } catch {
-      return false;
-    }
-  });
+  const [activeId, setActiveId] = useState<number>(0);
   const [revealing, setRevealing] = useState(false);
 
   useEffect(() => {
-    if (!visible) return;
-    try {
-      sessionStorage.setItem(SPLASH_SESSION_KEY, '1');
-    } catch {
-      // Abaikan jika sessionStorage dibatasi
-    }
+    if (triggerId <= 0) return;
+
+    setActiveId(triggerId);
+    setRevealing(false);
 
     if (prefersReduced) {
-      const doneTimer = window.setTimeout(() => setVisible(false), 320);
+      const doneTimer = window.setTimeout(() => setActiveId(0), 320);
       return () => window.clearTimeout(doneTimer);
     }
 
-    // Tahap 1: SVG line-draw (0 - 1.1s), Tahap 2: Circular reveal dari pusat logo (1.1s - 1.8s)
-    const revealTimer = window.setTimeout(() => setRevealing(true), 1080);
-    const finishTimer = window.setTimeout(() => setVisible(false), 1820);
+    // Tahap 1: SVG line-draw (0 - 1.05s), Tahap 2: Circular reveal dari pusat logo (1.05s - 1.75s)
+    const revealTimer = window.setTimeout(() => setRevealing(true), 1050);
+    const finishTimer = window.setTimeout(() => setActiveId(0), 1780);
 
     return () => {
       window.clearTimeout(revealTimer);
       window.clearTimeout(finishTimer);
     };
-  }, [visible, prefersReduced]);
+  }, [triggerId, prefersReduced]);
 
-  if (!visible) return null;
+  if (activeId === 0) return null;
+
+  const maskId = `sakuruma-circular-reveal-mask-${activeId}`;
 
   return (
     <div
+      key={activeId}
       role="presentation"
       aria-hidden="true"
       data-testid="sakuruma-splash-screen"
@@ -69,7 +70,7 @@ export function SakurumaSplashScreen() {
           aria-hidden="true"
         >
           <defs>
-            <mask id="sakuruma-circular-reveal-mask">
+            <mask id={maskId}>
               <rect width="100%" height="100%" fill="white" />
               <motion.circle
                 cx="50%"
@@ -78,7 +79,7 @@ export function SakurumaSplashScreen() {
                 initial={{ r: 0 }}
                 animate={{ r: revealing ? '135vmax' : 0 }}
                 transition={{
-                  duration: 0.68,
+                  duration: 0.65,
                   ease: [0.22, 1, 0.36, 1],
                 }}
               />
@@ -88,7 +89,7 @@ export function SakurumaSplashScreen() {
             width="100%"
             height="100%"
             className="fill-canvas"
-            mask="url(#sakuruma-circular-reveal-mask)"
+            mask={`url(#${maskId})`}
           />
         </svg>
       )}
@@ -101,7 +102,7 @@ export function SakurumaSplashScreen() {
             ? { opacity: 0, scale: prefersReduced ? 1 : 1.08 }
             : { opacity: 1, scale: 1 }
         }
-        transition={{ duration: prefersReduced ? 0.25 : 0.32, ease: [0.22, 1, 0.36, 1] }}
+        transition={{ duration: prefersReduced ? 0.25 : 0.3, ease: [0.22, 1, 0.36, 1] }}
         className="relative flex h-full w-full flex-col items-center justify-center gap-3.5 px-6"
       >
         <div className="flex h-20 w-20 items-center justify-center rounded-[26px] bg-accent/10 ring-1 ring-accent/20">
@@ -120,7 +121,7 @@ export function SakurumaSplashScreen() {
               strokeLinejoin="round"
               initial={prefersReduced ? { pathLength: 1 } : { pathLength: 0 }}
               animate={{ pathLength: 1 }}
-              transition={{ duration: 0.62, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
             />
             {/* 2. Garis dompet di dalam rumah */}
             <motion.rect
@@ -135,7 +136,7 @@ export function SakurumaSplashScreen() {
               strokeLinejoin="round"
               initial={prefersReduced ? { pathLength: 1 } : { pathLength: 0 }}
               animate={{ pathLength: 1 }}
-              transition={{ duration: 0.42, delay: 0.44, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.4, delay: 0.42, ease: [0.22, 1, 0.36, 1] }}
             />
             {/* 3. Titik pengunci dompet */}
             <motion.circle
@@ -145,7 +146,7 @@ export function SakurumaSplashScreen() {
               fill="currentColor"
               initial={prefersReduced ? { scale: 1, opacity: 1 } : { scale: 0, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              transition={{ duration: 0.22, delay: 0.82, ease: 'easeOut' }}
+              transition={{ duration: 0.22, delay: 0.8, ease: 'easeOut' }}
             />
           </svg>
         </div>
@@ -153,7 +154,7 @@ export function SakurumaSplashScreen() {
         <motion.div
           initial={prefersReduced ? { opacity: 1, y: 0 } : { opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.35, delay: prefersReduced ? 0 : 0.45, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: 0.34, delay: prefersReduced ? 0 : 0.42, ease: [0.22, 1, 0.36, 1] }}
           className="text-center"
         >
           <p className="text-xl font-bold tracking-tight text-ink">Sakuruma</p>

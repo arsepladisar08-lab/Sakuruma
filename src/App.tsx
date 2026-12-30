@@ -216,12 +216,17 @@ function SakurumaRouter() {
   );
 }
 
+function SplashScreenHost() {
+  const { splashTriggerId } = useApp();
+  return <SakurumaSplashScreen triggerId={splashTriggerId} />;
+}
+
 export default function App() {
   useDisableContextMenu();
   return (
     <MotionConfig reducedMotion="user">
       <AppProvider>
-        <SakurumaSplashScreen />
+        <SplashScreenHost />
         <SakurumaRouter />
       </AppProvider>
     </MotionConfig>

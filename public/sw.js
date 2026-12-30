@@ -10,6 +10,8 @@ const PRECACHE_URLS = [
   '/icon-192.png',
   '/icon-512.png',
   '/apple-touch-icon.png',
+  '/sakuruma-login-poster.webp',
+  '/sakuruma-mobile-preview.webp',
 ];
 
 self.addEventListener('install', (event) => {

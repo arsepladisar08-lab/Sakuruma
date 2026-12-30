@@ -68,6 +68,21 @@ export function LoginPage() {
   const [invitedFamilyName, setInvitedFamilyName] = useState<string | null>(null);
 
   // Social Login (Google) menjadi jalur utama; akun lama tetap dapat membuka panel Email & Sandi
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator === 'undefined' ? true : navigator.onLine
+  );
+
+  useEffect(() => {
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
   const [legacyEmailOpen, setLegacyEmailOpen] = useState(false);
   const [authTab, setAuthTab] = useState<'login' | 'signup'>(pendingInviteCode ? 'signup' : 'login');
   const [fullName, setFullName] = useState('');
@@ -306,20 +321,26 @@ export function LoginPage() {
             Uang Aman Hari Ini,{' '}
             <span className="text-accent">tanpa pusing hitung ulang.</span>
           </h1>
-          {/* Mini App Preview Strip */}
-          <div className="flex items-center justify-between gap-3 rounded-2xl border border-line/80 bg-surface/90 px-4 py-3 shadow-xs">
-            <div>
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
-                Contoh Batas Aman Harian
+          {/* Mini Poster Strip dengan Screenshot Asli UI Sakuruma Mobile */}
+          <div className="flex items-center justify-between gap-3 overflow-hidden rounded-2xl border border-line/80 bg-surface/95 p-3 shadow-xs">
+            <div className="min-w-0 space-y-1 pl-1">
+              <span className="inline-flex items-center gap-1 rounded-full bg-pastel-sage/70 px-2 py-0.5 text-[10px] font-semibold text-pastel-sage-ink">
+                <MatIcon name="mic" size={12} />
+                <span>Catat Suara · Offline Siap</span>
               </span>
-              <p className="text-lg font-extrabold tracking-tight text-ink tabular-nums">
-                Rp 285.000<span className="text-xs font-medium text-muted"> / hari</span>
+              <p className="text-xs font-semibold leading-snug text-muted">
+                Tahu batas belanja aman harian setelah tagihan &amp; target disisihkan.
               </p>
             </div>
-            <div className="flex items-center gap-1.5 rounded-full bg-pastel-sage/65 px-2.5 py-1 text-[11px] font-semibold text-pastel-sage-ink">
-              <MatIcon name="mic" size={14} />
-              <span>Catat Suara</span>
-            </div>
+            <img
+              src="/sakuruma-mobile-preview.webp"
+              alt="Pratinjau tampilan mobile asli Sakuruma"
+              width={112}
+              height={108}
+              loading="eager"
+              decoding="async"
+              className="h-[88px] w-[96px] shrink-0 rounded-xl border border-line/70 object-cover object-top shadow-xs"
+            />
           </div>
         </section>
 
@@ -343,83 +364,18 @@ export function LoginPage() {
             </p>
           </div>
 
-          {/* Real Sakuruma UI Preview Showcase */}
-          <div className="relative space-y-3 rounded-3xl border border-line/70 bg-canvas/90 p-5 shadow-inner">
-            {/* Mock Top Status Row */}
-            <div className="flex items-center justify-between gap-2 text-[11px]">
-              <div className="flex items-center gap-2 font-semibold text-ink">
-                <span className="h-2 w-2 rounded-full bg-income" />
-                <span>Dasbor Keluarga · Bulan Ini</span>
-              </div>
-              <span className="inline-flex items-center gap-1 rounded-full bg-pastel-sage/70 px-2.5 py-0.5 text-[10px] font-semibold text-pastel-sage-ink">
-                <MatIcon name="cloud_done" size={12} />
-                <span>Tersinkron ke Drive Pribadi</span>
-              </span>
-            </div>
-
-            {/* Mock Hero Card: Uang Aman Hari Ini */}
-            <div className="rounded-2xl border border-line/70 bg-surface p-4 shadow-xs">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-                    Uang Aman Hari Ini
-                  </span>
-                  <p className="mt-1 text-3xl font-extrabold tracking-tight text-ink tabular-nums">
-                    Rp 285.000
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-muted">
-                    Sudah disisihkan untuk tagihan, target tabungan, &amp; berbagi.
-                  </p>
-                </div>
-                <span className="rounded-full bg-pastel-sage px-3 py-1 text-[11px] font-bold text-pastel-sage-ink">
-                  Ritme Tenang
-                </span>
-              </div>
-
-              <div className="mt-4 grid grid-cols-3 gap-2.5 border-t border-line/60 pt-3">
-                <div className="rounded-xl bg-pastel-peach/45 px-3 py-2">
-                  <span className="text-[10px] font-semibold text-pastel-peach-ink">Kas Bersama</span>
-                  <p className="mt-0.5 text-xs font-extrabold text-ink tabular-nums">Rp 12.450.000</p>
-                </div>
-                <div className="rounded-xl bg-pastel-sky/45 px-3 py-2">
-                  <span className="text-[10px] font-semibold text-pastel-sky-ink">Target Darurat</span>
-                  <p className="mt-0.5 text-xs font-extrabold text-ink tabular-nums">78% tercapai</p>
-                </div>
-                <div className="rounded-xl bg-pastel-blush/45 px-3 py-2">
-                  <span className="text-[10px] font-semibold text-pastel-blush-ink">Ruang Berdua</span>
-                  <p className="mt-0.5 text-xs font-extrabold text-ink tabular-nums">4 pekan selaras</p>
-                </div>
-              </div>
-            </div>
-
-            {/* Mock Bottom Floating Feature Chips */}
-            <div className="grid grid-cols-2 gap-2.5">
-              <div className="flex items-center gap-2.5 rounded-2xl border border-line/65 bg-surface px-3.5 py-2.5">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent/10 text-accent">
-                  <MatIcon name="mic" size={16} />
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate text-[11px] font-bold text-ink">
-                    &ldquo;Belanja sayur 65rb&rdquo;
-                  </p>
-                  <p className="truncate text-[10px] text-muted">
-                    Otomatis masuk Makan &amp; Minum
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2.5 rounded-2xl border border-line/65 bg-surface px-3.5 py-2.5">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-pastel-sage text-pastel-sage-ink">
-                  <MatIcon name="offline_pin" size={16} />
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate text-[11px] font-bold text-ink">Siap Mode Offline</p>
-                  <p className="truncate text-[10px] text-muted">
-                    Tetap buka &amp; catat tanpa sinyal
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
+          {/* Poster Iklan SaaS Editorial Nano Banana + Screenshot Asli Desktop & Mobile Sakuruma */}
+          <figure className="overflow-hidden rounded-[24px] border border-line/75 bg-canvas shadow-sm">
+            <img
+              src="/sakuruma-login-poster.webp"
+              alt="Poster aplikasi Sakuruma menampilkan tampilan asli Dasbor Desktop dan Mobile di atas meja studio hangat"
+              width={1440}
+              height={1040}
+              loading="eager"
+              decoding="async"
+              className="block h-auto w-full object-cover"
+            />
+          </figure>
 
           {/* Trust Footer */}
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-muted">
@@ -462,11 +418,31 @@ export function LoginPage() {
             </p>
           </div>
 
+          {!isOnline && (
+            <div
+              role="status"
+              aria-live="polite"
+              data-testid="login-offline-notice"
+              className="flex items-start gap-2.5 rounded-2xl border border-pastel-butter-line bg-pastel-butter/60 px-4 py-3 text-xs text-ink"
+            >
+              <MatIcon name="wifi_off" size={18} className="mt-0.5 shrink-0 text-pastel-butter-ink" />
+              <div className="space-y-0.5">
+                <p className="font-bold text-pastel-butter-ink">
+                  Sedang Offline — Login pertama butuh internet
+                </p>
+                <p className="text-[11px] leading-relaxed text-muted">
+                  Hubungkan ke Wi-Fi atau data seluler untuk masuk pertama kali. Setelah berhasil
+                  masuk, Sakuruma tetap bisa dibuka dan dipakai mencatat saat offline.
+                </p>
+              </div>
+            </div>
+          )}
+
           {/* PRIMARY CTA: GOOGLE SOCIAL LOGIN */}
           <div className="space-y-2.5">
             <button
               type="button"
-              disabled={loading}
+              disabled={loading || !isOnline}
               onClick={() => void handleGoogleLogin()}
               data-testid="google-login-primary"
               className="tactile inline-flex min-h-[52px] w-full items-center justify-center gap-3 rounded-full bg-accent px-5 text-sm font-semibold text-accent-on shadow-sm transition-opacity hover:opacity-95 disabled:opacity-50"
@@ -479,7 +455,8 @@ export function LoginPage() {
 
             <p className="text-center text-[11px] leading-relaxed text-muted">
               Sudah punya akun lama? Masuk dengan Google memakai email yang sama akan otomatis
-              tersambung ke seluruh data Anda.
+              tersambung ke seluruh data Anda. Login pertama memerlukan internet; setelah masuk,
+              aplikasi tetap dapat dibuka saat offline.
             </p>
           </div>
 

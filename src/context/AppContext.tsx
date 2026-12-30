@@ -99,6 +99,7 @@ interface AppContextValue {
   pinSetupOpen: boolean;
   hasRegisteredPin: boolean;
   unlockWithPin: () => void;
+  splashTriggerId: number;
   openPinSetup: () => void;
   completePinSetup: () => void;
   skipPinSetup: () => void;
@@ -138,6 +139,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [refreshTick, setRefreshTick] = useState(0);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [pinLocked, setPinLocked] = useState(false);
+  const [splashTriggerId, setSplashTriggerId] = useState(0);
   const [pinSetupOpen, setPinSetupOpen] = useState(false);
   const [hasRegisteredPin, setHasRegisteredPin] = useState(false);
   const [gameModeLocked, setGameModeLocked] = useState(false);
@@ -316,6 +318,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setPinSetupOpen(!isDevSandbox && !registered && !isQuickPinPromptDismissed(profile.user_id));
       setGameModeLocked(persistedGameLock);
       setUser(profile);
+      setSplashTriggerId((n) => n + 1);
       setActiveTabState(persistedGameLock ? 'family' : 'dashboard');
       // Hanya panggil GAS bootstrap jika memakai token HMAC GAS (bukan Supabase JWT 3-segmen)
       const isSbJwt = token.split('.').length === 3;
@@ -353,6 +356,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const unlockWithPin = useCallback(() => {
     if (user?.user_id) markSessionUnlocked(user.user_id);
     setPinLocked(false);
+    setSplashTriggerId((n) => n + 1);
   }, [user]);
 
   const openPinSetup = useCallback(() => {
@@ -834,6 +838,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         pinSetupOpen,
         hasRegisteredPin,
         unlockWithPin,
+        splashTriggerId,
         openPinSetup,
         completePinSetup,
         skipPinSetup,

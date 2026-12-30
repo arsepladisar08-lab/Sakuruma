@@ -42,6 +42,26 @@ function formatShortIdDate(iso: string): string {
   return `${d} ${months[m - 1] || ''} ${y}`;
 }
 
+const STANDARD_MAINTENANCE_PRESETS: Record<AssetCategory, Omit<MaintenanceItem, 'id'>[]> = {
+  KENDARAAN: [
+    { name: 'Oli mesin', icon: 'water_drop', intervalKm: 10000, intervalMonths: 6, lastServiceKm: null, lastServiceDate: null, estimatedCost: 650000, categoryKey: 'transportasi' },
+    { name: 'Filter oli', icon: 'opacity', intervalKm: 10000, intervalMonths: 6, lastServiceKm: null, lastServiceDate: null, estimatedCost: 120000, categoryKey: 'transportasi' },
+    { name: 'Servis berkala', icon: 'build', intervalKm: 10000, intervalMonths: 6, lastServiceKm: null, lastServiceDate: null, estimatedCost: 1250000, categoryKey: 'transportasi' },
+    { name: 'Spooring & balancing ban', icon: 'tire_repair', intervalKm: 10000, intervalMonths: 6, lastServiceKm: null, lastServiceDate: null, estimatedCost: 350000, categoryKey: 'transportasi' },
+  ],
+  RUMAH: [
+    { name: 'Cuci AC rutin', icon: 'ac_unit', intervalKm: null, intervalMonths: 3, lastServiceKm: null, lastServiceDate: null, estimatedCost: 150000, categoryKey: 'rumah_tangga' },
+    { name: 'Bersihkan toren & filter air', icon: 'water_drop', intervalKm: null, intervalMonths: 6, lastServiceKm: null, lastServiceDate: null, estimatedCost: 200000, categoryKey: 'rumah_tangga' },
+    { name: 'Cek atap & talang air', icon: 'roofing', intervalKm: null, intervalMonths: 6, lastServiceKm: null, lastServiceDate: null, estimatedCost: 300000, categoryKey: 'rumah_tangga' },
+    { name: 'Cek instalasi listrik & gas', icon: 'bolt', intervalKm: null, intervalMonths: 12, lastServiceKm: null, lastServiceDate: null, estimatedCost: 250000, categoryKey: 'rumah_tangga' },
+  ],
+  ELEKTRONIK: [
+    { name: 'Bersihkan filter AC / kulkas', icon: 'cleaning_services', intervalKm: null, intervalMonths: 3, lastServiceKm: null, lastServiceDate: null, estimatedCost: 120000, categoryKey: 'rumah_tangga' },
+    { name: 'Pembersihan kipas & backup laptop', icon: 'laptop_mac', intervalKm: null, intervalMonths: 6, lastServiceKm: null, lastServiceDate: null, estimatedCost: 150000, categoryKey: 'elektronik' },
+    { name: 'Cek kabel & stabilizer daya', icon: 'electrical_services', intervalKm: null, intervalMonths: 12, lastServiceKm: null, lastServiceDate: null, estimatedCost: 100000, categoryKey: 'elektronik' },
+  ],
+};
+
 export default function MaintenancePage() {
   const { user, showToast, triggerRefresh } = useApp();
   const [assets, setAssets] = useState<MaintenanceAsset[]>(() => loadMaintenanceAssets(user?.family_id));
@@ -258,6 +278,33 @@ export default function MaintenancePage() {
     );
     setKmModalOpen(false);
     showToast(`Odometer diperbarui ke ${nextKm.toLocaleString('id-ID')} km.`, 'success');
+  };
+
+  const handleInstallStandardPackage = () => {
+    if (!currentAsset) return;
+    const presets = STANDARD_MAINTENANCE_PRESETS[currentAsset.category] || STANDARD_MAINTENANCE_PRESETS.RUMAH;
+    const existingNames = new Set(currentAsset.items.map((it) => it.name.trim().toLowerCase()));
+    const nowStamp = Date.now();
+    const toAdd: MaintenanceItem[] = presets
+      .filter((p) => !existingNames.has(p.name.trim().toLowerCase()))
+      .map((p, idx) => ({
+        ...p,
+        id: `m_std_${currentAsset.category.toLowerCase()}_${nowStamp}_${idx}`,
+      }));
+
+    if (toAdd.length === 0) {
+      setHealthFilter('ALL');
+      showToast('Semua jadwal standar sudah terpasang pada aset ini.', 'info');
+      return;
+    }
+
+    setAssets((prev) =>
+      prev.map((a) =>
+        a.id === currentAsset.id ? { ...a, items: [...a.items, ...toAdd] } : a
+      )
+    );
+    setHealthFilter('ALL');
+    showToast(`Paket jadwal standar (${toAdd.length} item) dipasang untuk ${currentAsset.name}.`, 'success');
   };
 
   const openAddItemForm = () => {
@@ -967,16 +1014,47 @@ export default function MaintenancePage() {
 
         {/* Component Rows */}
         {filteredItems.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-line bg-canvas/50 py-8 text-center">
-            <p className="text-xs font-semibold text-ink">Belum ada jadwal pada filter ini</p>
-            <button
-              type="button"
-              onClick={openAddItemForm}
-              className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-accent hover:underline"
-            >
-              <MatIcon name="add" size={14} />
-              <span>Tambah jadwal perawatan</span>
-            </button>
+          <div className="rounded-2xl border border-dashed border-line bg-canvas/50 px-4 py-8 text-center">
+            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-pastel-sage/60 text-pastel-sage-ink">
+              <MatIcon name="event_note" size={20} />
+            </div>
+            <p className="mt-3 text-sm font-bold text-ink">
+              {currentAsset.items.length === 0
+                ? `Belum ada jadwal perawatan untuk ${currentAsset.name}`
+                : 'Belum ada jadwal pada filter ini'}
+            </p>
+            <p className="mx-auto mt-1 max-w-sm text-xs text-muted">
+              {currentAsset.items.length === 0
+                ? 'Mulai dalam 1 klik dengan paket jadwal standar, atau tambahkan komponen manual sesuai kebutuhan.'
+                : 'Coba tampilkan semua status atau pasang paket jadwal standar agar perawatan aset tetap terjaga.'}
+            </p>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={handleInstallStandardPackage}
+                className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-accent px-4 text-xs font-semibold text-accent-on shadow-xs"
+              >
+                <MatIcon name="auto_awesome" size={16} />
+                <span>Pasang Paket Jadwal Standar</span>
+              </button>
+              {healthFilter !== 'ALL' && currentAsset.items.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setHealthFilter('ALL')}
+                  className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-xs font-semibold text-ink hover:bg-elevated"
+                >
+                  <span>Tampilkan Semua ({currentAsset.items.length})</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={openAddItemForm}
+                className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-xs font-semibold text-accent hover:bg-elevated"
+              >
+                <MatIcon name="add" size={16} />
+                <span>Tambah Manual</span>
+              </button>
+            </div>
           </div>
         ) : (
           <div className="divide-y divide-line">

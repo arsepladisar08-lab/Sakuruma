@@ -205,6 +205,42 @@ export default function CoupleSpacePage() {
     return Number.isFinite(diffMs) && diffMs >= 0 && diffMs <= 7 * 24 * 60 * 60 * 1000;
   })();
 
+  const weeklyStreak = (() => {
+    if (checkins.length === 0) return 0;
+    const uniqueWeeks = Array.from(new Set(checkins.map((c) => c.week_key).filter(Boolean)));
+    if (uniqueWeeks.length === 0) return checkins.length > 0 ? 1 : 0;
+    // Hitung streak beruntun berdasarkan jarak <= 10 hari antar entri terbaru
+    const sorted = [...checkins].sort(
+      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    );
+    let streak = 1;
+    let prevTime = new Date(sorted[0].created_at).getTime();
+    const seenWeeks = new Set<string>([sorted[0].week_key]);
+    for (let i = 1; i < sorted.length; i++) {
+      if (seenWeeks.has(sorted[i].week_key)) continue;
+      const curTime = new Date(sorted[i].created_at).getTime();
+      const gapDays = (prevTime - curTime) / (24 * 60 * 60 * 1000);
+      if (Number.isFinite(gapDays) && gapDays <= 10) {
+        streak += 1;
+        prevTime = curTime;
+        seenWeeks.add(sorted[i].week_key);
+      } else {
+        break;
+      }
+    }
+    return streak;
+  })();
+
+  const recentFourWeeksDots = [0, 1, 2, 3].map((idx) => idx < Math.min(4, weeklyStreak));
+
+  const pendingFromPartner = checkins.find(
+    (c) => c.author_user_id !== user?.user_id && !c.partner_ack_at
+  ) || null;
+
+  const pendingOwnAckCount = checkins.filter(
+    (c) => c.author_user_id === user?.user_id && !c.partner_ack_at
+  ).length;
+
   return (
     <div className="space-y-6">
       {/* Berdua Scrapbook Hero (Polaroid, Washi-Tape Sticky Note, Love Timeline & Conversation Cards) */}
@@ -290,46 +326,94 @@ export default function CoupleSpacePage() {
         </div>
       )}
 
-      {/* Ritual Mingguan Berdua — Alasan Kembali Setiap Pekan */}
+      {/* Ritual Mingguan Berdua — Streak Visual & Pengingat Pasangan */}
       <section
         aria-label="Status ritual mingguan berdua"
-        className={`mx-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-3 rounded-3xl border px-4 py-3.5 ${
+        className={`mx-auto flex w-full max-w-3xl flex-col gap-3 rounded-3xl border px-4 py-3.5 ${
           checkedInThisWeek
             ? 'border-pastel-sage-line bg-pastel-sage/35'
             : 'border-pastel-blush-line bg-pastel-blush/35'
         }`}
       >
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface text-accent shadow-xs">
-            <MatIcon name={checkedInThisWeek ? 'task_alt' : 'calendar_today'} size={18} />
-          </span>
-          <div>
-            <p className="text-xs font-bold text-ink">
-              {checkedInThisWeek
-                ? `Ritual pekan ini sudah tuntas (${checkins.length} minggu tercatat)`
-                : 'Waktunya Check-In 2 Menit Pekan Ini'}
-            </p>
-            <p className="text-[11px] text-muted">
-              {checkedInThisWeek
-                ? 'Langkah berikutnya: putar Date-Night Roulette untuk ide kencan hemat akhir pekan.'
-                : 'Berbagi satu hal yang disyukuri dan satu fokus anggaran membuat keuangan terasa lebih tenang.'}
-            </p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface text-accent shadow-xs">
+              <MatIcon name={checkedInThisWeek ? 'task_alt' : 'calendar_today'} size={18} />
+            </span>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-xs font-bold text-ink">
+                  {checkedInThisWeek
+                    ? `Ritual pekan ini sudah tuntas (${checkins.length} minggu tercatat)`
+                    : 'Waktunya Check-In 2 Menit Pekan Ini'}
+                </p>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface/90 px-2.5 py-0.5 text-[11px] font-semibold text-ink tabular-nums">
+                  <MatIcon name="local_fire_department" size={13} className="text-accent" />
+                  <span>Streak {weeklyStreak} pekan</span>
+                  <span className="inline-flex items-center gap-0.5" aria-label="Ritme 4 pekan terakhir">
+                    {recentFourWeeksDots.map((filled, idx) => (
+                      <span
+                        key={idx}
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          filled ? 'bg-income' : 'bg-line'
+                        }`}
+                      />
+                    ))}
+                  </span>
+                </span>
+              </div>
+              <p className="mt-0.5 text-[11px] text-muted">
+                {checkedInThisWeek
+                  ? 'Langkah berikutnya: putar Date-Night Roulette untuk ide kencan hemat akhir pekan.'
+                  : 'Berbagi satu hal yang disyukuri dan satu fokus anggaran membuat keuangan terasa lebih tenang.'}
+              </p>
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (checkedInThisWeek) {
+                setSubTab('roulette');
+              } else {
+                setMoneyDateOpen(true);
+              }
+            }}
+            className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-accent px-4 text-xs font-semibold text-accent-on shadow-xs"
+          >
+            <MatIcon name={checkedInThisWeek ? 'casino' : 'favorite'} size={16} />
+            <span>{checkedInThisWeek ? 'Putar Ide Kencan' : 'Mulai Ritual 2 Menit'}</span>
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            if (checkedInThisWeek) {
-              setSubTab('roulette');
-            } else {
-              setMoneyDateOpen(true);
-            }
-          }}
-          className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-accent px-4 text-xs font-semibold text-accent-on shadow-xs"
-        >
-          <MatIcon name={checkedInThisWeek ? 'casino' : 'favorite'} size={16} />
-          <span>{checkedInThisWeek ? 'Putar Ide Kencan' : 'Mulai Ritual 2 Menit'}</span>
-        </button>
+
+        {/* Pengingat Lembut Pasangan */}
+        {pendingFromPartner ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-pastel-blush-line bg-surface/85 px-3.5 py-2.5">
+            <div className="flex items-center gap-2 text-xs text-ink">
+              <MatIcon name="mark_chat_unread" size={16} className="text-accent shrink-0" />
+              <span>
+                <strong>{pendingFromPartner.author_name || 'Pasangan'}</strong> baru menulis refleksi pekan{' '}
+                <span className="tabular-nums">{pendingFromPartner.week_key}</span> dan menunggu respons hangatmu.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleAckCheckin(pendingFromPartner.checkin_id)}
+              className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-pastel-blush-line bg-pastel-blush px-3.5 text-xs font-semibold text-pastel-blush-ink"
+            >
+              <MatIcon name="favorite" size={15} filled />
+              <span>Peluk &amp; Tandai Dibaca</span>
+            </button>
+          </div>
+        ) : pendingOwnAckCount > 0 ? (
+          <div className="flex items-center gap-2 rounded-2xl bg-surface/65 px-3.5 py-2 text-[11px] font-medium text-muted">
+            <MatIcon name="schedule" size={14} className="shrink-0 text-accent" />
+            <span>
+              {pendingOwnAckCount === 1
+                ? 'Refleksi terakhirmu sedang menunggu dibaca pasangan.'
+                : `${pendingOwnAckCount} refleksi terakhirmu sedang menunggu dibaca pasangan.`}
+            </span>
+          </div>
+        ) : null}
       </section>
 
       {/* Sub-Tab Switcher: Check-In Mingguan & Date-Night Roulette */}
