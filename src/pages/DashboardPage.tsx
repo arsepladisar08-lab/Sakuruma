@@ -47,7 +47,7 @@ import { openPrintableMonthlyReport } from '../lib/monthlyReportPrint';
 import { fetchFamilyLicenseAndSyiar, type FamilyLicenseAndSyiarInfo } from '../lib/lifetimeAndSyiar';
 import { evaluateLifetimeAccess } from '../lib/lifetimeGate';
 import { readLocalRitualNote } from '../lib/monthlyRitual';
-import { computeSafeToSpend, EXPERIENCE_LEVELS, LIFE_PHASE_OPTIONS } from '../lib/journeyStore';
+import { computeSafeToSpend, EXPERIENCE_LEVELS, getLifePhaseDisplayMeta } from '../lib/journeyStore';
 import { getSafeToSpendAlertStyle } from '../lib/gentleAlertCopy';
 import { EASE_PREMIUM, SPRING_SNAPPY } from '../components/ui/MotionPrimitives';
 import { SwipeableCardStack } from '../components/ui/SwipeableCardStack';
@@ -1374,9 +1374,7 @@ export function DashboardPage() {
                     <button
                       type="button"
                       onClick={() => {
-                        const phaseObj =
-                          LIFE_PHASE_OPTIONS.find((p) => p.id === (journey?.life_phase || 'NEWLYWED')) ||
-                          LIFE_PHASE_OPTIONS[1];
+                        const phaseObj = getLifePhaseDisplayMeta(journey?.life_phase);
                         const lvlObj =
                           EXPERIENCE_LEVELS.find((l) => l.level === (journey?.current_level || 1)) ||
                           EXPERIENCE_LEVELS[0];

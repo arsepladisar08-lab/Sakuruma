@@ -1,21 +1,32 @@
 // Supabase Edge Function: gemini-receipt-scan
-// Memindai foto struk belanja, tangkapan layar transfer/QRIS, atau teks notifikasi bank Indonesia
-// memakai Gemini API (default gemini-3.5-flash-lite via env GEMINI_MODEL, ZERO Google OAuth restricted scope / ZERO CASA).
+// Memindai foto struk belanja, tangkapan layar transfer/QRIS, teks notifikasi bank Indonesia,
+// atau rekaman suara transaksi (mode AUDIO) memakai Gemini API
+// (default gemini-3.5-flash-lite via env GEMINI_MODEL / GEMINI_AUDIO_MODEL, ZERO Google OAuth restricted scope / ZERO CASA).
 //
 // Secret wajib di Supabase Dashboard -> Edge Functions -> Secrets:
-//   GEMINI_API_KEY (ambil gratis/bayar sesuai kuota di Google AI Studio)
-//   GEMINI_MODEL   (opsional, default: gemini-3.5-flash-lite)
+//   GEMINI_API_KEY     (ambil gratis/bayar sesuai kuota di Google AI Studio)
+//   GEMINI_MODEL       (opsional untuk IMAGE/TEXT, default: gemini-3.5-flash-lite)
+//   GEMINI_AUDIO_MODEL (opsional untuk AUDIO, default: gemini-3.5-flash-lite)
 //
 // Deploy:
-//   npx supabase functions deploy gemini-receipt-scan --no-verify-jwt
+//   npx supabase functions deploy gemini-receipt-scan --no-verify-jwt --use-api --project-ref dvapvoyxlloxottpuyya
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import { getCorsHeaders, jsonResp } from '../_shared/crypto.ts';
+import {
+  DEFAULT_GEMINI_AUDIO_MODEL,
+  buildAudioSystemPrompt,
+  formatNowInTimezone,
+  sanitizeAudioGeminiOutput,
+  validateAudioRequestInput,
+} from './audioHelper.ts';
 
 interface ScanRequestBody {
-  mode?: 'IMAGE' | 'TEXT';
+  mode?: 'IMAGE' | 'TEXT' | 'AUDIO';
   mime_type?: string;
   base64_data?: string;
+  audio_duration_ms?: number;
+  client_timezone?: string;
   raw_text?: string;
   categories?: Array<{ key: string; label: string; kind: string }>;
   wallets?: Array<{ id: string; name: string }>;
@@ -87,60 +98,103 @@ Deno.serve(async (req) => {
     return jsonResp({ ok: false, code: 'ERR_BAD_JSON', message: 'Payload JSON tidak valid.' }, 400, req);
   }
 
-  const mode = body.mode === 'TEXT' ? 'TEXT' : 'IMAGE';
-  const catList = (body.categories || [])
-    .slice(0, 40)
-    .map((c) => `${c.key} (${c.label}, ${c.kind})`)
-    .join('; ');
-  const walList = (body.wallets || [])
-    .slice(0, 20)
-    .map((w) => w.name)
-    .join(', ');
+  const mode: 'IMAGE' | 'TEXT' | 'AUDIO' =
+    body.mode === 'AUDIO' ? 'AUDIO' : body.mode === 'TEXT' ? 'TEXT' : 'IMAGE';
+  const categories = Array.isArray(body.categories) ? body.categories : [];
+  const wallets = Array.isArray(body.wallets) ? body.wallets : [];
 
   const nowWib = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 19) + '+07:00';
+  let nowAudioLocalIso = nowWib;
+  const parts: Array<Record<string, unknown>> = [];
 
-  const systemPrompt = [
-    'Kamu adalah ekstraktor transaksi keuangan keluarga Indonesia untuk aplikasi Sakuruma (mata uang IDR, zona waktu Asia/Jakarta).',
-    'Tugasmu: baca struk belanja (termasuk foto yang miring, terbalik 90/180 derajat, kusut, atau pencahayaan redup/gelap), tangkapan layar transfer/QRIS, atau teks notifikasi bank/e-wallet dan kembalikan JSON murni (tanpa markdown fence).',
-    'Panduan khusus foto miring/gelap: luruskan bacaan secara mental sebelum membaca angka, perhatikan ribuan (titik/koma di Indonesia: 45.000 = 45000), dan utamakan angka TOTAL / GRAND TOTAL akhir yang dibayar.',
-    'Skema JSON wajib:',
-    '{',
-    '  "tx_type": "EXPENSE" | "INCOME" | "TRANSFER",',
-    '  "amount": integer (nominal total akhir dalam Rupiah tanpa titik/koma, misal 45000),',
-    '  "occurred_at": ISO-8601 string dengan +07:00 (jika tanggal tidak terlihat, gunakan waktu sekarang: ' + nowWib + '),',
-    '  "merchant_or_note": string singkat & rapi maksimal 80 karakter (nama toko/merchant/tujuan + ringkas barang utama jika ada),',
-    '  "suggested_category_key": salah satu key kategori yang paling cocok dari daftar berikut: [' + (catList || 'belanja_bulanan, makan_minum, tagihan_rumah, transportasi, kesehatan, pendidikan_anak, hiburan, gaji_bulanan, spending_lainnya') + '],',
-    '  "suggested_wallet_name": nama bank/e-wallet/dompet yang terdeteksi (utamakan cocokkan dengan: [' + (walList || 'Kas Bersama, Dompet Pribadi, BCA, Mandiri, GoPay, QRIS') + ']),',
-    '  "receipt_tag": "GARANSI" (jika struk elektronik/perabot/servis bergaransi) | "RESEP" (jika struk apotek/klinik/rumah sakit/obat resep) | null,',
-    '  "items": array opsional berisi rincian baris barang jika struk memiliki >= 2 barang berbeda (maksimal 15 item): [{ "name": string <= 60 char, "amount": integer IDR subtotal baris setelah diskon, "suggested_category_key": key kategori paling cocok dari daftar di atas }],',
-    '  "confidence": "HIGH" | "MEDIUM" | "LOW"',
-    '}',
-  ].join('\n');
-
-  const parts: Array<Record<string, unknown>> = [{ text: systemPrompt }];
-
-  if (mode === 'IMAGE') {
-    const b64 = String(body.base64_data || '').trim();
-    const mime = String(body.mime_type || 'image/jpeg').trim();
-    if (!b64) {
-      return jsonResp({ ok: false, code: 'ERR_VALIDATION', message: 'Gambar struk tidak ditemukan.' }, 400, req);
+  if (mode === 'AUDIO') {
+    const validatedAudio = validateAudioRequestInput({
+      mime_type: body.mime_type,
+      base64_data: body.base64_data,
+      audio_duration_ms: body.audio_duration_ms,
+      client_timezone: body.client_timezone,
+    });
+    if (!validatedAudio.ok) {
+      return jsonResp(
+        {
+          ok: false,
+          code: validatedAudio.code,
+          message: validatedAudio.message,
+        },
+        validatedAudio.status,
+        req
+      );
     }
-    if (b64.length > 6_000_000) {
-      return jsonResp({ ok: false, code: 'ERR_TOO_LARGE', message: 'Ukuran gambar terlalu besar.' }, 400, req);
-    }
+
+    nowAudioLocalIso = formatNowInTimezone(validatedAudio.value.clientTimezone);
+    const audioPrompt = buildAudioSystemPrompt({
+      categories,
+      wallets,
+      clientTimezone: validatedAudio.value.clientTimezone,
+      nowLocalIso: nowAudioLocalIso,
+    });
+
+    parts.push({ text: audioPrompt });
     parts.push({
       inlineData: {
-        mimeType: mime,
-        data: b64,
+        mimeType: validatedAudio.value.geminiMimeType,
+        data: validatedAudio.value.base64Data,
       },
     });
-    parts.push({ text: 'Ekstrak data transaksi dari gambar struk / bukti transfer ini dalam format JSON.' });
+    parts.push({ text: 'Transkripsikan rekaman suara ini lalu ekstrak seluruh transaksi ke format JSON.' });
   } else {
-    const rawText = String(body.raw_text || '').trim().slice(0, 4000);
-    if (!rawText) {
-      return jsonResp({ ok: false, code: 'ERR_VALIDATION', message: 'Teks notifikasi bank kosong.' }, 400, req);
+    const catList = categories
+      .slice(0, 40)
+      .map((c) => `${c.key} (${c.label}, ${c.kind})`)
+      .join('; ');
+    const walList = wallets
+      .slice(0, 20)
+      .map((w) => w.name)
+      .join(', ');
+
+    const systemPrompt = [
+      'Kamu adalah ekstraktor transaksi keuangan keluarga Indonesia untuk aplikasi Sakuruma (mata uang IDR, zona waktu Asia/Jakarta).',
+      'Tugasmu: baca struk belanja (termasuk foto yang miring, terbalik 90/180 derajat, kusut, atau pencahayaan redup/gelap), tangkapan layar transfer/QRIS, atau teks notifikasi bank/e-wallet dan kembalikan JSON murni (tanpa markdown fence).',
+      'Panduan khusus foto miring/gelap: luruskan bacaan secara mental sebelum membaca angka, perhatikan ribuan (titik/koma di Indonesia: 45.000 = 45000), dan utamakan angka TOTAL / GRAND TOTAL akhir yang dibayar.',
+      'Skema JSON wajib:',
+      '{',
+      '  "tx_type": "EXPENSE" | "INCOME" | "TRANSFER",',
+      '  "amount": integer (nominal total akhir dalam Rupiah tanpa titik/koma, misal 45000),',
+      '  "occurred_at": ISO-8601 string dengan +07:00 (jika tanggal tidak terlihat, gunakan waktu sekarang: ' + nowWib + '),',
+      '  "merchant_or_note": string singkat & rapi maksimal 80 karakter (nama toko/merchant/tujuan + ringkas barang utama jika ada),',
+      '  "suggested_category_key": salah satu key kategori yang paling cocok dari daftar berikut: [' + (catList || 'belanja_bulanan, makan_minum, tagihan_rumah, transportasi, kesehatan, pendidikan_anak, hiburan, gaji_bulanan, spending_lainnya') + '],',
+      '  "suggested_wallet_name": nama bank/e-wallet/dompet yang terdeteksi (utamakan cocokkan dengan: [' + (walList || 'Kas Bersama, Dompet Pribadi, BCA, Mandiri, GoPay, QRIS') + ']),',
+      '  "receipt_tag": "GARANSI" (jika struk elektronik/perabot/servis bergaransi) | "RESEP" (jika struk apotek/klinik/rumah sakit/obat resep) | null,',
+      '  "items": array opsional berisi rincian baris barang jika struk memiliki >= 2 barang berbeda (maksimal 15 item): [{ "name": string <= 60 char, "amount": integer IDR subtotal baris setelah diskon, "suggested_category_key": key kategori paling cocok dari daftar di atas }],',
+      '  "confidence": "HIGH" | "MEDIUM" | "LOW"',
+      '}',
+    ].join('\n');
+
+    parts.push({ text: systemPrompt });
+
+    if (mode === 'IMAGE') {
+      const b64 = String(body.base64_data || '').trim();
+      const mime = String(body.mime_type || 'image/jpeg').trim();
+      if (!b64) {
+        return jsonResp({ ok: false, code: 'ERR_VALIDATION', message: 'Gambar struk tidak ditemukan.' }, 400, req);
+      }
+      if (b64.length > 6_000_000) {
+        return jsonResp({ ok: false, code: 'ERR_TOO_LARGE', message: 'Ukuran gambar terlalu besar.' }, 400, req);
+      }
+      parts.push({
+        inlineData: {
+          mimeType: mime,
+          data: b64,
+        },
+      });
+      parts.push({ text: 'Ekstrak data transaksi dari gambar struk / bukti transfer ini dalam format JSON.' });
+    } else {
+      const rawText = String(body.raw_text || '').trim().slice(0, 4000);
+      if (!rawText) {
+        return jsonResp({ ok: false, code: 'ERR_VALIDATION', message: 'Teks notifikasi bank kosong.' }, 400, req);
+      }
+      parts.push({ text: `Teks notifikasi transaksi:\n${rawText}\n\nEkstrak ke format JSON.` });
     }
-    parts.push({ text: `Teks notifikasi transaksi:\n${rawText}\n\nEkstrak ke format JSON.` });
   }
 
   // Tegakkan kuota harian berbasis lisensi & masa transisi di sisi server (fail-closed, atomik WIB):
@@ -222,7 +276,10 @@ Deno.serve(async (req) => {
   };
 
   try {
-    const geminiModel = (Deno.env.get('GEMINI_MODEL') || 'gemini-3.5-flash-lite').trim() || 'gemini-3.5-flash-lite';
+    const geminiModel =
+      mode === 'AUDIO'
+        ? (Deno.env.get('GEMINI_AUDIO_MODEL') || DEFAULT_GEMINI_AUDIO_MODEL).trim() || DEFAULT_GEMINI_AUDIO_MODEL
+        : (Deno.env.get('GEMINI_MODEL') || 'gemini-3.5-flash-lite').trim() || 'gemini-3.5-flash-lite';
     const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModel)}:generateContent?key=${encodeURIComponent(geminiKey)}`;
     const gResp = await fetch(geminiUrl, {
       method: 'POST',
@@ -256,6 +313,31 @@ Deno.serve(async (req) => {
     const rawOut = gJson.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
     const cleanedOut = rawOut.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
     const parsed = JSON.parse(cleanedOut) as Record<string, unknown>;
+
+    if (mode === 'AUDIO') {
+      const sanitizedAudio = sanitizeAudioGeminiOutput(parsed, {
+        categories,
+        wallets,
+        nowLocalIso: nowAudioLocalIso,
+      });
+
+      return jsonResp(
+        {
+          ok: true,
+          api_version: '2',
+          mode: 'AUDIO',
+          data: sanitizedAudio,
+          quota: {
+            used: quota.used,
+            limit: quota.limit,
+            remaining: quota.remaining,
+            usage_date: quota.usage_date,
+          },
+        },
+        200,
+        req
+      );
+    }
 
     const rawType = String(parsed.tx_type || 'EXPENSE').toUpperCase();
     const tx_type = rawType === 'INCOME' || rawType === 'TRANSFER' ? rawType : 'EXPENSE';

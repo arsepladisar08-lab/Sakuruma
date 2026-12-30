@@ -22,9 +22,9 @@
     <main>
       <span class="badge">Sakuruma — Ruang Keuangan Serumah</span>
       <h1>Kebijakan Privasi</h1>
-      <p class="meta">Terakhir diperbarui: 25 Desember 2026</p>
+      <p class="meta">Terakhir diperbarui: 30 Desember 2026</p>
 
-      <p>Sakuruma menghormati privasi data keuangan keluarga Anda. Dokumen ini menjelaskan secara jujur pemisahan data yang tersimpan di <strong>Google Drive Anda sendiri</strong>, data akun &amp; layanan yang dikelola di <strong>Supabase</strong>, serta pemrosesan sementara pada fitur opsional <strong>Scan Struk AI (Google Gemini API)</strong>.</p>
+      <p>Sakuruma menghormati privasi data keuangan keluarga Anda. Dokumen ini menjelaskan secara jujur pemisahan data yang tersimpan di <strong>Google Drive Anda sendiri</strong>, data akun &amp; layanan yang dikelola di <strong>Supabase</strong>, serta pemrosesan sementara pada fitur opsional <strong>Scan Struk &amp; Catat Suara AI (Google Gemini API)</strong>.</p>
 
       <h2>1. Data yang Disimpan di Supabase (Akun, Lisensi &amp; Layanan Aplikasi)</h2>
       <p>Sakuruma menggunakan <strong>Supabase</strong> (basis data PostgreSQL dengan perlindungan <em>Row Level Security</em>) untuk menjalankan akun dan layanan inti aplikasi. Data yang disimpan di Supabase meliputi:</p>
@@ -32,7 +32,7 @@
         <li><strong>Identitas Login &amp; Profil:</strong> Alamat email, nama tampilan, dan peran akun dari Google Sign-In atau pendaftaran email/kata sandi (dikelola melalui Supabase Auth).</li>
         <li><strong>Keanggotaan Rumah, Lisensi &amp; Syiar:</strong> Nama rumah keluarga, peran anggota (Kepala Keluarga, Istri/Pasangan, Anak), kode undangan rumah, kode Syiar, status lisensi Lifetime, dan status pengajuan apresiasi Syiar.</li>
         <li><strong>Data Rekening Pencairan Apresiasi Syiar (Terpisah &amp; Terbatas):</strong> Jika Anda mengajukan pencairan apresiasi Syiar (Rp35.000), nama bank/e-wallet, nomor tujuan, nama pemilik rekening, dan catatan pencairan disimpan di <strong>tabel terpisah</strong> di Supabase dengan perlindungan <em>Row Level Security</em> sehingga <strong>hanya dapat dibaca oleh akun pemohon sendiri dan Super Admin pengelola</strong> khusus untuk verifikasi serta proses transfer. Anggota keluarga lain tidak dapat melihat nomor rekening tersebut.</li>
-        <li><strong>Progres Aplikasi &amp; Kuota Harian:</strong> Fase hidup, level/progres perjalanan (<em>journey</em>), kuota harian scan struk AI di sisi server, serta langganan notifikasi perangkat.</li>
+        <li><strong>Progres Aplikasi &amp; Kuota Harian:</strong> Fase hidup, level/progres perjalanan (<em>journey</em>), kuota harian fitur AI (scan struk dan catat suara) di sisi server, serta langganan notifikasi perangkat.</li>
         <li><strong>Salinan Lama Scrapbook, Syukur &amp; Ritual:</strong> Untuk pengguna yang pernah menyimpan scrapbook Berdua, catatan syukur, atau ritual bulanan sebelum berpindah ke Google Drive, salinan lama tersebut <strong>masih tersimpan di Supabase</strong> sampai keluarga memindahkannya melalui fitur Salin &amp; Verifikasi 2 Langkah dan keluarga pemilik data menyetujui penghapusannya.</li>
         <li><strong>Mode Uji Coba (Opsional):</strong> Catatan transaksi, dompet, anggaran, kewajiban bulanan, dan target uji coba (maksimal 100 transaksi aktif per rumah, ditegakkan di sisi server) selama Anda belum menghubungkan Google Drive pribadi.</li>
         <li><strong>Koneksi Google Drive:</strong> Jika Anda memilih mode 1-Klik Google Drive, token penyegaran (<em>refresh token</em>) disimpan terenkripsi AES-256-GCM di server Supabase agar aplikasi dapat menulis dan membaca file Spreadsheet milik Anda untuk seluruh anggota serumah.</li>
@@ -47,12 +47,14 @@
         <li>Penggunaan dan pemindahan informasi yang diterima Sakuruma dari Google API mematuhi <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, termasuk persyaratan <em>Limited Use</em>. Sakuruma tidak menjual data Anda dan tidak menggunakannya untuk iklan.</li>
       </ul>
 
-      <h2>3. Pemrosesan Struk &amp; Teks Bank oleh Google Gemini AI (Opsional)</h2>
-      <p>Fitur <strong>Scan Struk AI</strong> dan pembacaan otomatis teks notifikasi bank bersifat opsional:</p>
+      <h2>3. Pemrosesan Struk, Teks Bank &amp; Rekaman Suara oleh Google Gemini AI (Opsional)</h2>
+      <p>Fitur <strong>Scan Struk AI</strong>, pembacaan teks notifikasi bank, dan <strong>Catat Suara AI</strong> bersifat opsional:</p>
       <ul>
-        <li>Saat Anda menekan tombol pindai struk atau memindai teks notifikasi bank dengan AI, gambar struk atau teks notifikasi tersebut diteruskan melalui server proxy Sakuruma (Edge Function) ke layanan <strong>Google Gemini API</strong> untuk mengekstrak nominal, tanggal, nama toko/catatan, dan usulan kategori.</li>
-        <li>Penggunaan layanan ini dibatasi di sisi server sebanyak <strong>5 kali/pengguna/hari</strong> untuk Sakuruma Dasar (Gratis Selamanya) dan <strong>30 kali/pengguna/hari</strong> untuk Sakuruma Serumah Lifetime serta selama masa transisi ramah 30 hari pertama. Sakuruma tidak menyimpan permanen gambar struk di server pemroses AI; jika Anda melampirkan foto struk pada transaksi, lampiran disimpan di Google Drive Anda.</li>
-        <li>Pemrosesan konten yang dikirim ke Google Gemini API tunduk pada ketentuan layanan dan kebijakan privasi Google AI/Gemini API yang berlaku pada paket API yang digunakan. Jika Anda tidak ingin mengirim gambar struk atau teks notifikasi ke layanan AI pihak ketiga, Anda selalu dapat mencatat transaksi secara manual atau memakai parser teks lokal di perangkat.</li>
+        <li>Saat Anda menekan tombol pindai struk, memindai teks notifikasi bank, atau merekam suara transaksi dengan AI, gambar struk, teks notifikasi, atau rekaman audio tersebut (maksimal 45 detik per rekaman) diteruskan melalui server proxy Sakuruma (Edge Function) ke layanan <strong>Google Gemini API</strong> untuk mengekstrak transkrip, nominal, tanggal, catatan, serta usulan dompet dan kategori.</li>
+        <li>Penggunaan layanan AI ini berbagi kuota harian di sisi server sebanyak <strong>5 kali/pengguna/hari</strong> untuk Sakuruma Dasar (Gratis Selamanya) dan <strong>30 kali/pengguna/hari</strong> untuk Sakuruma Serumah Lifetime serta selama masa transisi ramah 30 hari pertama.</li>
+        <li><strong>Tidak Disimpan di Server:</strong> Sakuruma tidak menyimpan permanen gambar struk maupun rekaman suara di server pemroses AI dan tidak menuliskan data audio ke log server. Jika Anda melampirkan foto struk pada transaksi, lampiran disimpan di Google Drive Anda.</li>
+        <li><strong>Penyimpanan Lokal Sementara Saat Gagal Unggah:</strong> Khusus rekaman suara yang gagal terkirim karena gangguan jaringan, rekaman sementara dapat disimpan di penyimpanan lokal browser perangkat Anda (<em>IndexedDB</em>, maksimal 3 rekaman dan kedaluwarsa otomatis setelah 24 jam) agar Anda bisa menekan <em>Kirim Ulang</em>. Salinan lokal tersebut otomatis dihapus saat pengiriman berhasil, saat Anda membatalkan/menghapusnya, atau saat Anda keluar (<em>logout</em>) dari aplikasi.</li>
+        <li>Pemrosesan konten yang dikirim ke Google Gemini API tunduk pada ketentuan layanan dan kebijakan privasi Google AI/Gemini API yang berlaku pada paket API yang digunakan. Jika Anda tidak ingin mengirim gambar struk, teks notifikasi, atau rekaman suara ke layanan AI pihak ketiga, Anda selalu dapat mencatat transaksi secara manual atau memakai input ketik cepat lokal di perangkat.</li>
       </ul>
 
       <h2>4. Keamanan PIN Cepat &amp; Mode Anak</h2>

@@ -7,6 +7,7 @@ import { useApp } from '../../context/AppContext';
 import {
   EXPERIENCE_LEVELS,
   LIFE_PHASE_OPTIONS,
+  getLifePhaseDisplayMeta,
   getQuestsForLevel,
   type ExperienceLevel,
 } from '../../lib/journeyStore';
@@ -53,7 +54,7 @@ const QUEST_ACCENTS = [
 ] as const;
 
 export function JourneyQuestCard() {
-  const { user, journey, setActiveTab, claimJourneyLevelUp } = useApp();
+  const { user, journey, setActiveTab, claimJourneyLevelUp, updateLifePhase } = useApp();
   const [isLifetime, setIsLifetime] = useState<boolean>(() => isDevSandboxToken(getSessionToken()));
 
   useEffect(() => {
@@ -80,7 +81,7 @@ export function JourneyQuestCard() {
   const [levelUpBurst, setLevelUpBurst] = useState(0);
 
   const phaseMeta = useMemo(
-    () => LIFE_PHASE_OPTIONS.find((p) => p.id === journey?.life_phase) || LIFE_PHASE_OPTIONS[1],
+    () => getLifePhaseDisplayMeta(journey?.life_phase),
     [journey?.life_phase]
   );
 
@@ -112,6 +113,29 @@ export function JourneyQuestCard() {
   return (
     <section className="relative overflow-hidden rounded-3xl border border-line/80 bg-surface shadow-[var(--shadow-card)]">
       <MicroCelebrationBurst triggerKey={levelUpBurst} moment="LEVEL_UP" />
+
+      {phaseMeta.needsSelection && (
+        <div
+          data-testid="dashboard-legacy-phase-prompt"
+          className="border-b border-warning/25 bg-warning-soft/75 px-4 py-3 text-xs text-ink sm:px-6"
+        >
+          <p className="font-semibold">
+            Fase hidup Anda perlu dipilih ulang agar misi &amp; tampilan lebih pas:
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {LIFE_PHASE_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => void updateLifePhase(opt.id)}
+                className="rounded-full border border-line bg-surface px-3 py-1 text-[11px] font-bold text-ink shadow-xs transition hover:border-accent hover:text-accent"
+              >
+                {opt.title}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* RPG ADVENTURE HERO BANNER */}
       <div

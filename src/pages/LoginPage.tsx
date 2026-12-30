@@ -17,7 +17,6 @@ import { getPendingInviteCode } from '../lib/inviteLink';
 import { mapSupabaseProfile } from '../lib/profileMapper';
 import { SakurumaLogo } from '../components/ui/SakurumaLogo';
 import { MatIcon } from '../components/ui/StitchGraphics';
-import { SegmentedTabs } from '../components/ui/MotionPrimitives';
 import { PWAInstallButton } from '../components/pwa/PwaControls';
 import {
   EXPERIENCE_LEVELS,
@@ -28,6 +27,27 @@ import {
   type ExperienceLevel,
   type LifePhase,
 } from '../lib/journeyStore';
+
+const HERO_SLIDES = [
+  {
+    id: 'safe-to-spend',
+    line1: 'Uang Aman',
+    line2: 'Hari Ini',
+    subtitle: 'Tahu batas belanja aman harian setelah tagihan dan target keluarga disisihkan.',
+  },
+  {
+    id: 'quick-entry',
+    line1: 'Catat 3 Detik',
+    line2: 'Lebih Tenang',
+    subtitle: 'Rekam suara atau foto struk kapan saja — aplikasi tetap bisa dibuka saat offline.',
+  },
+  {
+    id: 'drive-privacy',
+    line1: 'Privasi Penuh',
+    line2: 'Milik Keluarga',
+    subtitle: 'Data transaksi di Google Drive sendiri. Sesi dan akun dikelola aman lewat Supabase.',
+  },
+] as const;
 
 function GoogleMarkIcon() {
   return (
@@ -67,10 +87,10 @@ export function LoginPage() {
   const pendingInviteCode = getPendingInviteCode();
   const [invitedFamilyName, setInvitedFamilyName] = useState<string | null>(null);
 
-  // Social Login (Google) menjadi jalur utama; akun lama tetap dapat membuka panel Email & Sandi
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine
   );
+  const [activeSlide, setActiveSlide] = useState<number>(0);
 
   useEffect(() => {
     const onOnline = () => setIsOnline(true);
@@ -83,13 +103,28 @@ export function LoginPage() {
     };
   }, []);
 
-  const [legacyEmailOpen, setLegacyEmailOpen] = useState(false);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const timer = window.setInterval(() => {
+      setActiveSlide((prev) => (prev + 1) % HERO_SLIDES.length);
+    }, 6500);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const [authTab, setAuthTab] = useState<'login' | 'signup'>(pendingInviteCode ? 'signup' : 'login');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
+  const [rememberEmail, setRememberEmail] = useState(() => {
+    try {
+      return Boolean(window.localStorage.getItem('sakuruma_remembered_email'));
+    } catch {
+      return false;
+    }
+  });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -98,6 +133,16 @@ export function LoginPage() {
   const [resetMode, setResetMode] = useState(false);
 
   const isSignup = authTab === 'signup';
+  const currentSlide = HERO_SLIDES[activeSlide] || HERO_SLIDES[0];
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem('sakuruma_remembered_email');
+      if (saved) setEmail(saved);
+    } catch {
+      // Abaikan jika storage tidak tersedia
+    }
+  }, []);
 
   useEffect(() => {
     if (!pendingInviteCode) return;
@@ -204,6 +249,16 @@ export function LoginPage() {
       return;
     }
 
+    try {
+      if (rememberEmail) {
+        window.localStorage.setItem('sakuruma_remembered_email', cleanEmail);
+      } else {
+        window.localStorage.removeItem('sakuruma_remembered_email');
+      }
+    } catch {
+      // Abaikan jika storage diblokir
+    }
+
     setLoading(true);
     try {
       const authRes = isSignup
@@ -222,7 +277,7 @@ export function LoginPage() {
 
       const sbUser = authRes.data.user;
       if (isSignup && sbUser && Array.isArray(sbUser.identities) && sbUser.identities.length === 0) {
-        setError('Email ini sudah terdaftar di Sakuruma. Silakan masuk dengan Google atau tab Masuk.');
+        setError('Email ini sudah terdaftar di Sakuruma. Silakan masuk dengan Google atau form Masuk.');
         setAuthTab('login');
         setLoading(false);
         return;
@@ -277,421 +332,456 @@ export function LoginPage() {
   };
 
   return (
-    <div className="pwa-safe-top pwa-safe-bottom relative flex min-h-[100dvh] w-full flex-col overflow-x-hidden bg-canvas text-ink">
-      {/* Cahaya latar lembut editorial */}
-      <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="absolute -left-32 -top-32 h-[28rem] w-[28rem] rounded-full bg-accent/[0.05] blur-3xl dark:bg-accent/[0.08]" />
-        <div className="absolute -bottom-32 -right-24 h-[24rem] w-[24rem] rounded-full bg-pastel-sage/25 blur-3xl dark:bg-pastel-sage/10" />
+    <div className="relative min-h-[100dvh] w-full overflow-x-hidden bg-canvas text-ink dark:bg-surface">
+      {/* Utility Controls (Install PWA & Theme Toggle) — melayang bersih di pojok kanan atas */}
+      <div className="pwa-safe-top fixed right-4 top-4 z-30 flex items-center gap-1.5 sm:right-6 sm:top-6">
+        <PWAInstallButton />
+        <button
+          type="button"
+          onClick={(e) => toggleTheme(e)}
+          aria-label={theme === 'dark' ? 'Ganti ke mode terang' : 'Ganti ke mode gelap'}
+          className="tactile inline-flex h-9 w-9 items-center justify-center rounded-full border border-line/70 bg-surface/85 text-muted shadow-xs backdrop-blur-xs transition-colors hover:bg-surface hover:text-ink"
+        >
+          <MatIcon name={theme === 'dark' ? 'light_mode' : 'dark_mode'} size={17} />
+        </button>
       </div>
 
-      {/* Top Bar */}
-      <header className="relative z-20 mx-auto flex w-full max-w-6xl items-center justify-between px-5 pt-5 sm:px-8 sm:pt-7">
-        <div
-          onClick={handleLogoSecretTap}
-          className="flex cursor-default select-none items-center gap-2.5"
+      {/* Fullscreen Edge-to-Edge Split — Editorial Hero Left + Clean Auth Form Right */}
+      <main className="animate-page-enter relative z-10 grid min-h-[100dvh] w-full grid-cols-1 lg:grid-cols-12">
+        {/* MOBILE COMPACT VISUAL HEADER (edge-to-edge) */}
+        <section
+          aria-label="Identitas visual Sakuruma"
+          className="relative h-56 w-full overflow-hidden lg:hidden"
         >
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-accent text-accent-on shadow-xs">
-            <SakurumaLogo className="h-4 w-4" />
-          </span>
-          <span className="text-lg font-bold tracking-tight text-ink">Sakuruma</span>
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <PWAInstallButton />
-          <button
-            type="button"
-            onClick={(e) => toggleTheme(e)}
-            aria-label={theme === 'dark' ? 'Ganti ke mode terang' : 'Ganti ke mode gelap'}
-            className="tactile inline-flex h-10 w-10 items-center justify-center rounded-full text-muted transition-colors hover:bg-elevated/80 hover:text-ink"
-          >
-            <MatIcon name={theme === 'dark' ? 'light_mode' : 'dark_mode'} size={18} />
-          </button>
-        </div>
-      </header>
-
-      {/* Main Split: Desktop Premium SaaS Poster (Left) + Google-First Auth (Right) */}
-      <main className="relative z-10 mx-auto grid w-full max-w-6xl flex-1 grid-cols-1 items-center gap-6 px-5 py-6 sm:px-8 lg:grid-cols-12 lg:gap-12 lg:py-10">
-        {/* MOBILE COMPACT POSTER — ringkas agar tombol Google langsung terlihat di atas lipatan */}
-        <section className="flex flex-col gap-3 lg:hidden">
-          <div className="inline-flex w-fit items-center gap-1.5 rounded-full border border-pastel-sage-line bg-pastel-sage/50 px-3 py-1 text-[11px] font-semibold text-pastel-sage-ink">
-            <MatIcon name="verified_user" size={13} />
-            <span>Data di Google Drive Sendiri · Tanpa Iklan</span>
+          <img
+            src="/sakuruma-login-hero.webp"
+            alt="Suasana rumah modern hangat Sakuruma saat senja"
+            width={864}
+            height={1152}
+            loading="eager"
+            decoding="async"
+            className="h-full w-full object-cover object-center"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-t from-[#1B1512]/90 via-[#1B1512]/45 to-[#1B1512]/15"
+          />
+          <div className="absolute inset-x-0 bottom-0 flex flex-col gap-1.5 p-5 text-white">
+            <div className="inline-flex items-center gap-2">
+              <SakurumaLogo className="h-5 w-5 text-white" />
+              <span className="text-xs font-semibold tracking-wide text-white/90">Sakuruma</span>
+            </div>
+            <h1 className="text-xl font-bold leading-tight tracking-[-0.02em]">
+              Uang Aman Hari Ini
+            </h1>
+            <p className="text-xs leading-snug text-white/80">
+              Catat keuangan keluarga dengan tenang — data transaksi di Google Drive sendiri.
+            </p>
           </div>
-          <h1 className="text-[28px] font-bold leading-[1.15] tracking-[-0.02em] text-ink sm:text-[34px]">
-            Uang Aman Hari Ini,{' '}
-            <span className="text-accent">tanpa pusing hitung ulang.</span>
-          </h1>
-          {/* Mini Poster Strip dengan Screenshot Asli UI Sakuruma Mobile */}
-          <div className="flex items-center justify-between gap-3 overflow-hidden rounded-2xl border border-line/80 bg-surface/95 p-3 shadow-xs">
-            <div className="min-w-0 space-y-1 pl-1">
-              <span className="inline-flex items-center gap-1 rounded-full bg-pastel-sage/70 px-2 py-0.5 text-[10px] font-semibold text-pastel-sage-ink">
-                <MatIcon name="mic" size={12} />
-                <span>Catat Suara · Offline Siap</span>
-              </span>
-              <p className="text-xs font-semibold leading-snug text-muted">
-                Tahu batas belanja aman harian setelah tagihan &amp; target disisihkan.
+        </section>
+
+        {/* DESKTOP EDITORIAL VISUAL PANEL (LEFT — FULLSCREEN) */}
+        <section
+          aria-label="Nilai utama Sakuruma"
+          className="relative hidden min-h-[100dvh] overflow-hidden lg:col-span-6 lg:flex lg:flex-col lg:justify-end"
+        >
+          <img
+            src="/sakuruma-login-hero.webp"
+            alt="Suasana rumah modern hangat Sakuruma saat senja"
+            width={864}
+            height={1152}
+            loading="eager"
+            decoding="async"
+            className="absolute inset-0 h-full w-full object-cover object-center"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-t from-[#1B1512]/92 via-[#1B1512]/38 to-transparent"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-r from-[#1B1512]/55 via-transparent to-transparent"
+          />
+
+          <div className="relative z-10 flex flex-col gap-5 p-9 text-white xl:p-11">
+            <div className="inline-flex items-center gap-2.5">
+              <SakurumaLogo className="h-7 w-7 text-white drop-shadow-xs" />
+              <span className="text-sm font-semibold tracking-wide text-white/90">Sakuruma</span>
+            </div>
+
+            <div className="space-y-2.5">
+              <h1 className="text-[40px] font-bold leading-[1.06] tracking-[-0.03em] text-white xl:text-[44px]">
+                <span className="block">{currentSlide.line1}</span>
+                <span className="block">{currentSlide.line2}</span>
+              </h1>
+              <p className="max-w-[300px] text-sm leading-relaxed text-white/85">
+                {currentSlide.subtitle}
               </p>
             </div>
-            <img
-              src="/sakuruma-mobile-preview.webp"
-              alt="Pratinjau tampilan mobile asli Sakuruma"
-              width={112}
-              height={108}
-              loading="eager"
-              decoding="async"
-              className="h-[88px] w-[96px] shrink-0 rounded-xl border border-line/70 object-cover object-top shadow-xs"
-            />
+
+            {/* Carousel Pill Indicators */}
+            <div
+              className="flex items-center gap-2 pt-2"
+              role="tablist"
+              aria-label="Sorotan Sakuruma"
+            >
+              {HERO_SLIDES.map((slide, idx) => {
+                const active = idx === activeSlide;
+                return (
+                  <button
+                    key={slide.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    aria-label={`${slide.line1} ${slide.line2}`}
+                    onClick={() => setActiveSlide(idx)}
+                    className={`h-1.5 rounded-full transition-all duration-300 ${
+                      active ? 'w-7 bg-white' : 'w-4 bg-white/40 hover:bg-white/65'
+                    }`}
+                  />
+                );
+              })}
+            </div>
           </div>
         </section>
 
-        {/* DESKTOP PREMIUM SAAS POSTER — tampilan aplikasi Sakuruma asli */}
-        <section
-          aria-label="Pratinjau aplikasi Sakuruma"
-          className="hidden flex-col justify-between gap-6 rounded-[32px] border border-line/75 bg-surface/90 p-8 shadow-sm lg:col-span-7 lg:flex"
-        >
-          <div className="space-y-3">
-            <div className="inline-flex items-center gap-2 rounded-full border border-pastel-sage-line bg-pastel-sage/55 px-3.5 py-1 text-xs font-semibold text-pastel-sage-ink">
-              <MatIcon name="verified_user" size={14} />
-              <span>Aplikasi Keuangan Editorial · Pribadi, Pasangan &amp; Keluarga</span>
+        {/* AUTH PANEL (RIGHT — FULLSCREEN) */}
+        <section className="pwa-safe-bottom flex flex-col justify-center bg-canvas px-6 py-8 dark:bg-surface sm:px-10 sm:py-12 lg:col-span-6 lg:min-h-[100dvh] lg:px-16">
+          <div className="mx-auto flex w-full max-w-[360px] flex-col gap-5">
+            {/* Centered Brand Mark & Heading */}
+            <div className="flex flex-col items-center text-center">
+              <button
+                type="button"
+                onClick={handleLogoSecretTap}
+                aria-label="Logo Sakuruma"
+                className="mb-3 flex h-11 w-11 cursor-default items-center justify-center rounded-2xl bg-accent/10 text-accent transition-transform active:scale-95"
+              >
+                <SakurumaLogo className="h-6 w-6" />
+              </button>
+              <h2 className="text-[26px] font-bold tracking-[-0.025em] text-ink">
+                {resetMode
+                  ? 'Atur Ulang Sandi'
+                  : isSignup
+                  ? 'Buat Akun Baru'
+                  : 'Selamat Datang'}
+              </h2>
+              <p className="mt-1 text-xs leading-relaxed text-muted">
+                {resetMode
+                  ? 'Masukkan email untuk menerima tautan pemulihan'
+                  : isSignup
+                  ? 'Mulai kelola keuangan pribadi & keluarga dengan tenang'
+                  : 'Masuk ke akun Sakuruma Anda'}
+              </p>
             </div>
-            <h1 className="text-[36px] font-bold leading-[1.12] tracking-[-0.025em] text-ink xl:text-[42px]">
-              Uang Aman Hari Ini,{' '}
-              <span className="text-accent">tenang sampai akhir bulan.</span>
-            </h1>
-            <p className="max-w-lg text-sm leading-relaxed text-muted">
-              Catat pengeluaran dalam 3 detik lewat suara atau foto struk. Semua data transaksi
-              tersimpan aman di Google Drive Anda sendiri — bisa dibuka bahkan saat mode offline.
-            </p>
-          </div>
 
-          {/* Poster Iklan SaaS Editorial Nano Banana + Screenshot Asli Desktop & Mobile Sakuruma */}
-          <figure className="overflow-hidden rounded-[24px] border border-line/75 bg-canvas shadow-sm">
-            <img
-              src="/sakuruma-login-poster.webp"
-              alt="Poster aplikasi Sakuruma menampilkan tampilan asli Dasbor Desktop dan Mobile di atas meja studio hangat"
-              width={1440}
-              height={1040}
-              loading="eager"
-              decoding="async"
-              className="block h-auto w-full object-cover"
-            />
-          </figure>
-
-          {/* Trust Footer */}
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-muted">
-            <span className="inline-flex items-center gap-1.5">
-              <MatIcon name="check_circle" size={15} className="text-income" />
-              Pencatatan inti gratis selamanya
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <MatIcon name="lock" size={15} className="text-accent" />
-              Data transaksi di Google Drive sendiri
-            </span>
-          </div>
-        </section>
-
-        {/* AUTH COLUMN — Google Social Login Primary + Collapsible Legacy Email/Password */}
-        <section className="animate-page-enter mx-auto flex w-full max-w-[390px] flex-col gap-5 rounded-[28px] border border-line/75 bg-surface/95 p-6 shadow-sm sm:p-7 lg:col-span-5 lg:ml-auto lg:mr-0">
-          {pendingInviteCode && (
-            <div className="flex items-start gap-2.5 rounded-2xl bg-pastel-sage/55 px-4 py-3 text-xs text-pastel-sage-ink">
-              <MatIcon name="home_work" size={17} className="mt-0.5 shrink-0" />
-              <div className="space-y-0.5">
-                <p className="font-semibold">
-                  {invitedFamilyName
-                    ? `Undangan bergabung ke ${invitedFamilyName}`
-                    : 'Tautan Undangan Keluarga aktif'}
-                </p>
-                <p className="text-[11px] opacity-85">
-                  Kode <strong className="font-mono">{pendingInviteCode}</strong> otomatis terisi
-                  setelah masuk.
-                </p>
+            {pendingInviteCode && (
+              <div className="flex items-start gap-2.5 rounded-2xl border border-pastel-sage-line bg-pastel-sage/55 px-4 py-3 text-xs text-pastel-sage-ink">
+                <MatIcon name="home_work" size={17} className="mt-0.5 shrink-0" />
+                <div className="space-y-0.5">
+                  <p className="font-semibold">
+                    {invitedFamilyName
+                      ? `Undangan bergabung ke ${invitedFamilyName}`
+                      : 'Tautan Undangan Keluarga aktif'}
+                  </p>
+                  <p className="text-[11px] opacity-85">
+                    Kode <strong className="font-mono">{pendingInviteCode}</strong> otomatis terisi
+                    setelah masuk.
+                  </p>
+                </div>
               </div>
-            </div>
-          )}
+            )}
 
-          <div className="space-y-1.5">
-            <h2 className="text-xl font-bold tracking-tight text-ink">
-              Masuk ke Sakuruma
-            </h2>
-            <p className="text-xs leading-relaxed text-muted">
-              Satu ketukan dengan akun Google Anda — tanpa perlu menghafal kata sandi baru.
-            </p>
-          </div>
-
-          {!isOnline && (
-            <div
-              role="status"
-              aria-live="polite"
-              data-testid="login-offline-notice"
-              className="flex items-start gap-2.5 rounded-2xl border border-pastel-butter-line bg-pastel-butter/60 px-4 py-3 text-xs text-ink"
-            >
-              <MatIcon name="wifi_off" size={18} className="mt-0.5 shrink-0 text-pastel-butter-ink" />
-              <div className="space-y-0.5">
-                <p className="font-bold text-pastel-butter-ink">
-                  Sedang Offline — Login pertama butuh internet
-                </p>
-                <p className="text-[11px] leading-relaxed text-muted">
-                  Hubungkan ke Wi-Fi atau data seluler untuk masuk pertama kali. Setelah berhasil
-                  masuk, Sakuruma tetap bisa dibuka dan dipakai mencatat saat offline.
-                </p>
+            {!isOnline && (
+              <div
+                role="status"
+                aria-live="polite"
+                data-testid="login-offline-notice"
+                className="flex items-start gap-2.5 rounded-2xl border border-pastel-butter-line bg-pastel-butter/65 px-4 py-3 text-xs text-ink"
+              >
+                <MatIcon name="wifi_off" size={18} className="mt-0.5 shrink-0 text-pastel-butter-ink" />
+                <div className="space-y-0.5">
+                  <p className="font-bold text-pastel-butter-ink">
+                    Sedang Offline — Login pertama butuh internet
+                  </p>
+                  <p className="text-[11px] leading-relaxed text-muted">
+                    Hubungkan ke Wi-Fi atau data seluler untuk masuk pertama kali. Setelah berhasil
+                    masuk, Sakuruma tetap bisa dibuka saat offline.
+                  </p>
+                </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {/* PRIMARY CTA: GOOGLE SOCIAL LOGIN */}
-          <div className="space-y-2.5">
-            <button
-              type="button"
-              disabled={loading || !isOnline}
-              onClick={() => void handleGoogleLogin()}
-              data-testid="google-login-primary"
-              className="tactile inline-flex min-h-[52px] w-full items-center justify-center gap-3 rounded-full bg-accent px-5 text-sm font-semibold text-accent-on shadow-sm transition-opacity hover:opacity-95 disabled:opacity-50"
-            >
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white shadow-xs">
-                <GoogleMarkIcon />
-              </span>
-              <span>{loading ? 'Menghubungkan Google...' : 'Lanjutkan dengan Google'}</span>
-            </button>
+            {/* PRIMARY SOCIAL LOGIN: GOOGLE PILL BUTTON */}
+            {!resetMode && (
+              <>
+                <button
+                  type="button"
+                  disabled={loading || !isOnline}
+                  onClick={() => void handleGoogleLogin()}
+                  data-testid="google-login-primary"
+                  className="tactile inline-flex min-h-[48px] w-full items-center justify-center gap-3 rounded-full border border-line bg-surface px-5 text-sm font-semibold text-ink shadow-xs transition-colors hover:border-ink/25 hover:bg-elevated/45 disabled:opacity-50 dark:bg-canvas"
+                >
+                  <GoogleMarkIcon />
+                  <span>{loading ? 'Menghubungkan Google...' : 'Lanjutkan dengan Google'}</span>
+                </button>
 
-            <p className="text-center text-[11px] leading-relaxed text-muted">
-              Sudah punya akun lama? Masuk dengan Google memakai email yang sama akan otomatis
-              tersambung ke seluruh data Anda. Login pertama memerlukan internet; setelah masuk,
-              aplikasi tetap dapat dibuka saat offline.
-            </p>
-          </div>
+                {/* Subtle Divider */}
+                <div className="flex items-center gap-3" aria-hidden="true">
+                  <span className="h-px flex-1 bg-line/85" />
+                  <span className="text-[11px] font-medium text-muted">
+                    {isSignup ? 'Atau daftar dengan email' : 'Atau masuk dengan email'}
+                  </span>
+                  <span className="h-px flex-1 bg-line/85" />
+                </div>
+              </>
+            )}
 
-          {!legacyEmailOpen && error && (
-            <div
-              role="alert"
-              className="animate-pin-shake rounded-xl bg-expense-soft px-3.5 py-2.5 text-xs font-medium text-expense"
-            >
-              {error}
-            </div>
-          )}
+            {/* EMAIL & PASSWORD FORM */}
+            <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-3" noValidate>
+              {isSignup && !resetMode && (
+                <div className="relative">
+                  <label htmlFor="auth-name" className="sr-only">
+                    Nama Panggilan
+                  </label>
+                  <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted/80">
+                    <MatIcon name="person" size={18} />
+                  </span>
+                  <input
+                    id="auth-name"
+                    type="text"
+                    autoComplete="name"
+                    placeholder="Nama panggilan (contoh: Budi)"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    className="h-12 w-full rounded-full border border-line bg-surface pl-11 pr-4 text-sm text-ink placeholder:text-muted/65 transition focus:border-accent focus:outline-none dark:bg-canvas"
+                    required
+                  />
+                </div>
+              )}
 
-          {/* COLLAPSIBLE LEGACY EMAIL & PASSWORD SECTION */}
-          <div className="border-t border-line/65 pt-4">
-            <button
-              type="button"
-              onClick={() => {
-                setLegacyEmailOpen((v) => !v);
-                setError(null);
-                setInfo(null);
-              }}
-              aria-expanded={legacyEmailOpen}
-              className="tactile flex min-h-[44px] w-full items-center justify-between rounded-xl px-2 text-xs font-semibold text-muted transition-colors hover:bg-elevated/70 hover:text-ink"
-            >
-              <span className="inline-flex items-center gap-2">
-                <MatIcon name="mail" size={16} />
-                <span>Masuk dengan Email &amp; Sandi (Akun Lama)</span>
-              </span>
-              <MatIcon name={legacyEmailOpen ? 'expand_less' : 'expand_more'} size={18} />
-            </button>
+              <div className="relative">
+                <label htmlFor="auth-email" className="sr-only">
+                  Alamat Email
+                </label>
+                <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted/80">
+                  <MatIcon name="mail" size={18} />
+                </span>
+                <input
+                  id="auth-email"
+                  type="email"
+                  autoComplete="email"
+                  placeholder="Alamat email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="h-12 w-full rounded-full border border-line bg-surface pl-11 pr-4 text-sm text-ink placeholder:text-muted/65 transition focus:border-accent focus:outline-none dark:bg-canvas"
+                  required
+                />
+              </div>
 
-            {legacyEmailOpen && (
-              <div className="mt-3 space-y-4">
-                {resetMode ? (
-                  <div className="flex items-baseline justify-between gap-2">
-                    <h3 className="text-sm font-bold text-ink">Atur Ulang Kata Sandi</h3>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setResetMode(false);
-                        setError(null);
-                        setInfo(null);
-                      }}
-                      className="text-xs font-semibold text-accent hover:underline"
-                    >
-                      Kembali
-                    </button>
-                  </div>
-                ) : (
-                  <SegmentedTabs
-                    value={authTab}
-                    onChange={(next) => {
-                      setAuthTab(next);
+              {!resetMode && (
+                <div className="relative">
+                  <label htmlFor="auth-pass" className="sr-only">
+                    Kata Sandi
+                  </label>
+                  <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted/80">
+                    <MatIcon name="lock" size={18} />
+                  </span>
+                  <input
+                    id="auth-pass"
+                    type={showPass ? 'text' : 'password'}
+                    autoComplete={isSignup ? 'new-password' : 'current-password'}
+                    minLength={6}
+                    placeholder={isSignup ? 'Kata sandi (minimal 6 karakter)' : 'Kata sandi'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="h-12 w-full rounded-full border border-line bg-surface pl-11 pr-12 text-sm text-ink placeholder:text-muted/65 transition focus:border-accent focus:outline-none dark:bg-canvas"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPass((v) => !v)}
+                    aria-label={showPass ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                    className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-muted/80 transition-colors hover:text-ink"
+                  >
+                    <MatIcon name={showPass ? 'visibility_off' : 'visibility'} size={18} />
+                  </button>
+                </div>
+              )}
+
+              {isSignup && !resetMode && (
+                <div className="relative">
+                  <label htmlFor="auth-pass-confirm" className="sr-only">
+                    Ulangi Kata Sandi
+                  </label>
+                  <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted/80">
+                    <MatIcon name="lock_reset" size={18} />
+                  </span>
+                  <input
+                    id="auth-pass-confirm"
+                    type={showPass ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    minLength={6}
+                    placeholder="Ulangi kata sandi"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    className="h-12 w-full rounded-full border border-line bg-surface pl-11 pr-4 text-sm text-ink placeholder:text-muted/65 transition focus:border-accent focus:outline-none dark:bg-canvas"
+                    required
+                  />
+                </div>
+              )}
+
+              {/* Remember Email + Forgot Password Row */}
+              {!resetMode && !isSignup && (
+                <div className="flex items-center justify-between px-1 pt-0.5 text-xs">
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-muted select-none">
+                    <input
+                      type="checkbox"
+                      checked={rememberEmail}
+                      onChange={(e) => setRememberEmail(e.target.checked)}
+                      className="h-4 w-4 rounded border-line accent-accent"
+                    />
+                    <span>Ingat email saya</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetMode(true);
+                      setError(null);
+                      setInfo(null);
+                    }}
+                    className="font-semibold text-accent transition-opacity hover:opacity-80 hover:underline"
+                  >
+                    Lupa kata sandi?
+                  </button>
+                </div>
+              )}
+
+              {error && (
+                <div
+                  role="alert"
+                  className="animate-pin-shake rounded-2xl bg-expense-soft px-4 py-2.5 text-xs font-medium text-expense"
+                >
+                  {error}
+                </div>
+              )}
+
+              {info && (
+                <div
+                  role="status"
+                  className="rounded-2xl bg-income-soft px-4 py-2.5 text-xs font-medium text-income"
+                >
+                  {info}
+                </div>
+              )}
+
+              {canResendConfirm && (
+                <button
+                  type="button"
+                  disabled={resending}
+                  onClick={() => void handleResendConfirmation()}
+                  className="tactile inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-full bg-elevated px-4 text-xs font-semibold text-ink hover:bg-accent-soft hover:text-accent disabled:opacity-50"
+                >
+                  <MatIcon name="forward_to_inbox" size={16} />
+                  <span>{resending ? 'Mengirim ulang...' : 'Kirim Ulang Email Konfirmasi'}</span>
+                </button>
+              )}
+
+              {/* Primary Submit Pill Button */}
+              <button
+                type="submit"
+                disabled={loading || !isOnline}
+                className="tactile relative mt-1 inline-flex min-h-[48px] w-full items-center justify-center rounded-full bg-accent px-6 text-sm font-semibold text-accent-on shadow-sm transition-opacity hover:opacity-95 disabled:opacity-50"
+              >
+                <span>
+                  {loading
+                    ? 'Memproses...'
+                    : resetMode
+                    ? 'Kirim Tautan Pemulihan'
+                    : isSignup
+                    ? 'Daftar Sekarang'
+                    : 'Masuk'}
+                </span>
+                {!loading && (
+                  <span className="absolute right-5 flex items-center">
+                    <MatIcon name="arrow_forward" size={18} />
+                  </span>
+                )}
+              </button>
+            </form>
+
+            {/* Toggle Login / Signup / Back from Reset */}
+            <div className="text-center text-xs text-muted">
+              {resetMode ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setResetMode(false);
+                    setError(null);
+                    setInfo(null);
+                  }}
+                  className="font-semibold text-accent hover:underline"
+                >
+                  Kembali ke halaman Masuk
+                </button>
+              ) : isSignup ? (
+                <>
+                  Sudah punya akun?{' '}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthTab('login');
                       setError(null);
                       setInfo(null);
                       setCanResendConfirm(false);
                     }}
-                    layoutId="login-mode-pill"
-                    ariaLabel="Pilih mode masuk atau daftar email"
-                    className="w-full bg-elevated/75"
-                    activePillClass="bg-surface shadow-sm"
-                    activeTextClass="text-ink"
-                    options={[
-                      { id: 'login', label: 'Masuk' },
-                      { id: 'signup', label: 'Daftar Email' },
-                    ]}
-                  />
-                )}
-
-                <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-3" noValidate>
-                  {isSignup && !resetMode && (
-                    <div className="flex flex-col gap-1">
-                      <label htmlFor="auth-name" className="text-xs font-medium text-muted">
-                        Nama Panggilan
-                      </label>
-                      <input
-                        id="auth-name"
-                        type="text"
-                        autoComplete="name"
-                        placeholder="Contoh: Budi"
-                        value={fullName}
-                        onChange={(e) => setFullName(e.target.value)}
-                        className="h-11 w-full rounded-xl border border-line/75 bg-canvas/75 px-3.5 text-sm text-ink placeholder:text-muted/55 transition focus:border-accent focus:bg-surface"
-                        required
-                      />
-                    </div>
-                  )}
-
-                  <div className="flex flex-col gap-1">
-                    <label htmlFor="auth-email" className="text-xs font-medium text-muted">
-                      Email
-                    </label>
-                    <input
-                      id="auth-email"
-                      type="email"
-                      autoComplete="email"
-                      placeholder="nama@email.com"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      className="h-11 w-full rounded-xl border border-line/75 bg-canvas/75 px-3.5 text-sm text-ink placeholder:text-muted/55 transition focus:border-accent focus:bg-surface"
-                      required
-                    />
-                  </div>
-
-                  {!resetMode && (
-                    <div className="flex flex-col gap-1">
-                      <div className="flex items-center justify-between">
-                        <label htmlFor="auth-pass" className="text-xs font-medium text-muted">
-                          Kata Sandi
-                        </label>
-                        {!isSignup && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setResetMode(true);
-                              setError(null);
-                              setInfo(null);
-                            }}
-                            className="text-[11px] font-medium text-muted transition-colors hover:text-accent"
-                          >
-                            Lupa sandi?
-                          </button>
-                        )}
-                      </div>
-                      <div className="relative">
-                        <input
-                          id="auth-pass"
-                          type={showPass ? 'text' : 'password'}
-                          autoComplete={isSignup ? 'new-password' : 'current-password'}
-                          minLength={6}
-                          placeholder={isSignup ? 'Minimal 6 karakter' : '••••••••'}
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
-                          className="h-11 w-full rounded-xl border border-line/75 bg-canvas/75 py-2 pl-3.5 pr-11 text-sm text-ink placeholder:text-muted/55 transition focus:border-accent focus:bg-surface"
-                          required
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowPass((v) => !v)}
-                          aria-label={showPass ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
-                          className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-muted/80 hover:text-ink"
-                        >
-                          <MatIcon name={showPass ? 'visibility_off' : 'visibility'} size={18} />
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {isSignup && !resetMode && (
-                    <div className="flex flex-col gap-1">
-                      <label htmlFor="auth-pass-confirm" className="text-xs font-medium text-muted">
-                        Ulangi Kata Sandi
-                      </label>
-                      <input
-                        id="auth-pass-confirm"
-                        type={showPass ? 'text' : 'password'}
-                        autoComplete="new-password"
-                        minLength={6}
-                        placeholder="Ketik ulang kata sandi"
-                        value={confirmPassword}
-                        onChange={(e) => setConfirmPassword(e.target.value)}
-                        className="h-11 w-full rounded-xl border border-line/75 bg-canvas/75 px-3.5 text-sm text-ink placeholder:text-muted/55 transition focus:border-accent focus:bg-surface"
-                        required
-                      />
-                    </div>
-                  )}
-
-                  {error && (
-                    <div
-                      role="alert"
-                      className="animate-pin-shake rounded-xl bg-expense-soft px-3.5 py-2.5 text-xs font-medium text-expense"
-                    >
-                      {error}
-                    </div>
-                  )}
-
-                  {info && (
-                    <div
-                      role="status"
-                      className="rounded-xl bg-income-soft px-3.5 py-2.5 text-xs font-medium text-income"
-                    >
-                      {info}
-                    </div>
-                  )}
-
-                  {canResendConfirm && (
-                    <button
-                      type="button"
-                      disabled={resending}
-                      onClick={() => void handleResendConfirmation()}
-                      className="tactile inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-elevated px-3 text-xs font-semibold text-ink hover:bg-accent-soft hover:text-accent disabled:opacity-50"
-                    >
-                      <MatIcon name="forward_to_inbox" size={16} />
-                      <span>{resending ? 'Mengirim ulang...' : 'Kirim Ulang Email Konfirmasi'}</span>
-                    </button>
-                  )}
-
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="tactile mt-1 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full border border-line bg-canvas px-5 text-xs font-semibold text-ink transition-colors hover:bg-elevated disabled:opacity-50"
+                    className="font-semibold text-accent hover:underline"
                   >
-                    <span>
-                      {loading
-                        ? 'Memproses...'
-                        : resetMode
-                        ? 'Kirim Tautan'
-                        : isSignup
-                        ? 'Daftar dengan Email'
-                        : 'Masuk dengan Email'}
-                    </span>
-                    {!loading && <MatIcon name="arrow_forward" size={16} />}
+                    Masuk
                   </button>
-                </form>
-              </div>
-            )}
-          </div>
+                </>
+              ) : (
+                <>
+                  Belum punya akun?{' '}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthTab('signup');
+                      setError(null);
+                      setInfo(null);
+                      setCanResendConfirm(false);
+                    }}
+                    className="font-semibold text-accent hover:underline"
+                  >
+                    Daftar
+                  </button>
+                </>
+              )}
+            </div>
 
-          <p className="text-center text-[11px] text-muted/85">
-            <a href="/info" target="_blank" rel="noopener noreferrer" className="hover:text-ink hover:underline">
-              Tentang
-            </a>
-            {' · '}
-            <a href="/terms" target="_blank" rel="noopener noreferrer" className="hover:text-ink hover:underline">
-              Syarat
-            </a>
-            {' · '}
-            <a href="/privacy" target="_blank" rel="noopener noreferrer" className="hover:text-ink hover:underline">
-              Privasi
-            </a>
-            {' · '}
-            <a href="/panduan" target="_blank" rel="noopener noreferrer" className="hover:text-ink hover:underline">
-              Panduan
-            </a>
-          </p>
+            {/* Subtle Account Continuity & Public Links Footer */}
+            <div className="space-y-2 border-t border-line/65 pt-4 text-center">
+              <p className="text-[11px] leading-relaxed text-muted/85">
+                Akun lama dengan email yang sama otomatis tersambung saat masuk lewat Google.
+              </p>
+              <p className="text-[11px] text-muted/85">
+                <a href="/info" target="_blank" rel="noopener noreferrer" className="hover:text-ink hover:underline">
+                  Tentang
+                </a>
+                {' · '}
+                <a href="/terms" target="_blank" rel="noopener noreferrer" className="hover:text-ink hover:underline">
+                  Syarat
+                </a>
+                {' · '}
+                <a href="/privacy" target="_blank" rel="noopener noreferrer" className="hover:text-ink hover:underline">
+                  Privasi
+                </a>
+                {' · '}
+                <a href="/panduan" target="_blank" rel="noopener noreferrer" className="hover:text-ink hover:underline">
+                  Panduan
+                </a>
+              </p>
+            </div>
+          </div>
         </section>
       </main>
 

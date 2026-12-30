@@ -1,12 +1,12 @@
 // Sakuruma Version & Update Detection System (Dual-Layer: version.json + Service Worker)
 
-export const CURRENT_APP_VERSION = '3.1.19';
+export const CURRENT_APP_VERSION = '3.2.0';
 export const CURRENT_RELEASE_TITLE =
-  'Sakuruma v3.1.19 — Pemisahan LandingPage, Info Publik Statis & Splash Sesi Adaptif';
+  'Sakuruma v3.2.0 — Catat Suara AI Multi-Transaksi & Login Fullscreen';
 export const CURRENT_RELEASE_HIGHLIGHTS: string[] = [
-  'Aplikasi kini langsung masuk ke alur sesi & halaman masuk tanpa LandingPage di dalam bundel.',
-  'Splash cek sesi hanya muncul jika pemuatan > 300 ms, lengkap dengan opsi Coba Lagi dan Lanjut Mode Offline setelah 8 detik.',
-  'Halaman info publik statis /info tersedia tanpa login dan aman dari penimpaan Service Worker v7.',
+  'Perekaman suara kini menggunakan MediaRecorder (webm/opus, mp4, ogg ~32 kbps) dengan gelombang suara real-time, kalibrasi noise 400 ms, auto-stop hening ~2 detik, dan batas 45 detik.',
+  'Hasil ekstraksi suara ditampilkan sebagai kartu pratinjau per item yang bisa diedit (termasuk TRANSFER asal-tujuan dan dompet wajib pilih) sebelum tombol Simpan Semua ditekan.',
+  'Unggahan suara yang gagal disimpan sementara di IndexedDB (maks 3 rekaman, 24 jam) dengan tombol Kirim Ulang, lengkap dengan pembaruan Service Worker v9 dan privacy.html.',
 ];
 
 export interface RemoteVersionManifest {

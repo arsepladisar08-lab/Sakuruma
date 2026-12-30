@@ -3,6 +3,7 @@ import { useApp } from '../../context/AppContext';
 import {
   EXPERIENCE_LEVELS,
   LIFE_PHASE_OPTIONS,
+  isLegacyPrivacyFirstPhase,
   type LifePhase,
 } from '../../lib/journeyStore';
 import {
@@ -242,7 +243,19 @@ export function LifePhaseAndLifetimePanel() {
           </span>
         </div>
 
-        <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        {isLegacyPrivacyFirstPhase(currentPhase) && (
+          <div
+            data-testid="legacy-privacy-phase-banner"
+            className="mt-4 rounded-2xl border border-warning/30 bg-warning-soft/70 p-3.5 text-xs leading-relaxed text-ink"
+          >
+            <strong className="font-bold">Pilih fase hidup baru Anda:</strong> Opsi lama{' '}
+            <em>Keluarga Privasi Penuh</em> telah disederhanakan. Silakan pilih salah satu fase di
+            bawah ini (Individu, Pasangan Baru, atau Keluarga Muda) agar tampilan dan rekomendasi
+            menyesuaikan kebutuhan Anda.
+          </div>
+        )}
+
+        <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
           {LIFE_PHASE_OPTIONS.map((opt) => {
             const active = currentPhase === opt.id;
             return (

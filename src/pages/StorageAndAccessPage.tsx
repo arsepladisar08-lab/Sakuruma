@@ -355,19 +355,6 @@ export default function StorageAndAccessPage() {
     triggerRefresh();
   };
 
-  const handleSwitchBackTrial = async () => {
-    setSavingConn(true);
-    const res = await updateFamilyStorageConnection('TRIAL', '', '');
-    setSavingConn(false);
-    if (res.ok) {
-      setActiveGasApiUrl(null);
-      setDriveStatus({ connected: false });
-      showToast('Kembali ke Mode Uji Coba.', 'info');
-      await refreshSupabaseProfile();
-      triggerRefresh();
-    }
-  };
-
   const handleExportTrialCsv = () => {
     if (trialRows.length === 0) {
       showToast('Belum ada transaksi uji coba untuk diekspor.', 'info');
@@ -761,48 +748,25 @@ export default function StorageAndAccessPage() {
         />
       )}
 
-      {/* Wizard Hubungkan Google Sheets & Drive Pribadi (Khusus Kepala Keluarga) */}
-      {isHead && (
-        <section className="card-surface flex flex-col gap-4 rounded-2xl border border-line bg-surface p-5">
+      {/* Pengelolaan Koneksi Google Sheets Pribadi (Hanya untuk Akun BYO_SHEETS Lama) */}
+      {isHead && storageMode === 'BYO_SHEETS' && (
+        <section
+          data-testid="legacy-byo-sheets-panel"
+          className="card-surface flex flex-col gap-4 rounded-2xl border border-line bg-surface p-5"
+        >
           <div className="flex items-start justify-between gap-3">
             <div>
               <h2 className="flex items-center gap-2 text-base font-bold text-ink">
                 <MatIcon name="database" size={20} className="text-accent" />
-                <span>Hubungkan Google Sheets &amp; Drive Pribadi (Gratis Selamanya)</span>
+                <span>Koneksi Google Sheets Pribadi (Akun Lama)</span>
               </h2>
               <p className="mt-1 text-xs leading-relaxed text-muted">
-                Data transaksi, dompet, anggaran, target, dan foto struk disimpan di Google Sheets &amp; Drive Anda sendiri.
-                Akun, keanggotaan rumah, status lisensi, serta salinan lama scrapbook/ritual (hingga dipindah &amp; disetujui
-                hapus oleh keluarga) dikelola lewat Supabase. Pemilik akun Google Drive tetap dapat membuka file Spreadsheet
-                secara langsung.
+                Akun Anda tetap terhubung dengan Google Apps Script pribadi untuk sinkronisasi data.
+                Anda dapat memperbarui URL Web App (<code className="font-mono">.../exec</code>) atau
+                menyambungkan ulang koneksi kapan saja dari formulir di bawah ini.
               </p>
             </div>
           </div>
-
-          <ol className="grid grid-cols-1 gap-2.5 text-xs text-muted sm:grid-cols-3">
-            <li className="rounded-xl border border-line bg-canvas p-3">
-              <strong className="text-ink">1. Buat Spreadsheet Sendiri</strong>
-              <p className="mt-1">
-                Buat Google Sheets baru di Google Drive Anda, buka{' '}
-                <strong className="text-ink">Extensions → Apps Script</strong>, lalu tempel backend
-                Sakuruma (`setup.gs` + `code.gs`).
-              </p>
-            </li>
-            <li className="rounded-xl border border-line bg-canvas p-3">
-              <strong className="text-ink">2. Deploy sebagai Web App</strong>
-              <p className="mt-1">
-                Klik <strong className="text-ink">Deploy → New deployment → Web app</strong> (Execute as
-                Me, Anyone) lalu salin URL <code className="font-mono">.../exec</code>.
-              </p>
-            </li>
-            <li className="rounded-xl border border-line bg-canvas p-3">
-              <strong className="text-ink">3. Tempel &amp; Ekspor Data</strong>
-              <p className="mt-1">
-                Tempel URL di bawah ini. Jika sudah punya catatan di Mode Uji Coba, klik tombol{' '}
-                <strong className="text-ink">Unduh CSV Backup</strong> untuk memindahkannya.
-              </p>
-            </li>
-          </ol>
 
           <form onSubmit={(e) => void handleSaveByoSheets(e)} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1 text-xs font-semibold text-muted sm:col-span-2">
@@ -834,8 +798,8 @@ export default function StorageAndAccessPage() {
                 disabled={savingConn}
                 className="tactile inline-flex min-h-[44px] items-center gap-2 rounded-full bg-accent px-5 text-xs font-semibold text-accent-on shadow-sm hover:opacity-95 disabled:opacity-50"
               >
-                <MatIcon name="open_in_new" size={18} />
-                <span>{savingConn ? 'Menyimpan...' : 'Aktifkan Google Sheets Pribadi'}</span>
+                <MatIcon name="sync" size={18} />
+                <span>{savingConn ? 'Menyimpan...' : 'Perbarui & Sambungkan Ulang URL'}</span>
               </button>
 
               {trialRows.length > 0 && (
@@ -848,22 +812,7 @@ export default function StorageAndAccessPage() {
                   <span>Unduh CSV Data Uji Coba ({trialRows.length})</span>
                 </button>
               )}
-              {trialRows.length > 0 && (
-                <p className="w-full text-[11px] text-muted">
-                  Ekspor CSV hanya menyertakan transaksi yang dapat dilihat oleh akun Anda sesuai pengaturan visibilitas dompet.
-                </p>
-              )}
 
-              {storageMode === 'BYO_SHEETS' && (
-                <button
-                  type="button"
-                  onClick={() => void handleSwitchBackTrial()}
-                  disabled={savingConn}
-                  className="tactile inline-flex min-h-[44px] items-center gap-2 rounded-full border border-line bg-canvas px-4 text-xs font-semibold text-muted hover:text-ink"
-                >
-                  <span>Kembali ke Mode Uji Coba</span>
-                </button>
-              )}
             </div>
           </form>
         </section>

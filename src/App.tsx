@@ -41,6 +41,7 @@ const FamilyHubPage = lazy(() => import('./pages/FamilyHubPage'));
 const StorageAndAccessPage = lazy(() => import('./pages/StorageAndAccessPage'));
 const AdminSettingsPage = lazy(() => import('./pages/AdminSettingsPage'));
 
+const INITIAL_BOOT_SPLASH_MS = 3500;
 const SESSION_SPLASH_DELAY_MS = 300;
 const SESSION_TIMEOUT_MS = 8000;
 
@@ -277,7 +278,12 @@ function SakurumaRouter() {
 
 function SplashScreenHost() {
   const { splashTriggerId } = useApp();
-  return <SakurumaSplashScreen triggerId={splashTriggerId} />;
+  return (
+    <>
+      <SakurumaSplashScreen triggerId={1} durationMs={INITIAL_BOOT_SPLASH_MS} />
+      <SakurumaSplashScreen triggerId={splashTriggerId} />
+    </>
+  );
 }
 
 export default function App() {

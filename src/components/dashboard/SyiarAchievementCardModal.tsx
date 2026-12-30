@@ -1,7 +1,7 @@
 import { ModalPortal } from '../ui/ModalPortal';
 import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
-import { EXPERIENCE_LEVELS, LIFE_PHASE_OPTIONS } from '../../lib/journeyStore';
+import { EXPERIENCE_LEVELS, getLifePhaseDisplayMeta } from '../../lib/journeyStore';
 import {
   buildWhatsAppSyiarUrl,
   fetchFamilyLicenseAndSyiar,
@@ -69,9 +69,7 @@ export function SyiarAchievementCardModal({
     transactions.length > 0 ? habitSummary.txCountThisMonth : txCountThisMonth;
 
   const phaseMeta = useMemo(
-    () =>
-      LIFE_PHASE_OPTIONS.find((p) => p.id === (journey?.life_phase || 'NEWLYWED')) ||
-      LIFE_PHASE_OPTIONS[1],
+    () => getLifePhaseDisplayMeta(journey?.life_phase),
     [journey?.life_phase]
   );
   const levelNum = journey?.current_level || 1;

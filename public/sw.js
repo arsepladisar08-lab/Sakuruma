@@ -1,8 +1,8 @@
-// Sakuruma Service Worker — Offline-First App Shell & Asset Cache (v7)
+// Sakuruma Service Worker — Offline-First App Shell & Asset Cache (v9)
 // Menjaga aplikasi tetap bisa dibuka tanpa internet setelah kunjungan pertama,
 // sementara data sensitif API selalu dikelola oleh lapisan IndexedDB & dibersihkan saat logout.
 
-const CACHE_NAME = 'sakuruma-shell-v7';
+const CACHE_NAME = 'sakuruma-shell-v9';
 const PRECACHE_URLS = [
   '/',
   '/index.html',
@@ -12,6 +12,7 @@ const PRECACHE_URLS = [
   '/apple-touch-icon.png',
   '/sakuruma-login-poster.webp',
   '/sakuruma-mobile-preview.webp',
+  '/sakuruma-login-hero.webp',
 ];
 
 self.addEventListener('install', (event) => {

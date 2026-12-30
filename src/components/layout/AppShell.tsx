@@ -493,7 +493,7 @@ export function AppShell({ children }: AppShellProps) {
               onClick={() => setActiveTab('storage')}
               className="rounded-full bg-surface px-2.5 py-0.5 text-[11px] font-bold text-accent shadow-sm hover:opacity-90"
             >
-              Hubungkan Google Sheets Saya
+              Kelola Penyimpanan
             </button>
           </div>
         )}

@@ -70,16 +70,47 @@ export const LIFE_PHASE_OPTIONS: LifePhaseOption[] = [
     tone: 'sage',
     highlights: ['RAB Multi-Pos & Anggaran', 'Jadwal Perawatan Aset', 'Family Hub & Mode Anak'],
   },
-  {
-    id: 'PRIVACY_FIRST',
-    title: 'Keluarga Privasi Penuh',
-    subtitle: 'Kendali mutlak dengan Google Drive & Google Sheets milik sendiri.',
-    icon: 'verified_user',
-    badge: 'Data Milik Sendiri',
-    tone: 'amber',
-    highlights: ['Sync Google Drive 1-Klik', 'Auto-Scan Gmail Bebas CASA', 'Ekspor & Backup Penuh'],
-  },
 ];
+
+/**
+ * Status aplikasi murni (in-memory/UI only) untuk akun lama yang di DB/localStorage
+ * masih menyimpan 'PRIVACY_FIRST'. Nilai ini TIDAK boleh ditulis ke Supabase
+ * karena melanggar CHECK constraint (life_phase IN ('SINGLE','NEWLYWED','YOUNG_FAMILY','PRIVACY_FIRST')).
+ */
+export const NEEDS_PHASE_SELECTION = 'NEEDS_PHASE_SELECTION' as const;
+export type AppLifePhaseStatus = LifePhase | typeof NEEDS_PHASE_SELECTION;
+
+export function getAppLifePhaseStatus(phase: LifePhase | null | undefined): AppLifePhaseStatus {
+  if (phase === 'PRIVACY_FIRST') return NEEDS_PHASE_SELECTION;
+  return phase || 'NEWLYWED';
+}
+
+export function isLegacyPrivacyFirstPhase(phase: LifePhase | null | undefined): boolean {
+  return phase === 'PRIVACY_FIRST';
+}
+
+export function getLifePhaseDisplayMeta(phase: LifePhase | null | undefined): {
+  title: string;
+  badge: string;
+  needsSelection: boolean;
+} {
+  const found = LIFE_PHASE_OPTIONS.find((p) => p.id === phase);
+  if (found) {
+    return { title: found.title, badge: found.badge, needsSelection: false };
+  }
+  if (phase === 'PRIVACY_FIRST') {
+    return {
+      title: 'Pengguna Sakuruma',
+      badge: 'Pilih Fase Baru',
+      needsSelection: true,
+    };
+  }
+  return {
+    title: LIFE_PHASE_OPTIONS[1].title,
+    badge: LIFE_PHASE_OPTIONS[1].badge,
+    needsSelection: false,
+  };
+}
 
 export const EXPERIENCE_LEVELS: LevelMeta[] = [
   {
@@ -425,7 +456,7 @@ export async function saveUserJourney(userId: string, state: UserJourneyState): 
   try {
     await supabase.from('user_journey_state').upsert({
       user_id: userId,
-      life_phase: state.life_phase,
+      life_phase: (state.life_phase as string) === NEEDS_PHASE_SELECTION ? 'PRIVACY_FIRST' : state.life_phase,
       starting_level: state.starting_level,
       current_level: state.current_level,
       xp_points: state.xp_points,
