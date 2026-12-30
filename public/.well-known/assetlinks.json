@@ -1,14 +1,10 @@
 [
   {
-    "relation": [
-      "delegate_permission/common.handle_all_urls"
-    ],
-    "target": {
-      "namespace": "android_app",
-      "package_name": "dev.pages.sakuruma.app",
-      "sha256_cert_fingerprints": [
-        "REPLACE_WITH_YOUR_RELEASE_KEYSTORE_SHA256_FINGERPRINT"
-      ]
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "dev.pages.sakuruma.app",
+        "sha256_cert_fingerprints": ["8E:AD:E3:AC:4C:1C:AA:3B:7B:26:BF:B9:5E:88:4F:14:82:41:9C:8D:D5:76:6E:FD:71:37:7F:3F:57:DF:BD:A6"]
+      }
     }
-  }
 ]
