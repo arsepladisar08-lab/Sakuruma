@@ -1,9 +1,10 @@
 // Supabase Edge Function: gemini-receipt-scan
 // Memindai foto struk belanja, tangkapan layar transfer/QRIS, atau teks notifikasi bank Indonesia
-// memakai Gemini 2.5 Flash (server-side secret, ZERO Google OAuth restricted scope / ZERO CASA).
+// memakai Gemini API (default gemini-3.5-flash-lite via env GEMINI_MODEL, ZERO Google OAuth restricted scope / ZERO CASA).
 //
 // Secret wajib di Supabase Dashboard -> Edge Functions -> Secrets:
 //   GEMINI_API_KEY (ambil gratis/bayar sesuai kuota di Google AI Studio)
+//   GEMINI_MODEL   (opsional, default: gemini-3.5-flash-lite)
 //
 // Deploy:
 //   npx supabase functions deploy gemini-receipt-scan --no-verify-jwt
@@ -221,14 +222,14 @@ Deno.serve(async (req) => {
   };
 
   try {
-    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`;
+    const geminiModel = (Deno.env.get('GEMINI_MODEL') || 'gemini-3.5-flash-lite').trim() || 'gemini-3.5-flash-lite';
+    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModel)}:generateContent?key=${encodeURIComponent(geminiKey)}`;
     const gResp = await fetch(geminiUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         contents: [{ role: 'user', parts }],
         generationConfig: {
-          temperature: 0.1,
           responseMimeType: 'application/json',
         },
       }),

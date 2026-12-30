@@ -1,18 +1,12 @@
 // Sakuruma Version & Update Detection System (Dual-Layer: version.json + Service Worker)
 
-export const CURRENT_APP_VERSION = '3.1.17';
+export const CURRENT_APP_VERSION = '3.1.19';
 export const CURRENT_RELEASE_TITLE =
-  'Sakuruma v3.1.17 — Master Blueprint Konversi Elegan (Free→Lifetime) & VIP Digital Hospitality';
+  'Sakuruma v3.1.19 — Pemisahan LandingPage, Info Publik Statis & Splash Sesi Adaptif';
 export const CURRENT_RELEASE_HIGHLIGHTS: string[] = [
-  'Sambutan Karpet Merah otomatis (LifetimeWelcomeModal) saat lisensi Lifetime aktif + tombol Periksa Status Otomatis pasca-pembayaran Lynk.id.',
-  'Mode Tenang VIP (Zero-Clutter Paid Mode): seluruh banner upgrade dan lencana PRO disembunyikan bagi member Lifetime.',
-  'Pengguna Gratis kini mendapat 3× cicipan gratis Catat Suara AI Gemini sebelum muncul kartu upgrade lembut di dalam bilah catat cepat.',
-  'Trust Bar "Tersimpan aman di Google Drive pribadi Anda" dan pintasan 1-klik Buka Spreadsheet langsung dari header & halaman Penyimpanan.',
-  'Hubungkan Akun Google & Google Drive Otomatis (1-Klik) kini termasuk Paket Berbayar; koneksi Google Sheets manual tetap gratis selamanya.',
-  'Berbagi Kebaikan kini menggunakan Program Affiliate Lynk.id resmi dengan otomatisasi aktivasi paket berbayar berdasarkan email pembelian.',
-  'Fitur Catat Cepat Suara (Speech-to-Text + Gemini AI) hadir di bilah pencatatan cepat khusus pengguna Paket Berbayar.',
-  'Perbaikan menyeluruh tombol Catat Transaksi mengambang di tablet & desktop layar sentuh, pemindahan tombol buka sidebar ke kanan logo, serta proteksi anti klik kanan di browser & PWA.',
-  'Perbaikan CORS Edge Function agar koneksi Google Drive & Gemini AI berjalan mulus di Preview Google AI Studio maupun domain sakuruma.pages.dev.',
+  'Aplikasi kini langsung masuk ke alur sesi & halaman masuk tanpa LandingPage di dalam bundel.',
+  'Splash cek sesi hanya muncul jika pemuatan > 300 ms, lengkap dengan opsi Coba Lagi dan Lanjut Mode Offline setelah 8 detik.',
+  'Halaman info publik statis /info tersedia tanpa login dan aman dari penimpaan Service Worker v7.',
 ];
 
 export interface RemoteVersionManifest {

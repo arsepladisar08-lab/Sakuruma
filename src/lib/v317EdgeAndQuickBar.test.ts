@@ -50,12 +50,12 @@ describe('Sakuruma v3.1.7 — Edge Function Resilience, QuickEntry FAB & Updated
     assert.match(barSrc, /idempotencyKey/);
   });
 
-  it('LandingPage and panduan.html reflect v3.1.7 features and honest privacy disclosures', () => {
-    const landing = fs.readFileSync(path.resolve(process.cwd(), 'src/pages/LandingPage.tsx'), 'utf8');
+  it('public/info.html and panduan.html reflect core features and honest privacy disclosures', () => {
+    const infoHtml = fs.readFileSync(path.resolve(process.cwd(), 'public/info.html'), 'utf8');
     const panduan = fs.readFileSync(path.resolve(process.cwd(), 'public/panduan.html'), 'utf8');
-    assert.match(landing, /Uang Aman Hari Ini/);
-    assert.match(landing, /Sakuruma Serumah Lifetime/);
-    assert.match(landing, /\/panduan\.html/);
+    assert.match(infoHtml, /Uang Aman Hari Ini/);
+    assert.match(infoHtml, /Sakuruma Serumah Lifetime/);
+    assert.match(infoHtml, /\/panduan/);
     assert.match(panduan, /v3\.1\.7/);
     assert.match(panduan, /Tahan Tombol \(\+\)/);
     assert.match(panduan, /Perbarui Token Drive/);

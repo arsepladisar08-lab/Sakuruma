@@ -135,7 +135,7 @@ describe('TAHAP 5.2 — Syiar Payout Claim Flow & Safe SQL Constraint Migration'
 
 describe('TAHAP 6.1 — Focused Narrative & Simplified Secondary Dashboard Drawer', () => {
   it('anchors core promise "Uang Aman Hari Ini" in Landing, Login, SafeToSpend and wraps secondary cards in DashboardPage', () => {
-    const landing = fs.readFileSync(path.resolve(process.cwd(), 'src/pages/LandingPage.tsx'), 'utf8');
+    const infoHtml = fs.readFileSync(path.resolve(process.cwd(), 'public/info.html'), 'utf8');
     const login = fs.readFileSync(path.resolve(process.cwd(), 'src/pages/LoginPage.tsx'), 'utf8');
     const safeCard = fs.readFileSync(
       path.resolve(process.cwd(), 'src/components/dashboard/SafeToSpendAndQuickEntry.tsx'),
@@ -143,7 +143,7 @@ describe('TAHAP 6.1 — Focused Narrative & Simplified Secondary Dashboard Drawe
     );
     const dashboard = fs.readFileSync(path.resolve(process.cwd(), 'src/pages/DashboardPage.tsx'), 'utf8');
 
-    assert.match(landing, /Uang Aman Hari Ini/);
+    assert.match(infoHtml, /Uang Aman Hari Ini/);
     assert.match(login, /Uang Aman Hari Ini/);
     assert.match(safeCard, /Uang Aman Hari Ini/);
     assert.match(dashboard, /DashboardSecondaryDrawer/);

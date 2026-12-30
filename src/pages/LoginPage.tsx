@@ -676,15 +676,19 @@ export function LoginPage() {
           </div>
 
           <p className="text-center text-[11px] text-muted/85">
-            <a href="/terms.html" target="_blank" rel="noopener noreferrer" className="hover:text-ink hover:underline">
+            <a href="/info" target="_blank" rel="noopener noreferrer" className="hover:text-ink hover:underline">
+              Tentang
+            </a>
+            {' · '}
+            <a href="/terms" target="_blank" rel="noopener noreferrer" className="hover:text-ink hover:underline">
               Syarat
             </a>
             {' · '}
-            <a href="/privacy.html" target="_blank" rel="noopener noreferrer" className="hover:text-ink hover:underline">
+            <a href="/privacy" target="_blank" rel="noopener noreferrer" className="hover:text-ink hover:underline">
               Privasi
             </a>
             {' · '}
-            <a href="/panduan.html" target="_blank" rel="noopener noreferrer" className="hover:text-ink hover:underline">
+            <a href="/panduan" target="_blank" rel="noopener noreferrer" className="hover:text-ink hover:underline">
               Panduan
             </a>
           </p>

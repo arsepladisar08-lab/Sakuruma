@@ -1,11 +1,10 @@
 {
-  "version": "3.1.17",
-  "releasedAt": "2026-12-27",
-  "title": "Sakuruma v3.1.16 \u2014 Konversi Elegan & VIP Digital Hospitality",
+  "version": "3.1.19",
+  "releasedAt": "2026-12-30",
+  "title": "Sakuruma v3.1.19 — Pemisahan LandingPage, Info Publik Statis & Splash Sesi Adaptif",
   "highlights": [
-    "Sambutan Karpet Merah otomatis saat lisensi Lifetime aktif + tombol Periksa Status Otomatis pasca-bayar Lynk.id.",
-    "Mode Tenang VIP: sembunyikan banner upgrade dan lencana PRO untuk member Lifetime.",
-    "3\u00d7 cicipan gratis Catat Suara AI Gemini untuk pengguna Gratis + kartu upgrade inline lembut.",
-    "Trust Bar Google Drive Pribadi + pintasan 1-klik Buka Spreadsheet di header & Penyimpanan."
+    "Aplikasi kini langsung masuk ke alur sesi & halaman masuk tanpa LandingPage di dalam bundel.",
+    "Splash cek sesi hanya muncul jika pemuatan > 300 ms, lengkap dengan opsi Coba Lagi dan Lanjut Mode Offline setelah 8 detik.",
+    "Halaman info publik statis /info tersedia tanpa login dan aman dari penimpaan Service Worker v7."
   ]
 }

@@ -682,7 +682,7 @@ export default function StorageAndAccessPage() {
                     </span>
                   </button>
                   <a
-                    href="/privacy.html"
+                    href="/privacy"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-xs font-semibold text-muted hover:text-accent hover:underline"

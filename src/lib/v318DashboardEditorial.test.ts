@@ -352,7 +352,7 @@ test('v3.1.17: Mode Offline-First memakai Service Worker v5, IndexedDB, resolusi
   const banner = fs.readFileSync(path.join(ROOT, 'src/components/layout/OfflineQueueBanner.tsx'), 'utf8');
   const appCtx = fs.readFileSync(path.join(ROOT, 'src/context/AppContext.tsx'), 'utf8');
 
-  assert.match(sw, /sakuruma-shell-v5/);
+  assert.match(sw, /sakuruma-shell-v7/);
   assert.match(idb, /sakuruma_offline_v1/);
   assert.match(idb, /clearAllOfflineIdbData/);
   assert.match(queue, /'CONFLICT'/);
@@ -435,4 +435,100 @@ test('v3.1.17 Android PWABuilder: workflow GitHub Actions PWABuilder CloudAPK te
   assert.match(wf, /twa-manifest\.json/);
   assert.match(wf, /signingMode/);
   assert.match(wf, /assetlinks\.json/);
+});
+
+test('v3.1.18 Tahap 1: CTA Lifetime, sinkronisasi appVersion/version.json, dan semua file PRECACHE_URLS ada', () => {
+  const lifetimeSrc = fs.readFileSync(path.join(ROOT, 'src/lib/lifetimeAndSyiar.ts'), 'utf8');
+  assert.match(
+    lifetimeSrc,
+    /DEFAULT_LYNK_LIFETIME_URL\s*=\s*'https:\/\/lynk\.id\/levelupmedia\/99k6d5q002wj'/
+  );
+  const sw = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
+  assert.match(sw, /sakuruma-shell-v7/);
+  const precacheMatch = sw.match(/const\s+PRECACHE_URLS\s*=\s*\[([\s\S]*?)\];/);
+  assert.ok(precacheMatch, 'PRECACHE_URLS harus ditemukan di public/sw.js');
+  const precacheUrls = Array.from(precacheMatch[1].matchAll(/'([^']+)'/g), (m) => m[1]);
+  assert.ok(precacheUrls.length > 0, 'PRECACHE_URLS tidak boleh kosong');
+  for (const url of precacheUrls) {
+    const filePath =
+      url === '/' || url === '/index.html'
+        ? path.join(ROOT, 'index.html')
+        : path.join(ROOT, 'public', url.replace(/^\//, ''));
+    assert.equal(fs.existsSync(filePath), true, `File PRECACHE_URLS tidak ditemukan: ${url}`);
+  }
+  const verJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/version.json'), 'utf8'));
+  const appVerSrc = fs.readFileSync(path.join(ROOT, 'src/lib/appVersion.ts'), 'utf8');
+  assert.equal(verJson.version, '3.1.19');
+  assert.match(appVerSrc, /CURRENT_APP_VERSION\s*=\s*'3\.1\.19'/);
+  assert.ok(appVerSrc.includes(verJson.title), 'CURRENT_RELEASE_TITLE harus sinkron dengan version.json');
+  for (const hl of verJson.highlights) {
+    assert.ok(appVerSrc.includes(hl), `Highlight belum sinkron di appVersion.ts: ${hl}`);
+  }
+});
+
+test('hotfix Gemini: gemini-receipt-scan memakai env GEMINI_MODEL (default gemini-3.5-flash-lite), tanpa temperature, dan kompatibel dengan mode TEXT suara', async () => {
+  const fnSrc = fs.readFileSync(
+    path.join(ROOT, 'supabase/functions/gemini-receipt-scan/index.ts'),
+    'utf8'
+  );
+  assert.doesNotMatch(fnSrc, /gemini-2\.5/i, 'Tidak boleh ada sisa gemini-2.5 di gemini-receipt-scan');
+  assert.match(fnSrc, /Deno\.env\.get\('GEMINI_MODEL'\)\s*\|\|\s*'gemini-3\.5-flash-lite'/);
+  assert.match(fnSrc, /responseMimeType:\s*'application\/json'/);
+  assert.doesNotMatch(fnSrc, /temperature\s*:/, 'temperature harus dihapus untuk kompatibilitas Gemini 3.5');
+  assert.doesNotMatch(fnSrc, /thinkingConfig/, 'thinkingConfig tidak perlu ditambahkan pada hotfix ini');
+
+  const voiceSrc = fs.readFileSync(path.join(ROOT, 'src/lib/geminiVoiceParser.ts'), 'utf8');
+  assert.match(voiceSrc, /mode:\s*'TEXT'/);
+  assert.match(voiceSrc, /\[VOICE_QUICK_ENTRY\]/);
+
+  const voiceMod = await import('./geminiVoiceParser.ts');
+  assert.equal(voiceMod.normalizeSpokenIdr('beli kopi 25 ribu'), 'beli kopi 25rb');
+  assert.equal(voiceMod.normalizeSpokenIdr('terima gaji 7,5 juta rupiah'), '+terima gaji 7,5jt');
+});
+
+test('v3.1.19 Tahap 2: LandingPage dihapus, splash >300ms + timeout 8d aman, clean URL publik (/info,/privacy,/terms,/panduan) dikecualikan di SW & _headers', () => {
+  assert.equal(fs.existsSync(path.join(ROOT, 'src/pages/LandingPage.tsx')), false);
+  const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+  assert.doesNotMatch(appSrc, /LandingPage/);
+  assert.doesNotMatch(appSrc, /display-mode:\s*standalone/);
+  assert.match(appSrc, /SESSION_SPLASH_DELAY_MS\s*=\s*300/);
+  assert.match(appSrc, /SESSION_TIMEOUT_MS\s*=\s*8000/);
+  assert.match(appSrc, /Coba Lagi/);
+  assert.match(appSrc, /Buka Halaman Masuk/);
+
+  const infoPath = path.join(ROOT, 'public/info.html');
+  assert.equal(fs.existsSync(infoPath), true);
+  assert.equal(fs.existsSync(path.join(ROOT, 'public/privacy.html')), true);
+  assert.equal(fs.existsSync(path.join(ROOT, 'public/terms.html')), true);
+  const infoHtml = fs.readFileSync(infoPath, 'utf8');
+  assert.match(infoHtml, /href="\/privacy"/);
+  assert.match(infoHtml, /href="\/terms"/);
+  assert.match(infoHtml, /href="\/panduan"/);
+
+  const loginSrc = fs.readFileSync(path.join(ROOT, 'src/pages/LoginPage.tsx'), 'utf8');
+  assert.match(loginSrc, /href="\/info"/);
+  assert.match(loginSrc, /href="\/privacy"/);
+  assert.match(loginSrc, /href="\/terms"/);
+  assert.match(loginSrc, /href="\/panduan"/);
+
+  const sw = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
+  assert.match(sw, /sakuruma-shell-v7/);
+  assert.match(sw, /STATIC_PUBLIC_PATH_RE/);
+  assert.match(sw, /isAppShellPath/);
+  const reMatch = sw.match(/const\s+STATIC_PUBLIC_PATH_RE\s*=\s*\/([^\n]+)\/([a-z]*);/);
+  assert.ok(reMatch, 'STATIC_PUBLIC_PATH_RE harus didefinisikan di public/sw.js');
+  const publicRe = new RegExp(reMatch[1], reMatch[2]);
+  for (const p of ['/info', '/info.html', '/privacy', '/privacy.html', '/terms', '/terms.html', '/panduan', '/panduan.html']) {
+    assert.equal(publicRe.test(p), true, `SW harus mengecualikan path publik: ${p}`);
+  }
+  assert.equal(publicRe.test('/'), false);
+  assert.equal(publicRe.test('/index.html'), false);
+
+  const headers = fs.readFileSync(path.join(ROOT, 'public/_headers'), 'utf8');
+  for (const h of ['/info', '/info.html', '/privacy', '/privacy.html', '/terms', '/terms.html', '/panduan', '/panduan.html']) {
+    assert.ok(headers.includes(`\n${h}\n`), `_headers harus mencantumkan ${h}`);
+  }
+
+  const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert.doesNotMatch(indexHtml, /berbasis Google Sheets & Google Drive/i);
 });

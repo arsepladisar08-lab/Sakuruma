@@ -11,7 +11,6 @@ import { useDisableContextMenu } from './lib/uxSecurityGuard';
 import { isTabHiddenByLifePhase } from './lib/journeyStore';
 
 // TAHAP 8A.1: Lazy-load halaman berat & modal sekunder agar bundel utama tetap ramping di seluler
-const LandingPage = lazy(() => import('./pages/LandingPage'));
 const LoginPage = lazy(() =>
   import('./pages/LoginPage').then((m) => ({ default: m.LoginPage }))
 );
@@ -42,35 +41,93 @@ const FamilyHubPage = lazy(() => import('./pages/FamilyHubPage'));
 const StorageAndAccessPage = lazy(() => import('./pages/StorageAndAccessPage'));
 const AdminSettingsPage = lazy(() => import('./pages/AdminSettingsPage'));
 
-function shouldBypassLandingInitially(): boolean {
-  if (typeof window === 'undefined') return true;
-  const search = window.location.search || '';
-  const hash = window.location.hash || '';
+const SESSION_SPLASH_DELAY_MS = 300;
+const SESSION_TIMEOUT_MS = 8000;
+
+function captureBootUrlParams(): void {
+  if (typeof window === 'undefined') return;
   captureReferralFromUrl();
-  const inviteFromUrl = extractInviteCodeFromSearch(search);
+  const inviteFromUrl = extractInviteCodeFromSearch(window.location.search || '');
   if (inviteFromUrl) {
     savePendingInviteCode(inviteFromUrl);
-    return true;
   }
-  if (
-    search.includes('login=1') ||
-    search.includes('app=1') ||
-    search.includes('invite=') ||
-    search.includes('code=') ||
-    search.includes('drive_oauth=') ||
-    hash.includes('access_token=') ||
-    hash.includes('error=')
-  ) {
-    return true;
+}
+
+function SessionBootSplash({ onContinueOffline }: { onContinueOffline: () => void }) {
+  const [showSplash, setShowSplash] = useState(false);
+  const [timedOut, setTimedOut] = useState(false);
+
+  useEffect(() => {
+    const splashTimer = window.setTimeout(() => setShowSplash(true), SESSION_SPLASH_DELAY_MS);
+    const timeoutTimer = window.setTimeout(() => setTimedOut(true), SESSION_TIMEOUT_MS);
+    return () => {
+      window.clearTimeout(splashTimer);
+      window.clearTimeout(timeoutTimer);
+    };
+  }, []);
+
+  if (!showSplash) {
+    return <div className="min-h-screen bg-canvas" aria-busy="true" />;
   }
-  try {
-    if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) {
-      return true;
-    }
-  } catch {
-    // ignore
-  }
-  return false;
+
+  return (
+    <div
+      data-testid="session-boot-splash"
+      className="flex min-h-screen flex-col items-center justify-center bg-canvas px-6 text-center"
+    >
+      <div className="flex h-20 w-20 items-center justify-center rounded-[26px] bg-accent/10 ring-1 ring-accent/20">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          className="h-11 w-11 text-accent"
+          aria-hidden="true"
+        >
+          <path
+            d="M3 10.5L12 3.5L21 10.5V19.5C21 20.3284 20.3284 21 19.5 21H4.5C3.67157 21 3 20.3284 3 19.5V10.5Z"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <rect
+            x="7"
+            y="11"
+            width="10"
+            height="6.5"
+            rx="1.5"
+            stroke="currentColor"
+            strokeWidth="1.7"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <circle cx="14.2" cy="14.25" r="0.9" fill="currentColor" />
+        </svg>
+      </div>
+      <p className="mt-4 text-lg font-extrabold tracking-tight text-ink">Sakuruma</p>
+      <p className="mt-1 text-xs font-medium text-muted">
+        {timedOut ? 'Koneksi terasa lambat saat memeriksa sesi. Anda bisa mencoba lagi atau ke halaman masuk (tanpa menampilkan data akun).' : 'Memuat sesi Sakuruma...'}
+      </p>
+      {timedOut && (
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="rounded-xl bg-accent px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:opacity-95"
+          >
+            Coba Lagi
+          </button>
+          <button
+            type="button"
+            onClick={onContinueOffline}
+            className="rounded-xl border border-line bg-surface px-4 py-2 text-xs font-bold text-ink transition hover:bg-elevated"
+          >
+            Buka Halaman Masuk
+          </button>
+        </div>
+      )}
+    </div>
+  );
 }
 
 function TabFallback() {
@@ -95,8 +152,18 @@ function FullScreenFallback({ label = 'Memuat Sakuruma...' }: { label?: string }
 
 function SakurumaRouter() {
   const { user, authLoading, activeTab, drawerOpen, pinLocked, pinSetupOpen, gameModeLocked, unlockWithPin, completePinSetup, skipPinSetup, logout, journey, journeyLoading } = useApp();
-  const [showLogin, setShowLogin] = useState<boolean>(() => shouldBypassLandingInitially());
+  const [offlineBypass, setOfflineBypass] = useState<boolean>(false);
   const [hasOpenedDrawer, setHasOpenedDrawer] = useState<boolean>(false);
+
+  useEffect(() => {
+    captureBootUrlParams();
+  }, []);
+
+  useEffect(() => {
+    if (!authLoading && offlineBypass) {
+      setOfflineBypass(false);
+    }
+  }, [authLoading, offlineBypass]);
 
   useEffect(() => {
     if (drawerOpen && !hasOpenedDrawer) {
@@ -104,19 +171,11 @@ function SakurumaRouter() {
     }
   }, [drawerOpen, hasOpenedDrawer]);
 
-  if (authLoading) {
-    return <FullScreenFallback label="Memuat sesi Sakuruma..." />;
+  if (authLoading && !offlineBypass) {
+    return <SessionBootSplash onContinueOffline={() => setOfflineBypass(true)} />;
   }
 
   if (!user) {
-    if (!showLogin) {
-      return (
-        <Suspense fallback={<FullScreenFallback />}>
-          <LandingPage onEnterApp={() => setShowLogin(true)} />
-          <VersionUpdateBanner />
-        </Suspense>
-      );
-    }
     return (
       <Suspense fallback={<FullScreenFallback label="Menyiapkan halaman masuk..." />}>
         <LoginPage />

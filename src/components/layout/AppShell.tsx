@@ -953,7 +953,7 @@ export function AppShell({ children }: AppShellProps) {
                   <span>Tur</span>
                 </button>
                 <a
-                  href="/panduan.html"
+                  href="/panduan"
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => setMoreOpen(false)}

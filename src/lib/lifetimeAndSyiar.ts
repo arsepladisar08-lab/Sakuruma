@@ -34,7 +34,7 @@ export interface SyiarBadgeTier {
 
 const PENDING_REF_STORAGE_KEY = 'sakuruma_pending_ref_v3';
 const SANDBOX_LICENSES_KEY = 'sakuruma_sandbox_licenses_v3';
-const DEFAULT_LYNK_LIFETIME_URL = 'https://lynk.id/levelupmedia';
+const DEFAULT_LYNK_LIFETIME_URL = 'https://lynk.id/levelupmedia/99k6d5q002wj';
 const SAFE_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 export function getLifetimeCheckoutUrl(): string {

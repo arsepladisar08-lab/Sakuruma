@@ -25,3 +25,27 @@
 /.well-known/assetlinks.json
   Cache-Control: no-cache
   Content-Type: application/json; charset=utf-8
+
+/info
+  Cache-Control: no-cache
+
+/info.html
+  Cache-Control: no-cache
+
+/privacy
+  Cache-Control: no-cache
+
+/privacy.html
+  Cache-Control: no-cache
+
+/terms
+  Cache-Control: no-cache
+
+/terms.html
+  Cache-Control: no-cache
+
+/panduan
+  Cache-Control: no-cache
+
+/panduan.html
+  Cache-Control: no-cache

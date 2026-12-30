@@ -1,14 +1,14 @@
-// Sakuruma Service Worker — Offline-First App Shell & Asset Cache (v5)
+// Sakuruma Service Worker — Offline-First App Shell & Asset Cache (v7)
 // Menjaga aplikasi tetap bisa dibuka tanpa internet setelah kunjungan pertama,
 // sementara data sensitif API selalu dikelola oleh lapisan IndexedDB & dibersihkan saat logout.
 
-const CACHE_NAME = 'sakuruma-shell-v5';
+const CACHE_NAME = 'sakuruma-shell-v7';
 const PRECACHE_URLS = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
-  '/icon-192.png',
-  '/icon-512.png',
+  '/pwa-192x192.png',
+  '/pwa-512x512.png',
   '/apple-touch-icon.png',
   '/sakuruma-login-poster.webp',
   '/sakuruma-mobile-preview.webp',
@@ -43,8 +43,14 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Jangan pernah cache panggilan API, auth callback, atau version.json
+  // Jangan pernah cache atau timpa halaman publik statis (termasuk clean URL Cloudflare Pages /info, /privacy, /terms, /panduan), API, auth callback, atau version.json
+  const STATIC_PUBLIC_PATH_RE = /^\/(?:info|privacy|terms|panduan)(?:\.html)?\/?$/i;
+  const isStaticPublicHtml =
+    STATIC_PUBLIC_PATH_RE.test(url.pathname) ||
+    (url.pathname.endsWith('.html') && url.pathname !== '/index.html');
+
   if (
+    isStaticPublicHtml ||
     url.pathname.startsWith('/api/') ||
     url.pathname === '/version.json' ||
     url.searchParams.has('code') ||
@@ -53,14 +59,23 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Navigasi halaman (SPA): network-first dengan fallback instan ke cached /index.html saat offline
+  // Navigasi halaman (SPA): network-first dengan fallback instan ke cached /index.html saat offline.
+  // Hanya simpan ke cache /index.html jika path awal dan URL respons akhir benar-benar app shell (/ atau /index.html),
+  // bukan halaman publik statis hasil redirect.
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
         .then((res) => {
           if (res && res.ok) {
-            const clone = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', clone)).catch(() => {});
+            const finalPath = res.url ? new URL(res.url).pathname : url.pathname;
+            const isAppShellPath =
+              (url.pathname === '/' || url.pathname === '/index.html') &&
+              (finalPath === '/' || finalPath === '/index.html') &&
+              !STATIC_PUBLIC_PATH_RE.test(finalPath);
+            if (isAppShellPath) {
+              const clone = res.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', clone)).catch(() => {});
+            }
           }
           return res;
         })
