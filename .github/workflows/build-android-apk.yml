@@ -1,0 +1,136 @@
+name: Build Android APK (Sakuruma TWA)
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_version_name:
+        description: 'Versi tampil aplikasi (mis. 3.1.17)'
+        required: false
+        default: '3.1.17'
+      app_version_code:
+        description: 'Kode versi integer naik tiap rilis APK (mis. 3117)'
+        required: false
+        default: '3117'
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Build Signed TWA APK with Bubblewrap
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Bubblewrap CLI
+        run: npm install -g @bubblewrap/cli
+
+      - name: Prepare Android Keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          ALIAS="${KEY_ALIAS:-sakuruma}"
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 --decode > android.keystore
+            echo "STORE_PASS=${KEYSTORE_PASS}" >> $GITHUB_ENV
+            echo "KEY_PASS_VAL=${KEY_PASS:-$KEYSTORE_PASS}" >> $GITHUB_ENV
+            echo "KEY_ALIAS_VAL=${ALIAS}" >> $GITHUB_ENV
+          else
+            echo "⚠️ Secret ANDROID_KEYSTORE_BASE64 belum disetel — membuat keystore sementara untuk uji coba."
+            TMP_PASS="sakuruma-temp-key-2026"
+            keytool -genkeypair -v \
+              -keystore android.keystore \
+              -alias "$ALIAS" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$TMP_PASS" -keypass "$TMP_PASS" \
+              -dname "CN=Sakuruma, OU=App, O=LevelUpMedia, L=Surabaya, ST=Jawa Timur, C=ID"
+            echo "STORE_PASS=${TMP_PASS}" >> $GITHUB_ENV
+            echo "KEY_PASS_VAL=${TMP_PASS}" >> $GITHUB_ENV
+            echo "KEY_ALIAS_VAL=${ALIAS}" >> $GITHUB_ENV
+          fi
+
+      - name: Print SHA-256 Fingerprint for assetlinks.json
+        run: |
+          FP=$(keytool -list -v -keystore android.keystore -alias "$KEY_ALIAS_VAL" -storepass "$STORE_PASS" | grep "SHA256:" | awk '{print $2}')
+          echo "### SHA-256 Fingerprint untuk public/.well-known/assetlinks.json" >> $GITHUB_STEP_SUMMARY
+          echo "\`\`\`text" >> $GITHUB_STEP_SUMMARY
+          echo "$FP" >> $GITHUB_STEP_SUMMARY
+          echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
+          echo "SHA256=$FP"
+
+      - name: Sync version & Bubblewrap config
+        run: |
+          mkdir -p ~/.bubblewrap
+          cat <<EOF > ~/.bubblewrap/config.json
+          {
+            "jdkPath": "$JAVA_HOME",
+            "androidSdkPath": "$ANDROID_HOME"
+          }
+          EOF
+
+          VER_NAME="${{ github.event.inputs.app_version_name }}"
+          VER_CODE="${{ github.event.inputs.app_version_code }}"
+          if [ -n "$VER_NAME" ] && [ -n "$VER_CODE" ]; then
+            node -e "
+              const fs = require('fs');
+              const m = JSON.parse(fs.readFileSync('twa-manifest.json', 'utf8'));
+              m.appVersionName = process.argv[1];
+              m.appVersion = process.argv[1];
+              m.appVersionCode = Number(process.argv[2]);
+              m.signingKey.alias = process.argv[3];
+              fs.writeFileSync('twa-manifest.json', JSON.stringify(m, null, 2));
+            " "$VER_NAME" "$VER_CODE" "$KEY_ALIAS_VAL"
+          fi
+
+      - name: Generate Android project & Build APK via Bubblewrap
+        run: |
+          bubblewrap update --skipPwaValidation
+          bubblewrap build \
+            --skipPwaValidation \
+            --keyStorePassword="$STORE_PASS" \
+            --keyPassword="$KEY_PASS_VAL"
+
+      - name: Rename output APK
+        run: |
+          VER=$(node -e "console.log(JSON.parse(require('fs').readFileSync('twa-manifest.json','utf8')).appVersionName)")
+          cp app-release-signed.apk "Sakuruma-v${VER}.apk"
+          echo "APK_FILE=Sakuruma-v${VER}.apk" >> $GITHUB_ENV
+
+      - name: Upload APK & AAB as Workflow Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: sakuruma-android-apk
+          path: |
+            ${{ env.APK_FILE }}
+            app-release-bundle.aab
+          retention-days: 30
+
+      - name: Attach APK to GitHub Release (on tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ${{ env.APK_FILE }}
+            app-release-bundle.aab

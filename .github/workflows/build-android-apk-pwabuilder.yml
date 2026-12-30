@@ -1,0 +1,179 @@
+name: Build Android APK (Sakuruma PWABuilder)
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_version_name:
+        description: 'Versi tampil aplikasi (mis. 3.1.17)'
+        required: false
+        default: '3.1.17'
+      app_version_code:
+        description: 'Kode versi integer naik tiap rilis APK (mis. 3117)'
+        required: false
+        default: '3117'
+      include_source_code:
+        description: 'Sertakan source code proyek Android di dalam ZIP'
+        type: boolean
+        required: false
+        default: false
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk-pwabuilder:
+    name: Build Signed TWA APK via PWABuilder CloudAPK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Generate PWABuilder CloudAPK request payload from twa-manifest.json
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          INPUT_VER_NAME: ${{ github.event.inputs.app_version_name }}
+          INPUT_VER_CODE: ${{ github.event.inputs.app_version_code }}
+          INCLUDE_SRC: ${{ github.event.inputs.include_source_code }}
+        run: |
+          node - << 'EOF'
+          const fs = require('fs');
+          const twa = JSON.parse(fs.readFileSync('twa-manifest.json', 'utf8'));
+          const verName = process.env.INPUT_VER_NAME || twa.appVersionName || '3.1.17';
+          const verCode = Number(process.env.INPUT_VER_CODE || twa.appVersionCode || 3117);
+          const alias = process.env.KEY_ALIAS || twa.signingKey?.alias || 'sakuruma';
+          const hasMine = Boolean(process.env.KEYSTORE_B64 && process.env.KEYSTORE_PASS);
+
+          const hostUrl = twa.host.startsWith('http') ? twa.host : `https://${twa.host}`;
+
+          const payload = {
+            packageId: twa.packageId,
+            host: hostUrl,
+            name: twa.name,
+            launcherName: twa.launcherName,
+            display: twa.display || 'standalone',
+            themeColor: twa.themeColor || '#AE421F',
+            themeColorDark: twa.themeColorDark || '#1C1917',
+            navigationColor: twa.navigationColor || '#FAF7F2',
+            navigationColorDark: twa.navigationColorDark || '#1C1917',
+            navigationDividerColor: twa.navigationDividerColor || '#E7E0D6',
+            navigationDividerColorDark: twa.navigationDividerColorDark || '#292524',
+            backgroundColor: twa.backgroundColor || '#FAF7F2',
+            enableNotifications: Boolean(twa.enableNotifications),
+            enableSiteSettingsShortcut: twa.enableSiteSettingsShortcut !== false,
+            startUrl: twa.startUrl || '/?app=1',
+            iconUrl: twa.iconUrl,
+            maskableIconUrl: twa.maskableIconUrl || null,
+            monochromeIconUrl: null,
+            splashScreenFadeOutDuration: twa.splashScreenFadeOutDuration ?? 250,
+            webManifestUrl: twa.webManifestUrl,
+            fallbackType: twa.fallbackType || 'customtabs',
+            features: {
+              locationDelegation: { enabled: false },
+              playBilling: { enabled: false },
+            },
+            isChromeOSOnly: Boolean(twa.isChromeOSOnly),
+            orientation: twa.orientation || 'default',
+            shortcuts: Array.isArray(twa.shortcuts) ? twa.shortcuts : [],
+            additionalTrustedOrigins: Array.isArray(twa.additionalTrustedOrigins) ? twa.additionalTrustedOrigins : [],
+            appVersion: verName,
+            appVersionCode: verCode,
+            includeSourceCode: process.env.INCLUDE_SRC === 'true',
+            signingMode: hasMine ? 'mine' : 'new',
+            signing: hasMine
+              ? {
+                  file: `data:application/octet-stream;base64,${process.env.KEYSTORE_B64.trim()}`,
+                  alias,
+                  storePassword: process.env.KEYSTORE_PASS,
+                  keyPassword: process.env.KEY_PASS || process.env.KEYSTORE_PASS,
+                }
+              : {
+                  alias,
+                  fullName: 'Sakuruma',
+                  organization: 'LevelUpMedia',
+                  organizationalUnit: 'App',
+                  countryCode: 'ID',
+                },
+          };
+
+          fs.writeFileSync('pwabuilder-request.json', JSON.stringify(payload));
+          console.log(`PWABuilder payload ready: packageId=${payload.packageId}, version=${verName} (${verCode}), signingMode=${payload.signingMode}`);
+          EOF
+
+      - name: Call PWABuilder CloudAPK API to build signed APK & AAB
+        run: |
+          HTTP_STATUS=$(curl -sS -w "%{http_code}" \
+            -X POST "https://pwabuilder-cloudapk.azurewebsites.net/generateAppPackage" \
+            -H "Content-Type: application/json" \
+            -H "Accept: application/zip" \
+            --data-binary @pwabuilder-request.json \
+            -o pwabuilder-package.zip)
+
+          echo "PWABuilder HTTP status: $HTTP_STATUS"
+          if [ "$HTTP_STATUS" != "200" ]; then
+            echo "::error::PWABuilder CloudAPK gagal dengan HTTP $HTTP_STATUS. Jika layanan cloud PWABuilder sedang 503/sibuk, jalankan workflow cadangan 'Build Android APK (Sakuruma TWA)' berbasis Bubblewrap."
+            head -c 500 pwabuilder-package.zip || true
+            exit 1
+          fi
+
+          mkdir -p pwabuilder-out
+          unzip -o pwabuilder-package.zip -d pwabuilder-out
+          ls -la pwabuilder-out
+
+      - name: Extract APK & print assetlinks.json to Job Summary
+        run: |
+          VER=$(node -e "console.log(JSON.parse(require('fs').readFileSync('pwabuilder-request.json','utf8')).appVersion)")
+          APK_SRC=$(find pwabuilder-out -maxdepth 3 -name "*.apk" | head -n 1)
+          AAB_SRC=$(find pwabuilder-out -maxdepth 3 -name "*.aab" | head -n 1)
+          AL_SRC=$(find pwabuilder-out -maxdepth 3 -name "assetlinks.json" | head -n 1)
+
+          if [ -z "$APK_SRC" ]; then
+            echo "::error::File .apk tidak ditemukan dalam paket keluaran PWABuilder."
+            exit 1
+          fi
+
+          cp "$APK_SRC" "Sakuruma-v${VER}-pwabuilder.apk"
+          echo "APK_FILE=Sakuruma-v${VER}-pwabuilder.apk" >> $GITHUB_ENV
+
+          if [ -n "$AAB_SRC" ]; then
+            cp "$AAB_SRC" "Sakuruma-v${VER}-pwabuilder.aab"
+            echo "AAB_FILE=Sakuruma-v${VER}-pwabuilder.aab" >> $GITHUB_ENV
+          fi
+
+          echo "### Hasil Build PWABuilder CloudAPK (v${VER})" >> $GITHUB_STEP_SUMMARY
+          if [ -n "$AL_SRC" ]; then
+            echo "Salin isi \`assetlinks.json\` di bawah ini ke \`public/.well-known/assetlinks.json\`:" >> $GITHUB_STEP_SUMMARY
+            echo "\`\`\`json" >> $GITHUB_STEP_SUMMARY
+            cat "$AL_SRC" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
+          fi
+
+      - name: Upload PWABuilder APK, AAB & assetlinks as Workflow Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: sakuruma-pwabuilder-android
+          path: |
+            ${{ env.APK_FILE }}
+            ${{ env.AAB_FILE }}
+            pwabuilder-package.zip
+          retention-days: 30
+
+      - name: Attach APK to GitHub Release (on tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ${{ env.APK_FILE }}
+            ${{ env.AAB_FILE }}

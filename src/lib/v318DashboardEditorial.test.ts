@@ -408,3 +408,31 @@ test('v3.1.17 Tahap 3: Paket Jadwal Standar 1-klik, Streak Mingguan & Pengingat 
 
   assert.equal(fs.existsSync(path.join(ROOT, 'src/lib/budgetCalendar.ts')), false);
 });
+
+test('v3.1.17 Android TWA: assetlinks.json, twa-manifest.json, dan GitHub Actions Bubblewrap siap pakai', () => {
+  const assetLinksRaw = fs.readFileSync(path.join(ROOT, 'public/.well-known/assetlinks.json'), 'utf8');
+  const assetLinks = JSON.parse(assetLinksRaw);
+  assert.equal(Array.isArray(assetLinks), true);
+  assert.equal(assetLinks[0]?.target?.package_name, 'dev.pages.sakuruma.app');
+
+  const twaRaw = fs.readFileSync(path.join(ROOT, 'twa-manifest.json'), 'utf8');
+  const twa = JSON.parse(twaRaw);
+  assert.equal(twa.packageId, 'dev.pages.sakuruma.app');
+  assert.equal(twa.host, 'sakuruma.pages.dev');
+
+  const wf = fs.readFileSync(path.join(ROOT, '.github/workflows/build-android-apk.yml'), 'utf8');
+  assert.match(wf, /@bubblewrap\/cli/);
+  assert.match(wf, /bubblewrap build/);
+  assert.match(wf, /ANDROID_KEYSTORE_BASE64/);
+
+  const headers = fs.readFileSync(path.join(ROOT, 'public/_headers'), 'utf8');
+  assert.match(headers, /\/\.well-known\/assetlinks\.json/);
+});
+
+test('v3.1.17 Android PWABuilder: workflow GitHub Actions PWABuilder CloudAPK tersedia dan membaca twa-manifest.json', () => {
+  const wf = fs.readFileSync(path.join(ROOT, '.github/workflows/build-android-apk-pwabuilder.yml'), 'utf8');
+  assert.match(wf, /pwabuilder-cloudapk\.azurewebsites\.net\/generateAppPackage/);
+  assert.match(wf, /twa-manifest\.json/);
+  assert.match(wf, /signingMode/);
+  assert.match(wf, /assetlinks\.json/);
+});

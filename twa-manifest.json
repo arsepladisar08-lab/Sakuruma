@@ -1,0 +1,47 @@
+{
+  "packageId": "dev.pages.sakuruma.app",
+  "host": "sakuruma.pages.dev",
+  "name": "Sakuruma — Ruang Keuangan Serumah",
+  "launcherName": "Sakuruma",
+  "display": "standalone",
+  "themeColor": "#AE421F",
+  "themeColorDark": "#1C1917",
+  "navigationColor": "#FAF7F2",
+  "navigationColorDark": "#1C1917",
+  "navigationDividerColor": "#E7E0D6",
+  "navigationDividerColorDark": "#292524",
+  "backgroundColor": "#FAF7F2",
+  "enableNotifications": true,
+  "startUrl": "/?app=1",
+  "iconUrl": "https://sakuruma.pages.dev/pwa-512x512.png",
+  "maskableIconUrl": "https://sakuruma.pages.dev/pwa-maskable-512x512.png",
+  "splashScreenFadeOutDuration": 250,
+  "signingKey": {
+    "path": "./android.keystore",
+    "alias": "sakuruma"
+  },
+  "appVersionName": "3.1.17",
+  "appVersionCode": 3117,
+  "shortcuts": [],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://sakuruma.pages.dev/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "features": {
+    "playBilling": {
+      "enabled": false
+    }
+  },
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://sakuruma.pages.dev/",
+  "minSdkVersion": 23,
+  "orientation": "default",
+  "fingerprints": [],
+  "additionalTrustedOrigins": [],
+  "retainedBundles": [],
+  "appVersion": "3.1.17"
+}
