@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useApp } from '../../context/AppContext';
 import { callGas, isGasSuccess } from '../../lib/gasClient';
@@ -15,6 +15,8 @@ import { MatIcon } from '../ui/StitchGraphics';
 import { EASE_PREMIUM, SPRING_SNAPPY } from '../ui/MotionPrimitives';
 
 export interface FloatingChatInputBarProps {
+  open: boolean;
+  onClose: () => void;
   sidebarCollapsed?: boolean;
   onTriggerVoice: () => void;
   onTriggerScanReceipt: () => void;
@@ -37,6 +39,8 @@ const DEFAULT_INCOME_CATEGORIES = [
 ];
 
 export function FloatingChatInputBar({
+  open,
+  onClose,
   sidebarCollapsed = false,
   onTriggerVoice,
   onTriggerScanReceipt,
@@ -49,9 +53,14 @@ export function FloatingChatInputBar({
   const [draftItems, setDraftItems] = useState<MultiTxDraftItem[]>([]);
   const [unparsedInfo, setUnparsedInfo] = useState<string[]>([]);
   const [savingBatch, setSavingBatch] = useState(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    if (!user?.user_id) return;
+    if (!open || !user?.user_id) return;
+    const focusTimer = window.setTimeout(() => {
+      inputRef.current?.focus();
+    }, 80);
+
     let cancelled = false;
     void Promise.all([
       callGas<{ wallets: WalletRecord[] }>('wallet.list', {}),
@@ -66,9 +75,19 @@ export function FloatingChatInputBar({
       }
     });
     return () => {
+      window.clearTimeout(focusTimer);
       cancelled = true;
     };
-  }, [user?.user_id, refreshTick]);
+  }, [open, user?.user_id, refreshTick]);
+
+  useEffect(() => {
+    if (!open || previewOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, previewOpen, onClose]);
 
   const writableWallets = useMemo(
     () => wallets.filter((w) => w.status !== 'ARCHIVED' && !w.is_read_only),
@@ -196,6 +215,7 @@ export function FloatingChatInputBar({
         setPreviewOpen(false);
         setDraftItems([]);
         setInputText('');
+        onClose();
         triggerRefresh();
         if (queuedCount > 0 && savedCount === 0) {
           showToast(
@@ -221,7 +241,7 @@ export function FloatingChatInputBar({
     } finally {
       setSavingBatch(false);
     }
-  }, [allDraftsValid, draftItems, savingBatch, showToast, triggerRefresh]);
+  }, [allDraftsValid, draftItems, onClose, savingBatch, showToast, triggerRefresh]);
 
   const getCategoryOptions = useCallback(
     (txType: MultiTxDraftType) => {
@@ -239,85 +259,126 @@ export function FloatingChatInputBar({
 
   return (
     <>
-      <div
-        data-testid="floating-chat-input-bar"
-        className={`floating-chat-bar-mobile pointer-events-none fixed left-0 right-0 z-[35] px-3 transition-[left] duration-200 ${
-          sidebarCollapsed ? 'md:left-[76px]' : 'md:left-[240px]'
-        }`}
-      >
-        <div className="pointer-events-auto mx-auto max-w-2xl">
-          {/* Live detection pill above input */}
-          <AnimatePresence>
-            {liveParse.items.length > 0 && (
-              <motion.div
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 4 }}
-                transition={{ duration: 0.14 }}
-                className="mb-1.5 flex items-center justify-between gap-2 rounded-2xl border border-accent/25 bg-surface/95 px-3.5 py-1.5 text-[11px] shadow-md backdrop-blur-md"
-              >
-                <span className="truncate font-semibold text-ink">
-                  <span className="text-accent">{liveParse.items.length} transaksi</span> terdeteksi:{' '}
-                  {liveParse.items
-                    .slice(0, 2)
-                    .map((it) => `${it.note} (${formatIdr(it.amount)})`)
-                    .join(' · ')}
-                  {liveParse.items.length > 2 ? ` +${liveParse.items.length - 2} lagi` : ''}
-                </span>
-                <span className="shrink-0 font-bold text-accent">Tekan Enter →</span>
-              </motion.div>
-            )}
-          </AnimatePresence>
-
-          <form
-            onSubmit={handleOpenPreview}
-            className="flex items-center gap-2 rounded-full border border-line/90 bg-surface/95 p-1.5 shadow-[0_10px_30px_-8px_rgba(35,31,28,0.22)] backdrop-blur-md"
-          >
-            {/* Camera / Scan Struk Button (Tidak pernah digembok agresif pada TRIAL) */}
-            <button
-              type="button"
-              onClick={onTriggerScanReceipt}
-              aria-label="Scan struk dengan kamera atau galeri"
-              title="Scan struk belanja"
-              className="tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line/80 bg-canvas text-ink transition-colors hover:border-accent/50 hover:bg-accent-soft hover:text-accent"
-            >
-              <MatIcon name="photo_camera" size={20} />
-            </button>
-
-            {/* Natural Multi-Transaction Text Input */}
-            <input
-              type="text"
-              value={inputText}
-              onChange={(e) => setInputText(e.target.value)}
-              placeholder="Cth: Sate 15k, Gaji 5jt..."
-              aria-label="Catat transaksi cepat dengan teks bahasa santai"
-              enterKeyHint="send"
-              className="min-w-0 flex-1 bg-transparent px-2 text-sm text-ink placeholder:text-muted/75 focus:outline-none"
+      <AnimatePresence>
+        {open && !previewOpen && (
+          <>
+            {/* Tap-outside dismiss layer */}
+            <motion.div
+              key="floating-chat-backdrop"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.14 }}
+              onClick={onClose}
+              aria-hidden="true"
+              className="fixed inset-0 z-[55] bg-black/25 backdrop-blur-[1px]"
             />
 
-            {/* Right Action: Send (when text exists) or AI Voice Mic */}
-            {hasTypedText ? (
-              <button
-                type="submit"
-                aria-label="Tinjau transaksi yang diketik"
-                className="tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-accent-on shadow-sm transition-transform hover:brightness-105"
-              >
-                <MatIcon name="send" size={19} />
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={onTriggerVoice}
-                aria-label="Catat transaksi dengan suara AI"
-                title="Catat pakai suara AI"
-                className="tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-accent-on shadow-sm transition-transform hover:brightness-105"
-              >
-                <MatIcon name="mic" size={21} />
-              </button>
-            )}
-          </form>
-        </div>
-      </div>
+            <motion.div
+              key="floating-chat-bar"
+              data-testid="floating-chat-input-bar"
+              initial={{ opacity: 0, y: 20, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 16, scale: 0.97 }}
+              transition={SPRING_SNAPPY}
+              className={`floating-chat-bar-mobile fixed left-0 right-0 z-[60] px-3 transition-[left] duration-200 ${
+                sidebarCollapsed ? 'md:left-[76px]' : 'md:left-[240px]'
+              }`}
+            >
+              <div className="mx-auto max-w-2xl">
+                {/* Live detection pill above input */}
+                <AnimatePresence>
+                  {liveParse.items.length > 0 && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 4 }}
+                      transition={{ duration: 0.14 }}
+                      className="mb-1.5 flex items-center justify-between gap-2 rounded-2xl border border-accent/25 bg-surface/95 px-3.5 py-1.5 text-[11px] shadow-md backdrop-blur-md"
+                    >
+                      <span className="truncate font-semibold text-ink">
+                        <span className="text-accent">{liveParse.items.length} transaksi</span> terdeteksi:{' '}
+                        {liveParse.items
+                          .slice(0, 2)
+                          .map((it) => `${it.note} (${formatIdr(it.amount)})`)
+                          .join(' · ')}
+                        {liveParse.items.length > 2 ? ` +${liveParse.items.length - 2} lagi` : ''}
+                      </span>
+                      <span className="shrink-0 font-bold text-accent">Tekan Enter →</span>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                <form
+                  onSubmit={handleOpenPreview}
+                  className="flex items-center gap-1.5 rounded-full border border-line/90 bg-surface/95 p-1.5 shadow-[0_12px_34px_-8px_rgba(35,31,28,0.28)] backdrop-blur-md"
+                >
+                  {/* Camera / Scan Struk Button */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onTriggerScanReceipt();
+                    }}
+                    aria-label="Scan struk dengan kamera atau galeri"
+                    title="Scan struk belanja"
+                    className="tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line/80 bg-canvas text-ink transition-colors hover:border-accent/50 hover:bg-accent-soft hover:text-accent"
+                  >
+                    <MatIcon name="photo_camera" size={20} />
+                  </button>
+
+                  {/* Natural Multi-Transaction Text Input */}
+                  <input
+                    ref={inputRef}
+                    type="text"
+                    value={inputText}
+                    onChange={(e) => setInputText(e.target.value)}
+                    placeholder="Cth: Sate 15k, Gaji 5jt..."
+                    aria-label="Catat transaksi cepat dengan teks bahasa santai"
+                    enterKeyHint="send"
+                    className="min-w-0 flex-1 bg-transparent px-2 text-sm text-ink placeholder:text-muted/75 focus:outline-none"
+                  />
+
+                  {/* Right Action: Send (when text exists) or AI Voice Mic */}
+                  {hasTypedText ? (
+                    <button
+                      type="submit"
+                      aria-label="Tinjau transaksi yang diketik"
+                      className="tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-accent-on shadow-sm transition-transform hover:brightness-105"
+                    >
+                      <MatIcon name="send" size={19} />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onTriggerVoice();
+                      }}
+                      aria-label="Catat transaksi dengan suara AI"
+                      title="Catat pakai suara AI"
+                      className="tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-accent-on shadow-sm transition-transform hover:brightness-105"
+                    >
+                      <MatIcon name="mic" size={21} />
+                    </button>
+                  )}
+
+                  {/* Compact Dismiss Button */}
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    aria-label="Tutup bilah catat kilat"
+                    title="Tutup"
+                    className="tactile flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-elevated hover:text-ink"
+                  >
+                    <MatIcon name="close" size={18} />
+                  </button>
+                </form>
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
 
       {/* Editable Multi-Transaction Preview Sheet */}
       <AnimatePresence>

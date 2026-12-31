@@ -61,6 +61,7 @@ export function AppShell({ children }: AppShellProps) {
   const [logoutWarnPendingCount, setLogoutWarnPendingCount] = useState(0);
   const [logoutFlushing, setLogoutFlushing] = useState(false);
   const [quickBarOpen, setQuickBarOpen] = useState(false);
+  const [voiceRecorderOpen, setVoiceRecorderOpen] = useState(false);
   const [isLifetimeFamily, setIsLifetimeFamily] = useState(false);
   const [lifetimeWelcomeOpen, setLifetimeWelcomeOpen] = useState(false);
 
@@ -1057,17 +1058,17 @@ export function AppShell({ children }: AppShellProps) {
         onOpenQuickBar={() => setQuickBarOpen((prev) => !prev)}
       />
 
-      {(activeTab === 'dashboard' || activeTab === 'transactions') && !quickBarOpen && (
-        <FloatingChatInputBar
-          sidebarCollapsed={sidebarCollapsed}
-          onTriggerVoice={() => setQuickBarOpen(true)}
-          onTriggerScanReceipt={() => openQuickEntry({ txType: 'EXPENSE' })}
-        />
-      )}
-
-      <QuickEntryFloatingBar
+      <FloatingChatInputBar
         open={quickBarOpen}
         onClose={() => setQuickBarOpen(false)}
+        sidebarCollapsed={sidebarCollapsed}
+        onTriggerVoice={() => setVoiceRecorderOpen(true)}
+        onTriggerScanReceipt={() => openQuickEntry({ txType: 'EXPENSE' })}
+      />
+
+      <QuickEntryFloatingBar
+        open={voiceRecorderOpen}
+        onClose={() => setVoiceRecorderOpen(false)}
         onOpenFullForm={() => openQuickEntry({ txType: 'EXPENSE' })}
       />
 

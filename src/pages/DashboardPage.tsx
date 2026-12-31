@@ -114,6 +114,7 @@ export function DashboardPage() {
   const [goalIdx, setGoalIdx] = useState(0);
   const [selectedWalletId, setSelectedWalletId] = useState<string | 'ALL'>('ALL');
   const [activeChartTab, setActiveChartTab] = useState<'cashflow' | 'donut'>('cashflow');
+  const [analyticsOpen, setAnalyticsOpen] = useState(false);
   const [coverPhotoTick, setCoverPhotoTick] = useState(0);
   const [copied, setCopied] = useState(false);
   const [syiarCardOpen, setSyiarCardOpen] = useState(false);
@@ -396,7 +397,7 @@ export function DashboardPage() {
       : 'bg-dark-income-container text-dark-income border border-dark-income/25';
 
   return (
-    <div className="animate-page-enter flex flex-col gap-5 pb-28 md:gap-6 md:pb-24">
+    <div className="animate-page-enter flex flex-col gap-5 md:gap-6">
       {/* HEADER — Warm Editorial Greeting + Maximal 2 Contextual Actions */}
       <section className="flex items-start justify-between gap-3 sm:items-end">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -495,25 +496,10 @@ export function DashboardPage() {
         </button>
       )}
 
-      {/* 2-COLUMN DESKTOP SPLIT (Kiri: Wallet Switcher + Hero + Ringkasan Bulanan + Grafik Interaktif + Target | Kanan: Riwayat Cepat + Anggaran) */}
+      {/* 2-COLUMN DESKTOP SPLIT (Kiri: Hero Saldo + Ringkasan Bulanan + Analisis Terlipat + Anggaran | Kanan: Target Tabungan Teratas + Pill Dompet + Riwayat Transaksi) */}
       <section className="grid grid-cols-1 items-start gap-5 md:grid-cols-2">
-        {/* KOLOM KIRI: Ringkasan Saldo, Wallet Switcher Pill, Ringkasan Bulanan & Grafik (Tanpa Paywall Blur) */}
+        {/* KOLOM KIRI: Kartu Saldo Bersih, Ringkasan Bulanan, Analisis Keuangan (Default Minimize) & Anggaran */}
         <div className="flex flex-col gap-5">
-          {/* Wallet Switcher Pill — Cepat pindah filter dompet tanpa keluar beranda */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <WalletSwitcherPill
-              wallets={wallets}
-              selectedWalletId={selectedWalletId}
-              onSelectWallet={setSelectedWalletId}
-              maskAmounts={maskAmounts}
-              isSinglePhase={isSinglePhase}
-              onManageWallets={() => setActiveTab('wallets')}
-            />
-            <span className="text-[11px] font-medium text-muted">
-              {activeWalletObj ? `Filter aktif: ${activeWalletObj.name}` : `${wallets.filter((w) => w.status !== 'ARCHIVED').length} dompet aktif`}
-            </span>
-          </div>
-
         {/* SWIPEABLE HERO STACK: 1) Uang Aman Hari Ini, 2) Total Saldo & Rasio Tabungan, 3) Posisi Anggaran & Kewajiban */}
         <div>
           <SwipeableCardStack
@@ -526,7 +512,7 @@ export function DashboardPage() {
             onIndexChange={setHeroIdx}
             getKey={(k) => k}
             layerThemes={['dark', 'darkMid', 'darkBack']}
-            minHeightClass="min-h-[304px] sm:min-h-[316px]"
+            minHeightClass="min-h-[244px] sm:min-h-[256px]"
             ariaLabel="Tumpukan kartu ringkasan saldo utama"
             leftCueLabel="Ringkasan Berikutnya"
             rightCueLabel="Sebelumnya"
@@ -545,7 +531,7 @@ export function DashboardPage() {
 
               if (slideKey === 'cashflow') {
                 return (
-                  <div className="hero-terracotta-glow relative flex h-full min-h-[304px] flex-col justify-between p-5 text-dark-on-surface sm:min-h-[316px] sm:p-6">
+                  <div className="hero-terracotta-glow relative flex h-full min-h-[244px] flex-col justify-between p-5 text-dark-on-surface sm:min-h-[256px] sm:p-6">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-dark-on-surface-variant">
                         Total Saldo &amp; Arus Kas · {monthName}
@@ -569,33 +555,6 @@ export function DashboardPage() {
                       </p>
                     </div>
 
-                    <div className="mt-5 grid grid-cols-3 gap-2.5 border-t border-white/10 pt-4">
-                      <div className="flex flex-col gap-1">
-                        <span className="inline-flex w-fit items-center rounded-full bg-dark-income-container px-2 py-0.5 text-[10px] font-semibold text-dark-income">
-                          Pemasukan
-                        </span>
-                        <span className="text-xs font-semibold text-dark-on-surface tabular-nums sm:text-sm">
-                          {maskAmounts ? 'Rp ••••' : formatCompactIdr(scopeMetrics.income)}
-                        </span>
-                      </div>
-                      <div className="flex flex-col gap-1">
-                        <span className="inline-flex w-fit items-center rounded-full bg-[#3B1E1C] px-2 py-0.5 text-[10px] font-semibold text-dark-expense">
-                          Pengeluaran
-                        </span>
-                        <span className="text-xs font-semibold text-dark-on-surface tabular-nums sm:text-sm">
-                          {maskAmounts ? 'Rp ••••' : formatCompactIdr(scopeMetrics.expense)}
-                        </span>
-                      </div>
-                      <div className="flex flex-col gap-1">
-                        <span className="inline-flex w-fit items-center rounded-full bg-[#382A14] px-2 py-0.5 text-[10px] font-semibold text-dark-warning">
-                          Ditabung
-                        </span>
-                        <span className="text-xs font-semibold text-dark-on-surface tabular-nums sm:text-sm">
-                          {maskAmounts ? 'Rp ••••' : formatCompactIdr(scopeMetrics.saved)}
-                        </span>
-                      </div>
-                    </div>
-
                     <div
                       className="mt-4 flex items-center justify-between gap-2 text-[11px] text-dark-on-surface-variant/85"
                       onPointerDown={(e) => e.stopPropagation()}
@@ -615,7 +574,7 @@ export function DashboardPage() {
 
               if (slideKey === 'budget') {
                 return (
-                  <div className="hero-terracotta-glow relative flex h-full min-h-[304px] flex-col justify-between p-5 text-dark-on-surface sm:min-h-[316px] sm:p-6">
+                  <div className="hero-terracotta-glow relative flex h-full min-h-[244px] flex-col justify-between p-5 text-dark-on-surface sm:min-h-[256px] sm:p-6">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-dark-on-surface-variant">
                         Posisi Anggaran &amp; Kewajiban
@@ -677,7 +636,7 @@ export function DashboardPage() {
 
               // Default Slide 1: Unified Hero Card (Uang Aman Hari Ini + Total Saldo + 3-Col Summary)
               return (
-                <div className="hero-terracotta-glow relative flex h-full min-h-[304px] flex-col justify-between p-5 text-dark-on-surface sm:min-h-[316px] sm:p-6">
+                <div className="hero-terracotta-glow relative flex h-full min-h-[244px] flex-col justify-between p-5 text-dark-on-surface sm:min-h-[256px] sm:p-6">
                   {/* Top Row: Label + Status Pill + Scope Switcher */}
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
@@ -769,34 +728,6 @@ export function DashboardPage() {
                     )}
                   </div>
 
-                  {/* 3-Column Semantic Micro-Footer */}
-                  <div className="mt-5 grid grid-cols-3 gap-2.5 border-t border-white/10 pt-4">
-                    <div className="flex flex-col gap-1">
-                      <span className="inline-flex w-fit items-center rounded-full bg-dark-income-container px-2 py-0.5 text-[10px] font-semibold text-dark-income">
-                        Pemasukan
-                      </span>
-                      <span className="text-xs font-semibold text-dark-on-surface tabular-nums sm:text-sm">
-                        {maskAmounts ? 'Rp ••••' : formatCompactIdr(scopeMetrics.income)}
-                      </span>
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <span className="inline-flex w-fit items-center rounded-full bg-[#3B1E1C] px-2 py-0.5 text-[10px] font-semibold text-dark-expense">
-                        Pengeluaran
-                      </span>
-                      <span className="text-xs font-semibold text-dark-on-surface tabular-nums sm:text-sm">
-                        {maskAmounts ? 'Rp ••••' : formatCompactIdr(scopeMetrics.expense)}
-                      </span>
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <span className="inline-flex w-fit items-center rounded-full bg-[#382A14] px-2 py-0.5 text-[10px] font-semibold text-dark-warning">
-                        Ditabung
-                      </span>
-                      <span className="text-xs font-semibold text-dark-on-surface tabular-nums sm:text-sm">
-                        {maskAmounts ? 'Rp ••••' : formatCompactIdr(scopeMetrics.saved)}
-                      </span>
-                    </div>
-                  </div>
-
                   {/* Subtle Quick-Entry Hint */}
                   <div
                     className="mt-4 flex items-center justify-between gap-2 text-[11px] text-dark-on-surface-variant/85"
@@ -820,6 +751,7 @@ export function DashboardPage() {
             }}
           />
         </div>
+
 
 
           {/* Ringkasan Bulanan — 2 Kartu Pemasukan & Pengeluaran Tegas */}
@@ -853,63 +785,168 @@ export function DashboardPage() {
             </div>
           </div>
 
-          {/* Analisis Keuangan Interaktif — Selalu Terbuka & Jernih (Nol Paywall Blur pada Mode TRIAL) */}
-          {!isChildRole && (
-            <div className="card-surface flex flex-col gap-3.5 rounded-[26px] p-4 sm:p-5" data-testid="dashboard-analytics-tabs">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-base font-bold tracking-tight text-ink">Analisis Keuangan</h2>
-                  <p className="text-[11px] text-muted">Tren arus kas &amp; komposisi kategori {monthName}</p>
-                </div>
-                <div
-                  role="tablist"
-                  aria-label="Pilih tipe grafik"
-                  className="inline-flex rounded-xl border border-line bg-elevated/60 p-0.5"
-                >
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={activeChartTab === 'cashflow'}
-                    onClick={() => setActiveChartTab('cashflow')}
-                    className={`inline-flex min-h-[32px] items-center gap-1 rounded-lg px-2.5 text-[11px] font-semibold transition-all ${
-                      activeChartTab === 'cashflow' ? 'bg-surface text-ink shadow-xs' : 'text-muted hover:text-ink'
-                    }`}
-                  >
-                    <MatIcon name="show_chart" size={15} />
-                    <span>Arus Kas</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={activeChartTab === 'donut'}
-                    onClick={() => setActiveChartTab('donut')}
-                    className={`inline-flex min-h-[32px] items-center gap-1 rounded-lg px-2.5 text-[11px] font-semibold transition-all ${
-                      activeChartTab === 'donut' ? 'bg-surface text-ink shadow-xs' : 'text-muted hover:text-ink'
-                    }`}
-                  >
-                    <MatIcon name="donut_large" size={15} />
-                    <span>Kategori</span>
-                  </button>
-                </div>
-              </div>
 
-              {activeChartTab === 'cashflow' ? (
-                <CashflowAreaChart
-                  series={cashflowSeries}
-                  maskAmounts={maskAmounts}
-                  title={`Arus Kas ${monthLabel}`}
-                  compact
-                />
-              ) : (
-                <CategoryDonutChart
-                  segments={expenseDonutSegments}
-                  maskAmounts={maskAmounts}
-                  totalLabel="Total Keluar"
-                />
+          {/* Analisis Keuangan — Sederhana & Terlipat Secara Bawaan (Nol Paywall Blur) */}
+          {!isChildRole && (
+            <div
+              className="card-surface overflow-hidden rounded-[22px]"
+              data-testid="dashboard-analytics-tabs"
+            >
+              <button
+                type="button"
+                onClick={() => setAnalyticsOpen((prev) => !prev)}
+                aria-expanded={analyticsOpen}
+                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-elevated/45"
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                    <MatIcon name="monitoring" size={18} />
+                  </span>
+                  <div className="min-w-0">
+                    <h2 className="text-sm font-bold tracking-tight text-ink">Analisis Keuangan</h2>
+                    <p className="truncate text-[11px] text-muted">
+                      Arus kas &amp; komposisi kategori {monthName}
+                    </p>
+                  </div>
+                </div>
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line bg-canvas px-3 py-1 text-[11px] font-semibold text-ink">
+                  <span>{analyticsOpen ? 'Tutup' : 'Lihat'}</span>
+                  <MatIcon name={analyticsOpen ? 'expand_less' : 'expand_more'} size={16} />
+                </span>
+              </button>
+
+              {analyticsOpen && (
+                <div className="flex flex-col gap-3 border-t border-line/60 p-4">
+                  <div
+                    role="tablist"
+                    aria-label="Pilih tipe grafik"
+                    className="inline-flex w-fit rounded-xl border border-line bg-elevated/60 p-0.5"
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={activeChartTab === 'cashflow'}
+                      onClick={() => setActiveChartTab('cashflow')}
+                      className={`inline-flex min-h-[30px] items-center gap-1 rounded-lg px-2.5 text-[11px] font-semibold transition-all ${
+                        activeChartTab === 'cashflow' ? 'bg-surface text-ink shadow-xs' : 'text-muted hover:text-ink'
+                      }`}
+                    >
+                      <MatIcon name="show_chart" size={14} />
+                      <span>Arus Kas</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={activeChartTab === 'donut'}
+                      onClick={() => setActiveChartTab('donut')}
+                      className={`inline-flex min-h-[30px] items-center gap-1 rounded-lg px-2.5 text-[11px] font-semibold transition-all ${
+                        activeChartTab === 'donut' ? 'bg-surface text-ink shadow-xs' : 'text-muted hover:text-ink'
+                      }`}
+                    >
+                      <MatIcon name="donut_large" size={14} />
+                      <span>Kategori</span>
+                    </button>
+                  </div>
+
+                  {activeChartTab === 'cashflow' ? (
+                    <CashflowAreaChart
+                      series={cashflowSeries}
+                      maskAmounts={maskAmounts}
+                      title={`Arus Kas ${monthLabel}`}
+                      compact
+                    />
+                  ) : (
+                    <CategoryDonutChart
+                      segments={expenseDonutSegments}
+                      maskAmounts={maskAmounts}
+                      totalLabel="Total Keluar"
+                    />
+                  )}
+                </div>
               )}
             </div>
           )}
 
+          {/* Kemajuan Anggaran */}
+          <div className="card-surface flex flex-col gap-4 rounded-[26px] p-5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-xl font-bold tracking-tight text-ink">
+                Kemajuan Anggaran
+              </h2>
+              <button
+                type="button"
+                onClick={() => {
+                  setBudgetsSubTab('bujet');
+                  setActiveTab('budgets');
+                }}
+                className="text-xs font-semibold text-accent hover:underline"
+              >
+                Atur Pos
+              </button>
+            </div>
+
+            {priorityBudgets.length === 0 ? (
+              <div className="flex flex-col items-center justify-center gap-2 py-6 text-center">
+                <CalmJournalSpot />
+                <p className="text-xs font-medium text-ink">Belum ada batas anggaran bulanan.</p>
+                <p className="text-[11px] text-muted">
+                  Tentukan 3–5 pos utama agar indikator Uang Aman Hari Ini makin akurat.
+                </p>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-4">
+                {priorityBudgets.map((b) => {
+                  const pct =
+                    b.monthly_limit > 0
+                      ? Math.round((b.spent_amount / b.monthly_limit) * 100)
+                      : 0;
+                  const barWidth = Math.min(100, Math.max(0, pct));
+                  const barColor =
+                    pct >= 85
+                      ? 'bg-[#D96B52]'
+                      : pct >= 65
+                      ? 'bg-[#D99B38]'
+                      : 'bg-[#46896B]';
+                  const pctTextColor =
+                    pct >= 85
+                      ? 'text-expense'
+                      : pct >= 65
+                      ? 'text-warning'
+                      : 'text-income';
+                  return (
+                    <div key={b.category_key} className="flex flex-col gap-1.5">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="truncate text-[13px] font-semibold text-ink">
+                          {b.label}
+                        </span>
+                        <div className="flex shrink-0 items-baseline gap-1.5 text-[11px] tabular-nums">
+                          <span className={`font-bold ${pctTextColor}`}>{pct}%</span>
+                          <span className="font-semibold text-ink">
+                            {maskAmounts ? 'Rp •••' : formatCompactIdr(b.spent_amount)}
+                          </span>
+                          <span className="text-muted">
+                            / {maskAmounts ? 'Rp •••' : formatCompactIdr(b.monthly_limit)}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-elevated">
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${barColor}`}
+                          style={{ width: `${barWidth}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+
+        </div>
+
+        {/* KOLOM KANAN (PANEL SAMPING): Target Tabungan (Paling Atas), Pill Pemilih Dompet Cepat & Riwayat Transaksi */}
+        <div className="flex flex-col gap-5">
         {/* SWIPEABLE PHOTO-BACKED GOAL STACK */}
         <div>
           {/* Hidden local photo picker for personalizing active goal cover */}
@@ -1063,96 +1100,32 @@ export function DashboardPage() {
           )}
         </div>
 
-        </div>
-
-        {/* KOLOM KANAN: Riwayat Transaksi + Pencarian + Filter Cepat + Kemajuan Anggaran */}
-        <div className="flex flex-col gap-5">
-          <DashboardQuickHistoryPanel
-            transactions={scopedAllTxs}
-            wallets={wallets}
-            monthKey={monthKey}
-            onChangeMonth={setMonthKey}
-            isSinglePhase={isSinglePhase}
-            selectedWalletName={activeWalletObj?.name || null}
-            onViewAllTransactions={() => setActiveTab('transactions')}
-            onOpenNewTransaction={() => openQuickEntry({ txType: 'EXPENSE' })}
-          />
-
-          {/* Kemajuan Anggaran */}
-          <div className="card-surface flex flex-col gap-4 rounded-[26px] p-5">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-xl font-bold tracking-tight text-ink">
-                Kemajuan Anggaran
-              </h2>
-              <button
-                type="button"
-                onClick={() => {
-                  setBudgetsSubTab('bujet');
-                  setActiveTab('budgets');
-                }}
-                className="text-xs font-semibold text-accent hover:underline"
-              >
-                Atur Pos
-              </button>
+          <div className="flex flex-col gap-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <WalletSwitcherPill
+                wallets={wallets}
+                selectedWalletId={selectedWalletId}
+                onSelectWallet={setSelectedWalletId}
+                maskAmounts={maskAmounts}
+                isSinglePhase={isSinglePhase}
+                onManageWallets={() => setActiveTab('wallets')}
+              />
+              <span className="text-[11px] font-medium text-muted">
+                {activeWalletObj ? `Filter: ${activeWalletObj.name}` : `${wallets.filter((w) => w.status !== 'ARCHIVED').length} dompet aktif`}
+              </span>
             </div>
 
-            {priorityBudgets.length === 0 ? (
-              <div className="flex flex-col items-center justify-center gap-2 py-6 text-center">
-                <CalmJournalSpot />
-                <p className="text-xs font-medium text-ink">Belum ada batas anggaran bulanan.</p>
-                <p className="text-[11px] text-muted">
-                  Tentukan 3–5 pos utama agar indikator Uang Aman Hari Ini makin akurat.
-                </p>
-              </div>
-            ) : (
-              <div className="flex flex-col gap-4">
-                {priorityBudgets.map((b) => {
-                  const pct =
-                    b.monthly_limit > 0
-                      ? Math.round((b.spent_amount / b.monthly_limit) * 100)
-                      : 0;
-                  const barWidth = Math.min(100, Math.max(0, pct));
-                  const barColor =
-                    pct >= 85
-                      ? 'bg-[#D96B52]'
-                      : pct >= 65
-                      ? 'bg-[#D99B38]'
-                      : 'bg-[#46896B]';
-                  const pctTextColor =
-                    pct >= 85
-                      ? 'text-expense'
-                      : pct >= 65
-                      ? 'text-warning'
-                      : 'text-income';
-                  return (
-                    <div key={b.category_key} className="flex flex-col gap-1.5">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span className="truncate text-[13px] font-semibold text-ink">
-                          {b.label}
-                        </span>
-                        <div className="flex shrink-0 items-baseline gap-1.5 text-[11px] tabular-nums">
-                          <span className={`font-bold ${pctTextColor}`}>{pct}%</span>
-                          <span className="font-semibold text-ink">
-                            {maskAmounts ? 'Rp •••' : formatCompactIdr(b.spent_amount)}
-                          </span>
-                          <span className="text-muted">
-                            / {maskAmounts ? 'Rp •••' : formatCompactIdr(b.monthly_limit)}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-elevated">
-                        <div
-                          className={`h-full rounded-full transition-all duration-500 ${barColor}`}
-                          style={{ width: `${barWidth}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+            <DashboardQuickHistoryPanel
+              transactions={scopedAllTxs}
+              wallets={wallets}
+              monthKey={monthKey}
+              onChangeMonth={setMonthKey}
+              isSinglePhase={isSinglePhase}
+              selectedWalletName={activeWalletObj?.name || null}
+              onViewAllTransactions={() => setActiveTab('transactions')}
+              onOpenNewTransaction={() => openQuickEntry({ txType: 'EXPENSE' })}
+            />
           </div>
-
         </div>
       </section>
 

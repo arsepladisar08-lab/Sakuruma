@@ -20,6 +20,8 @@ import { PinStepUpModal } from '../components/security/PinStepUpModal';
 import { MatIcon } from '../components/ui/StitchGraphics';
 import { CashflowAreaChart } from '../components/charts/LazyFinanceCharts';
 import { AnimatedMoneyText } from '../components/ui/TextEffects';
+import { WalletSwitcherPill } from '../components/dashboard/WalletSwitcherPill';
+import { TransactionTypeFilterPill, type TransactionTypeFilterOption } from '../components/tx/TransactionTypeFilterPill';
 
 const ImportTransactionsModal = lazy(() =>
   import('../components/tx/ImportTransactionsModal').then((m) => ({ default: m.ImportTransactionsModal }))
@@ -115,6 +117,35 @@ export default function TransactionsPage() {
     }));
   }, [config]);
 
+  const txTypeFilterOptions = useMemo<TransactionTypeFilterOption[]>(() => {
+    const baseTypes: TransactionTypeFilterOption[] = [
+      { id: 'ALL', label: 'Semua Jenis', icon: 'apps', group: 'type' },
+      { id: 'TYPE:EXPENSE', label: 'Pengeluaran', icon: 'north_east', group: 'type', toneClass: 'text-expense' },
+      { id: 'TYPE:INCOME', label: 'Pemasukan', icon: 'south_west', group: 'type', toneClass: 'text-income' },
+      { id: 'TYPE:TRANSFER', label: 'Transfer', icon: 'swap_horiz', group: 'type', toneClass: 'text-pastel-sky-ink' },
+    ];
+    const catOpts: TransactionTypeFilterOption[] = categoryChips.map((chip) => ({
+      id: chip.id,
+      label: chip.label,
+      icon: chip.meta.icon,
+      group: 'category',
+      toneClass:
+        chip.meta.tone === 'warning'
+          ? 'text-warning'
+          : chip.meta.tone === 'income'
+          ? 'text-income'
+          : 'text-accent',
+    }));
+    const tagOpts: TransactionTypeFilterOption[] = RECEIPT_LABEL_OPTIONS.map((opt) => ({
+      id: `TAG:${opt.id}`,
+      label: opt.label,
+      icon: opt.icon,
+      group: 'tag',
+      toneClass: 'text-accent',
+    }));
+    return [...baseTypes, ...catOpts, ...tagOpts];
+  }, [categoryChips]);
+
   const scopedBase = useMemo(() => {
     return txs.filter((tx) => {
       const w = walletMap.get(tx.wallet_id);
@@ -127,6 +158,7 @@ export default function TransactionsPage() {
     const q = searchQuery.trim().toLowerCase();
     return scopedBase.filter((tx) => {
       if (filterWallet !== 'ALL' && tx.wallet_id !== filterWallet) return false;
+      if (filterChip === 'TYPE:EXPENSE' && tx.tx_type !== 'EXPENSE') return false;
       if (filterChip === 'TYPE:INCOME' && tx.tx_type !== 'INCOME') return false;
       if (filterChip === 'TYPE:TRANSFER' && tx.tx_type !== 'TRANSFER') return false;
       if (filterChip === 'TAG:GARANSI' && !matchesReceiptLabelFilter(tx.note, 'GARANSI')) {
@@ -368,19 +400,19 @@ export default function TransactionsPage() {
               </div>
             )}
 
-            <select
-              aria-label="Filter dompet"
-              value={filterWallet}
-              onChange={(e) => setFilterWallet(e.target.value)}
-              className="min-h-[44px] rounded-full border border-line bg-surface px-4 text-xs font-semibold text-ink"
-            >
-              <option value="ALL">Semua Dompet</option>
-              {wallets.map((w) => (
-                <option key={w.wallet_id} value={w.wallet_id}>
-                  {w.name}
-                </option>
-              ))}
-            </select>
+            <TransactionTypeFilterPill
+              options={txTypeFilterOptions}
+              selectedId={filterChip}
+              onSelect={setFilterChip}
+            />
+
+            <WalletSwitcherPill
+              wallets={wallets}
+              selectedWalletId={filterWallet}
+              onSelectWallet={setFilterWallet}
+              maskAmounts={maskAmounts}
+              isSinglePhase={isSinglePhase}
+            />
 
             <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full border border-line bg-surface px-3.5 text-xs font-semibold text-muted hover:text-ink">
               <input
@@ -394,86 +426,6 @@ export default function TransactionsPage() {
           </div>
         </div>
 
-        {/* Category Filter Pill Chips */}
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setFilterChip('ALL')}
-            className={`tactile min-h-[42px] rounded-full px-4 text-xs font-semibold transition-colors ${
-              filterChip === 'ALL'
-                ? 'bg-dark-surface text-dark-on-surface dark:bg-accent dark:text-accent-on'
-                : 'border border-line bg-surface text-ink hover:bg-elevated'
-            }`}
-          >
-            Semua
-          </button>
-
-          {categoryChips.map((chip) => {
-            const active = filterChip === chip.id;
-            const iconTone =
-              chip.meta.tone === 'warning'
-                ? 'text-warning'
-                : chip.meta.tone === 'income'
-                ? 'text-income'
-                : 'text-accent';
-            return (
-              <button
-                key={chip.id}
-                type="button"
-                onClick={() => setFilterChip(active ? 'ALL' : chip.id)}
-                className={`tactile inline-flex min-h-[42px] items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition-colors ${
-                  active
-                    ? 'bg-dark-surface text-dark-on-surface dark:bg-accent dark:text-accent-on'
-                    : 'border border-line bg-surface text-ink hover:bg-elevated'
-                }`}
-              >
-                <MatIcon name={chip.meta.icon} size={16} className={active ? 'text-dark-primary' : iconTone} />
-                <span>{chip.label}</span>
-              </button>
-            );
-          })}
-
-          <button
-            type="button"
-            onClick={() => setFilterChip(filterChip === 'TYPE:INCOME' ? 'ALL' : 'TYPE:INCOME')}
-            className={`tactile inline-flex min-h-[42px] items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition-colors ${
-              filterChip === 'TYPE:INCOME'
-                ? 'bg-dark-surface text-dark-on-surface dark:bg-accent dark:text-accent-on'
-                : 'border border-line bg-surface text-ink hover:bg-elevated'
-            }`}
-          >
-            <MatIcon
-              name="payments"
-              size={16}
-              className={filterChip === 'TYPE:INCOME' ? 'text-dark-income' : 'text-income'}
-            />
-            <span>Pemasukan</span>
-          </button>
-
-          {RECEIPT_LABEL_OPTIONS.map((opt) => {
-            const chipId = `TAG:${opt.id}`;
-            const active = filterChip === chipId;
-            return (
-              <button
-                key={chipId}
-                type="button"
-                onClick={() => setFilterChip(active ? 'ALL' : chipId)}
-                className={`tactile inline-flex min-h-[42px] items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition-colors ${
-                  active
-                    ? 'bg-dark-surface text-dark-on-surface dark:bg-accent dark:text-accent-on'
-                    : 'border border-line bg-surface text-ink hover:bg-elevated'
-                }`}
-              >
-                <MatIcon
-                  name={opt.icon}
-                  size={16}
-                  className={active ? 'text-dark-primary' : 'text-accent'}
-                />
-                <span>{opt.label}</span>
-              </button>
-            );
-          })}
-        </div>
       </section>
 
       {/* Grouped Daily Transaction List with Sticky Headers & Subtotals */}

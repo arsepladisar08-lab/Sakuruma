@@ -150,3 +150,26 @@ test('Low-Friction UX Audit: viewport ramah aksesibilitas (tanpa user-scalable=n
   assert.match(chatBar, /newIdempotencyKey/);
   assert.match(chatBar, /getTodayDateKey/);
 });
+
+test('Penyesuaian UX: FloatingChatInputBar on-demand, Hero bersih tanpa Pemasukan/Pengeluaran/Ditabung, Analisis default minimize, Target di atas panel samping, dan Pill seragam di TransactionsPage', () => {
+  const shell = fs.readFileSync(path.join(ROOT, 'src/components/layout/AppShell.tsx'), 'utf8');
+  assert.match(shell, /<FloatingChatInputBar[\s\S]*open=\{quickBarOpen\}/);
+  assert.match(shell, /<QuickEntryFloatingBar[\s\S]*open=\{voiceRecorderOpen\}/);
+
+  const dash = fs.readFileSync(path.join(ROOT, 'src/pages/DashboardPage.tsx'), 'utf8');
+  // Analisis keuangan default minimize
+  assert.match(dash, /useState\(false\)/);
+  assert.match(dash, /aria-expanded=\{analyticsOpen\}/);
+  // Tidak ada lagi label Ditabung di dalam kartu saldo
+  assert.doesNotMatch(dash, />Ditabung</);
+  // Di kolom kanan: dashboard-goal-stack muncul sebelum WalletSwitcherPill, dan WalletSwitcherPill tepat sebelum DashboardQuickHistoryPanel
+  const goalIdx = dash.indexOf('testId="dashboard-goal-stack"');
+  const pillIdx = dash.indexOf('<WalletSwitcherPill');
+  const histIdx = dash.indexOf('<DashboardQuickHistoryPanel');
+  assert.ok(goalIdx > -1 && pillIdx > goalIdx && histIdx > pillIdx, 'Urutan panel samping harus: Target Tabungan -> WalletSwitcherPill -> Riwayat Transaksi');
+
+  const txPage = fs.readFileSync(path.join(ROOT, 'src/pages/TransactionsPage.tsx'), 'utf8');
+  assert.match(txPage, /TransactionTypeFilterPill/);
+  assert.match(txPage, /WalletSwitcherPill/);
+  assert.doesNotMatch(txPage, /aria-label="Filter dompet"/);
+});
