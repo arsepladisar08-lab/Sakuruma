@@ -174,21 +174,22 @@ test('Penyesuaian UX: FloatingChatInputBar on-demand, Hero bersih tanpa Pemasuka
   assert.doesNotMatch(txPage, /aria-label="Filter dompet"/);
 });
 
-test('FloatingChatInputBar: tombol kamera langsung memicu Scan AI (tanpa modal Catat Transaksi) dan tombol mikrofon langsung fokus ke rekam suara otomatis', () => {
+test('FloatingChatInputBar: 100% terpadu tanpa modal tambahan (zero ModalPortal, inline Scan AI, inline Rekam Suara AI, inline Pratinjau & Soft-Gate)', () => {
   const chatBar = fs.readFileSync(path.join(ROOT, 'src/components/tx/FloatingChatInputBar.tsx'), 'utf8');
-  assert.match(chatBar, /scanReceiptImageWithGemini/);
-  assert.match(chatBar, /isAiReceiptScanEnabled/);
-  assert.match(chatBar, /data-testid="floating-chat-scan-ai-input"/);
-  assert.match(chatBar, /aiScanInputRef\.current\?\.click\(\)/);
+  assert.doesNotMatch(chatBar, /ModalPortal/);
+  assert.doesNotMatch(chatBar, /role="dialog"/);
   assert.doesNotMatch(chatBar, /onTriggerScanReceipt/);
+  assert.doesNotMatch(chatBar, /onTriggerVoice/);
+  assert.match(chatBar, /scanReceiptImageWithGemini/);
+  assert.match(chatBar, /parseVoiceAudioWithGemini/);
+  assert.match(chatBar, /createNoiseSilenceTracker/);
+  assert.match(chatBar, /savePendingVoiceRecording/);
+  assert.match(chatBar, /data-testid="floating-chat-scan-ai-input"/);
+  assert.match(chatBar, /data-testid="floating-chat-recording-bar"/);
+  assert.match(chatBar, /data-testid="floating-chat-inline-preview"/);
+  assert.match(chatBar, /data-testid="floating-chat-voice-upgrade"/);
 
   const shell = fs.readFileSync(path.join(ROOT, 'src/components/layout/AppShell.tsx'), 'utf8');
   assert.doesNotMatch(shell, /onTriggerScanReceipt/);
-  assert.match(shell, /<QuickEntryFloatingBar[\s\S]*voiceOnly[\s\S]*autoStartVoice/);
-
-  const quickBar = fs.readFileSync(path.join(ROOT, 'src/components/tx/QuickEntryFloatingBar.tsx'), 'utf8');
-  assert.match(quickBar, /voiceOnly\s*=\s*false/);
-  assert.match(quickBar, /autoStartVoice\s*=\s*false/);
-  assert.match(quickBar, /data-testid="voice-only-ready-panel"/);
-  assert.match(quickBar, /startRecordingRef\.current\(\)/);
+  assert.doesNotMatch(shell, /onTriggerVoice/);
 });

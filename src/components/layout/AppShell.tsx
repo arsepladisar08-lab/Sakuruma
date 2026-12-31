@@ -1062,20 +1062,16 @@ export function AppShell({ children }: AppShellProps) {
         open={quickBarOpen}
         onClose={() => setQuickBarOpen(false)}
         sidebarCollapsed={sidebarCollapsed}
-        onTriggerVoice={() => setVoiceRecorderOpen(true)}
       />
 
-      <QuickEntryFloatingBar
-        open={voiceRecorderOpen}
-        onClose={() => setVoiceRecorderOpen(false)}
-        onOpenFullForm={() => openQuickEntry({ txType: 'EXPENSE' })}
-        voiceOnly
-        autoStartVoice
-        onSwitchToText={() => {
-          setVoiceRecorderOpen(false);
-          setQuickBarOpen(true);
-        }}
-      />
+      {/* Legacy QuickEntryFloatingBar tidak lagi dipicu oleh FloatingChatInputBar agar bebas modal tambahan */}
+      {voiceRecorderOpen && (
+        <QuickEntryFloatingBar
+          open={voiceRecorderOpen}
+          onClose={() => setVoiceRecorderOpen(false)}
+          onOpenFullForm={() => openQuickEntry({ txType: 'EXPENSE' })}
+        />
+      )}
 
       <LifetimeWelcomeModal
         open={lifetimeWelcomeOpen}

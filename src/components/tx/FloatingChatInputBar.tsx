@@ -1,12 +1,45 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useApp } from '../../context/AppContext';
-import { callGas, isGasSuccess } from '../../lib/gasClient';
+import {
+  callGas,
+  getSessionToken,
+  isDevSandboxToken,
+  isGasSuccess,
+} from '../../lib/gasClient';
 import { formatIdr, getTodayDateKey, newIdempotencyKey } from '../../lib/format';
 import {
   scanReceiptImageWithGemini,
   type ReceiptScanQuotaInfo,
 } from '../../lib/geminiReceiptScanner';
+import {
+  parseVoiceAudioWithGemini,
+  type VoiceAudioQuotaInfo,
+} from '../../lib/geminiVoiceParser';
+import {
+  VOICE_AUDIO_BITS_PER_SECOND,
+  VOICE_MAX_DURATION_MS,
+  blobToBase64,
+  buildWaveformBars,
+  computeRmsFromTimeDomain,
+  createNoiseSilenceTracker,
+  pickSupportedAudioMimeType,
+} from '../../lib/voiceAudioRecorder';
+import {
+  deletePendingVoiceRecording,
+  listPendingVoiceRecordings,
+  savePendingVoiceRecording,
+  type PendingVoiceRecording,
+} from '../../lib/offlineIdbStore';
+import { fetchFamilyLicenseAndSyiar } from '../../lib/lifetimeAndSyiar';
+import {
+  VOICE_TASTE_MAX_TRIES,
+  canTriggerVoiceEntry,
+  evaluateLifetimeAccess,
+  getRemainingVoiceTasteTries,
+  incrementVoiceTasteUsage,
+} from '../../lib/lifetimeGate';
+import { getSoftGateEditorialCopy } from '../../lib/gentleAlertCopy';
 import { isAiReceiptScanEnabled } from '../../lib/featureToggles';
 import { ensureReceiptTagInNote } from '../../lib/receiptLabels';
 import {
@@ -16,7 +49,6 @@ import {
   type MultiTxDraftType,
 } from '../../lib/multiTxNaturalParser';
 import type { CategoryConfig, WalletRecord } from '../../types/contract';
-import { ModalPortal } from '../ui/ModalPortal';
 import { MatIcon } from '../ui/StitchGraphics';
 import { EASE_PREMIUM, SPRING_SNAPPY } from '../ui/MotionPrimitives';
 
@@ -24,8 +56,10 @@ export interface FloatingChatInputBarProps {
   open: boolean;
   onClose: () => void;
   sidebarCollapsed?: boolean;
-  onTriggerVoice: () => void;
 }
+
+type PreviewSource = 'TEXT' | 'RECEIPT_AI' | 'VOICE_AI';
+type ProcessingStage = null | 'receipt' | 'voice';
 
 const DEFAULT_EXPENSE_CATEGORIES = [
   { key: 'makan_minum', label: 'Makan & Minum' },
@@ -43,28 +77,160 @@ const DEFAULT_INCOME_CATEGORIES = [
   { key: 'penghasilan_tambahan', label: 'Penghasilan Tambahan' },
 ];
 
+const QUICK_NATURAL_HINTS = [
+  { label: 'Kopi 25k', value: 'Kopi 25k' },
+  { label: 'Sate 15k, Bensin 50rb', value: 'Sate 15k, Bensin 50rb' },
+  { label: 'Gaji 5jt', value: 'Gaji 5jt' },
+];
+
+const EMPTY_WAVEFORM = Array.from({ length: 16 }, () => 0.16);
+
+function formatSecClock(ms: number): string {
+  const sec = Math.max(0, Math.min(45, Math.floor(ms / 1000)));
+  return `00:${String(sec).padStart(2, '0')}`;
+}
+
 export function FloatingChatInputBar({
   open,
   onClose,
   sidebarCollapsed = false,
-  onTriggerVoice,
 }: FloatingChatInputBarProps) {
-  const { user, refreshTick, triggerRefresh, showToast } = useApp();
+  const { user, refreshTick, triggerRefresh, showToast, setActiveTab } = useApp();
+
+  // Core data & text input state
   const [inputText, setInputText] = useState('');
   const [wallets, setWallets] = useState<WalletRecord[]>([]);
   const [categories, setCategories] = useState<CategoryConfig[]>([]);
-  const [previewOpen, setPreviewOpen] = useState(false);
-  const [previewSource, setPreviewSource] = useState<'TEXT' | 'RECEIPT_AI'>('TEXT');
-  const [scanQuota, setScanQuota] = useState<ReceiptScanQuotaInfo | null>(null);
-  const [scanningAi, setScanningAi] = useState(false);
+
+  // Inline preview tray state (zero external popup modal)
+  const [previewSource, setPreviewSource] = useState<PreviewSource>('TEXT');
   const [draftItems, setDraftItems] = useState<MultiTxDraftItem[]>([]);
   const [unparsedInfo, setUnparsedInfo] = useState<string[]>([]);
+  const [voiceTranscript, setVoiceTranscript] = useState('');
+  const [aiQuota, setAiQuota] = useState<ReceiptScanQuotaInfo | VoiceAudioQuotaInfo | null>(null);
   const [savingBatch, setSavingBatch] = useState(false);
+
+  // Inline AI processing & notice state
+  const [processingStage, setProcessingStage] = useState<ProcessingStage>(null);
+  const [inlineNotice, setInlineNotice] = useState<string | null>(null);
+
+  // Inline voice recording state (Tahap 4B — in-place morphing bar, zero modal)
+  const [recording, setRecording] = useState(false);
+  const [calibratingNoise, setCalibratingNoise] = useState(false);
+  const [recordElapsedMs, setRecordElapsedMs] = useState(0);
+  const [waveformBars, setWaveformBars] = useState<number[]>(EMPTY_WAVEFORM);
+  const [pendingVoiceList, setPendingVoiceList] = useState<PendingVoiceRecording[]>([]);
+  const [retryingVoiceId, setRetryingVoiceId] = useState<string | null>(null);
+
+  // Voice monetization / soft-gate state (3x free taste, inline hospitality card)
+  const voiceScopeId = user?.family_id || user?.user_id || 'guest';
+  const [canUseVoiceAi, setCanUseVoiceAi] = useState<boolean>(() =>
+    isDevSandboxToken(getSessionToken())
+  );
+  const [voiceTasteRemaining, setVoiceTasteRemaining] = useState<number>(() =>
+    getRemainingVoiceTasteTries(voiceScopeId)
+  );
+  const [showVoiceUpgradeCard, setShowVoiceUpgradeCard] = useState(false);
+
+  // Refs
   const inputRef = useRef<HTMLInputElement | null>(null);
   const aiScanInputRef = useRef<HTMLInputElement | null>(null);
+  const writableWalletsRef = useRef<WalletRecord[]>([]);
+  const categoriesRef = useRef<CategoryConfig[]>([]);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const rafIdRef = useRef<number | null>(null);
+  const elapsedTimerRef = useRef<number | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const recordStartedAtRef = useRef<number>(0);
+  const cancelRecordFlagRef = useRef<boolean>(false);
+  const chosenMimeRef = useRef<string>('audio/webm;codecs=opus');
+
+  const writableWallets = useMemo(
+    () => wallets.filter((w) => w.status !== 'ARCHIVED' && !w.is_read_only),
+    [wallets]
+  );
 
   useEffect(() => {
-    if (!open || !user?.user_id) return;
+    writableWalletsRef.current = writableWallets;
+  }, [writableWallets]);
+
+  useEffect(() => {
+    categoriesRef.current = categories;
+  }, [categories]);
+
+  const cleanupRecordingResources = useCallback(() => {
+    if (rafIdRef.current !== null) {
+      window.cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = null;
+    }
+    if (elapsedTimerRef.current !== null) {
+      window.clearInterval(elapsedTimerRef.current);
+      elapsedTimerRef.current = null;
+    }
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch {
+          // ignore
+        }
+      });
+      mediaStreamRef.current = null;
+    }
+    if (audioCtxRef.current) {
+      void audioCtxRef.current.close().catch(() => {});
+      audioCtxRef.current = null;
+    }
+    mediaRecorderRef.current = null;
+    setRecording(false);
+    setCalibratingNoise(false);
+    setWaveformBars(EMPTY_WAVEFORM);
+  }, []);
+
+  const stopRecording = useCallback(
+    (cancel: boolean) => {
+      cancelRecordFlagRef.current = cancel;
+      const rec = mediaRecorderRef.current;
+      if (rec && rec.state !== 'inactive') {
+        try {
+          rec.stop();
+        } catch {
+          cleanupRecordingResources();
+        }
+      } else {
+        cleanupRecordingResources();
+      }
+    },
+    [cleanupRecordingResources]
+  );
+
+  useEffect(() => {
+    setVoiceTasteRemaining(getRemainingVoiceTasteTries(voiceScopeId));
+  }, [voiceScopeId, open]);
+
+  useEffect(() => {
+    if (!open) {
+      cancelRecordFlagRef.current = true;
+      try {
+        if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+          mediaRecorderRef.current.stop();
+        }
+      } catch {
+        // ignore
+      }
+      cleanupRecordingResources();
+      setProcessingStage(null);
+      setInlineNotice(null);
+      setShowVoiceUpgradeCard(false);
+      setDraftItems([]);
+      setUnparsedInfo([]);
+      setVoiceTranscript('');
+      setAiQuota(null);
+      return;
+    }
+
     const focusTimer = window.setTimeout(() => {
       inputRef.current?.focus();
     }, 80);
@@ -73,7 +239,8 @@ export function FloatingChatInputBar({
     void Promise.all([
       callGas<{ wallets: WalletRecord[] }>('wallet.list', {}),
       callGas<{ categories: CategoryConfig[] }>('config.get', {}),
-    ]).then(([wRes, cRes]) => {
+      listPendingVoiceRecordings(),
+    ]).then(([wRes, cRes, pendingAudio]) => {
       if (cancelled) return;
       if (isGasSuccess(wRes) && wRes.data?.wallets) {
         setWallets(wRes.data.wallets.filter((w) => w.status !== 'ARCHIVED'));
@@ -81,25 +248,56 @@ export function FloatingChatInputBar({
       if (isGasSuccess(cRes) && cRes.data?.categories) {
         setCategories(cRes.data.categories);
       }
+      setPendingVoiceList(pendingAudio);
     });
+
+    if (isDevSandboxToken(getSessionToken())) {
+      setCanUseVoiceAi(true);
+    } else if (user?.family_id) {
+      void fetchFamilyLicenseAndSyiar(user.family_id).then((info) => {
+        if (cancelled || !info) return;
+        const evalRes = evaluateLifetimeAccess({
+          licenseTier: info.license_tier,
+          familyCreatedAt: info.family_created_at,
+          accountCreatedAt: user.created_at,
+        });
+        setCanUseVoiceAi(evalRes.canUseVoiceQuickEntry);
+      });
+    }
+
     return () => {
       window.clearTimeout(focusTimer);
       cancelled = true;
+      cleanupRecordingResources();
     };
-  }, [open, user?.user_id, refreshTick]);
+  }, [open, user?.user_id, user?.family_id, user?.created_at, refreshTick, cleanupRecordingResources]);
+
+  const isBusy = processingStage !== null || savingBatch;
+  const hasPreview = draftItems.length > 0;
 
   useEffect(() => {
-    if (!open || previewOpen || scanningAi) return;
+    if (!open || recording || isBusy) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key !== 'Escape') return;
+      if (hasPreview) {
+        setDraftItems([]);
+        setUnparsedInfo([]);
+        setVoiceTranscript('');
+        setAiQuota(null);
+      } else if (showVoiceUpgradeCard) {
+        setShowVoiceUpgradeCard(false);
+      } else {
+        onClose();
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, previewOpen, scanningAi, onClose]);
+  }, [open, recording, isBusy, hasPreview, showVoiceUpgradeCard, onClose]);
 
-  const writableWallets = useMemo(
-    () => wallets.filter((w) => w.status !== 'ARCHIVED' && !w.is_read_only),
-    [wallets]
+  const voiceAllowedNow = canTriggerVoiceEntry(canUseVoiceAi, voiceTasteRemaining);
+  const voiceSoftGate = useMemo(
+    () => getSoftGateEditorialCopy('voice', voiceTasteRemaining, VOICE_TASTE_MAX_TRIES),
+    [voiceTasteRemaining]
   );
 
   const liveParse = useMemo(
@@ -111,56 +309,61 @@ export function FloatingChatInputBar({
     [inputText, writableWallets]
   );
 
-  const handleOpenPreview = useCallback(
+  const handleOpenTextPreview = useCallback(
     (e?: React.FormEvent) => {
       if (e) e.preventDefault();
-      if (!inputText.trim() || scanningAi) return;
+      if (!inputText.trim() || isBusy || recording) return;
       const parsed = parseMultiNaturalTransactions(inputText, {
         wallets: writableWallets,
         defaultWalletId: writableWallets[0]?.wallet_id || null,
       });
       if (parsed.items.length === 0) {
-        showToast('Sertakan nominal agar bisa dibaca, contoh: "kopi 25k, bensin 50rb".', 'info');
+        setInlineNotice('Sertakan nominal agar bisa dibaca, contoh: "kopi 25k, bensin 50rb".');
         return;
       }
+      setInlineNotice(null);
+      setShowVoiceUpgradeCard(false);
       setPreviewSource('TEXT');
-      setScanQuota(null);
+      setVoiceTranscript('');
+      setAiQuota(null);
       setDraftItems(parsed.items);
       setUnparsedInfo(parsed.unparsedSegments);
-      setPreviewOpen(true);
     },
-    [inputText, scanningAi, showToast, writableWallets]
+    [inputText, isBusy, recording, writableWallets]
   );
 
+  // --- DIRECT SCAN AI (NO MODAL) ---
   const handleCameraScanClick = useCallback(() => {
-    if (scanningAi) return;
+    if (isBusy || recording) return;
+    setInlineNotice(null);
+    setShowVoiceUpgradeCard(false);
     if (!isAiReceiptScanEnabled()) {
-      showToast(
-        'Scan Struk AI sedang dimatikan di Pengaturan Penyimpanan & Privasi. Aktifkan kembali untuk memindai struk otomatis.',
-        'info'
+      setInlineNotice(
+        'Scan Struk AI sedang dimatikan di Pengaturan Penyimpanan & Privasi. Aktifkan kembali untuk memindai struk otomatis.'
       );
       return;
     }
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      showToast(
-        'Sedang offline — Scan Struk AI membutuhkan koneksi internet. Ketik transaksi manual di kolom ini.',
-        'info'
+      setInlineNotice(
+        'Sedang offline — Scan Struk AI butuh internet. Silakan ketik transaksi manual di bawah ini.'
       );
       inputRef.current?.focus();
       return;
     }
     aiScanInputRef.current?.click();
-  }, [scanningAi, showToast]);
+  }, [isBusy, recording]);
 
   const handleAiReceiptScanFile = useCallback(
     async (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
       if (!file) return;
 
-      setScanningAi(true);
+      setProcessingStage('receipt');
+      setInlineNotice(null);
+      setShowVoiceUpgradeCard(false);
       try {
-        let currentWallets = writableWallets;
-        let currentCategories = categories;
+        let currentWallets = writableWalletsRef.current;
+        let currentCategories = categoriesRef.current;
 
         if (currentWallets.length === 0 || currentCategories.length === 0) {
           const [wRes, cRes] = await Promise.all([
@@ -192,7 +395,7 @@ export function FloatingChatInputBar({
         });
 
         if (!scan.ok) {
-          showToast(scan.message || 'Gagal membaca struk dengan Gemini AI.', 'error');
+          setInlineNotice(scan.message || 'Gagal membaca struk dengan Gemini AI.');
           return;
         }
 
@@ -274,32 +477,340 @@ export function FloatingChatInputBar({
         }
 
         setPreviewSource('RECEIPT_AI');
-        setScanQuota(r.quota || null);
+        setVoiceTranscript('');
+        setAiQuota(r.quota || null);
         setUnparsedInfo([]);
         setDraftItems(nextDrafts);
-        setPreviewOpen(true);
 
-        if (r.items && r.items.length >= 2) {
-          showToast(
-            `Struk terbaca (${r.items.length} item). Periksa detail lalu klik Simpan Semua.`,
-            'success'
-          );
-        } else if (r.enhanced_for_ocr) {
+        if (r.enhanced_for_ocr) {
           showToast('Foto redup dicerahkan otomatis dan struk berhasil dibaca.', 'success');
         }
       } catch (err) {
-        showToast(
-          err instanceof Error ? err.message : 'Gagal memproses foto struk.',
-          'error'
-        );
+        setInlineNotice(err instanceof Error ? err.message : 'Gagal memproses foto struk.');
       } finally {
-        setScanningAi(false);
+        setProcessingStage(null);
         if (aiScanInputRef.current) aiScanInputRef.current.value = '';
       }
     },
-    [categories, showToast, writableWallets]
+    [showToast]
   );
 
+  // --- DIRECT INLINE VOICE AI (NO MODAL, MORPHS BAR IN PLACE) ---
+  const sendVoicePayloadToGemini = useCallback(
+    async (payload: {
+      mimeType: string;
+      base64Data: string;
+      durationMs: number;
+      existingPendingId?: string;
+    }) => {
+      setProcessingStage('voice');
+      setInlineNotice(null);
+      if (payload.existingPendingId) setRetryingVoiceId(payload.existingPendingId);
+
+      try {
+        const currentCats = categoriesRef.current.filter((c) => c.is_active);
+        const currentWallets = writableWalletsRef.current;
+
+        const res = await parseVoiceAudioWithGemini({
+          mimeType: payload.mimeType,
+          base64Data: payload.base64Data,
+          durationMs: payload.durationMs,
+          categories: currentCats.map((c) => ({
+            key: c.category_key,
+            label: c.label,
+            kind: c.kind,
+          })),
+          wallets: currentWallets.map((w) => ({ id: w.wallet_id, name: w.name })),
+        });
+
+        if (res.quota) {
+          setAiQuota(res.quota);
+        }
+
+        if (!res.ok) {
+          if (res.retryable) {
+            const nextPending = await savePendingVoiceRecording({
+              id: payload.existingPendingId,
+              mimeType: payload.mimeType,
+              durationMs: payload.durationMs,
+              base64Data: payload.base64Data,
+              lastError: res.error,
+            });
+            setPendingVoiceList(nextPending);
+          } else if (payload.existingPendingId) {
+            const nextPending = await deletePendingVoiceRecording(payload.existingPendingId);
+            setPendingVoiceList(nextPending);
+          }
+          setInlineNotice(res.error || 'Gagal memproses rekaman suara.');
+          return;
+        }
+
+        if (payload.existingPendingId) {
+          const nextPending = await deletePendingVoiceRecording(payload.existingPendingId);
+          setPendingVoiceList(nextPending);
+        }
+
+        if (!canUseVoiceAi) {
+          const usedAfter = incrementVoiceTasteUsage(voiceScopeId);
+          const remainingAfter = getRemainingVoiceTasteTries(voiceScopeId, usedAfter);
+          setVoiceTasteRemaining(remainingAfter);
+          if (remainingAfter === 0) {
+            showToast(
+              `Cicipan gratis Catat Suara AI (${VOICE_TASTE_MAX_TRIES}/${VOICE_TASTE_MAX_TRIES}) telah dipakai. Anda bisa lanjut ketik manual atau buka Lifetime kapan saja.`,
+              'info'
+            );
+          }
+        }
+
+        const items = res.items || [];
+        setVoiceTranscript(res.transcript || '');
+        if (items.length === 0) {
+          setDraftItems([]);
+          setInlineNotice(
+            'Tidak ada transaksi bernominal terdeteksi di rekaman. Coba rekam ulang atau ketik manual.'
+          );
+          inputRef.current?.focus();
+          return;
+        }
+
+        const mappedDrafts: MultiTxDraftItem[] = items.map((it) => {
+          const occurredAt =
+            it.occurred_at && /^\d{4}-\d{2}-\d{2}/.test(it.occurred_at)
+              ? it.occurred_at.slice(0, 10)
+              : getTodayDateKey();
+          const defaultCat =
+            it.tx_type === 'TRANSFER'
+              ? 'transfer'
+              : it.tx_type === 'INCOME'
+              ? 'gaji_bulanan'
+              : 'spending_lainnya';
+          return {
+            id: it.id,
+            tx_type: it.tx_type,
+            amount: Math.max(0, Math.round(it.amount || 0)),
+            note: (it.merchant_or_note || '').trim() || 'Transaksi Suara',
+            category_key: it.category_key || defaultCat,
+            wallet_id: it.tx_type === 'TRANSFER' ? null : it.wallet_id,
+            from_wallet_id: it.tx_type === 'TRANSFER' ? it.from_wallet_id : null,
+            to_wallet_id: it.tx_type === 'TRANSFER' ? it.to_wallet_id : null,
+            wallet_hint: null,
+            to_wallet_hint: null,
+            raw_segment: it.merchant_or_note || '',
+            confidence: 'HIGH',
+            occurred_at: occurredAt,
+          };
+        });
+
+        setPreviewSource('VOICE_AI');
+        setUnparsedInfo([]);
+        setDraftItems(mappedDrafts);
+      } finally {
+        setProcessingStage(null);
+        setRetryingVoiceId(null);
+      }
+    },
+    [canUseVoiceAi, showToast, voiceScopeId]
+  );
+
+  const handleStartInlineVoice = useCallback(async () => {
+    if (isBusy) return;
+    if (!voiceAllowedNow) {
+      setShowVoiceUpgradeCard(true);
+      setInlineNotice(null);
+      return;
+    }
+
+    setShowVoiceUpgradeCard(false);
+    setInlineNotice(null);
+
+    if (recording) {
+      stopRecording(false);
+      return;
+    }
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setInlineNotice(
+        'Sedang offline — rekam suara AI butuh internet. Silakan ketik cepat di kolom bawah ini.'
+      );
+      inputRef.current?.focus();
+      return;
+    }
+
+    if (typeof window !== 'undefined' && !window.isSecureContext) {
+      setInlineNotice('Mikrofon memerlukan koneksi aman (HTTPS). Silakan ketik transaksi manual.');
+      inputRef.current?.focus();
+      return;
+    }
+
+    if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      setInlineNotice(
+        'Browser ini belum mendukung rekaman suara MediaRecorder. Silakan ketik cepat di kolom teks.'
+      );
+      inputRef.current?.focus();
+      return;
+    }
+
+    const isEmbeddedIframe = (() => {
+      try {
+        return window.self !== window.top;
+      } catch {
+        return true;
+      }
+    })();
+
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+    } catch (permErr) {
+      const errName = permErr instanceof Error ? permErr.name : '';
+      const msg =
+        errName === 'NotAllowedError' ||
+        errName === 'PermissionDeniedError' ||
+        errName === 'SecurityError'
+          ? isEmbeddedIframe
+            ? 'Pratinjau iframe memblokir mikrofon. Buka langsung di sakuruma.pages.dev atau ketik transaksi di kolom bawah.'
+            : 'Izin mikrofon ditolak. Anda bisa langsung mengetik transaksi di kolom bawah ini.'
+          : errName === 'NotFoundError' || errName === 'DevicesNotFoundError'
+          ? 'Mikrofon tidak ditemukan di perangkat ini. Silakan ketik transaksi di kolom bawah.'
+          : 'Tidak dapat mengakses mikrofon. Silakan ketik transaksi di kolom bawah.';
+      setInlineNotice(msg);
+      inputRef.current?.focus();
+      return;
+    }
+
+    const chosenMime = pickSupportedAudioMimeType();
+    chosenMimeRef.current = chosenMime || 'audio/webm';
+    chunksRef.current = [];
+    cancelRecordFlagRef.current = false;
+    mediaStreamRef.current = stream;
+
+    let recorder: MediaRecorder;
+    try {
+      const options: MediaRecorderOptions = {
+        audioBitsPerSecond: VOICE_AUDIO_BITS_PER_SECOND,
+      };
+      if (chosenMime) options.mimeType = chosenMime;
+      recorder = new MediaRecorder(stream, options);
+    } catch {
+      try {
+        recorder = new MediaRecorder(stream);
+      } catch {
+        cleanupRecordingResources();
+        setInlineNotice('Gagal memulai perekam suara. Silakan ketik transaksi di kolom bawah.');
+        inputRef.current?.focus();
+        return;
+      }
+    }
+
+    mediaRecorderRef.current = recorder;
+    const startedAt = Date.now();
+    recordStartedAtRef.current = startedAt;
+    setRecordElapsedMs(0);
+    setRecording(true);
+    setCalibratingNoise(true);
+    setDraftItems([]);
+    setVoiceTranscript('');
+
+    recorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) {
+        chunksRef.current.push(ev.data);
+      }
+    };
+
+    recorder.onstop = () => {
+      const wasCancelled = cancelRecordFlagRef.current;
+      const durationMs = Math.min(
+        VOICE_MAX_DURATION_MS,
+        Math.max(500, Date.now() - recordStartedAtRef.current)
+      );
+      const mimeType = recorder.mimeType || chosenMimeRef.current || 'audio/webm';
+      const chunks = [...chunksRef.current];
+      chunksRef.current = [];
+      cleanupRecordingResources();
+
+      if (wasCancelled || chunks.length === 0) {
+        return;
+      }
+
+      const blob = new Blob(chunks, { type: mimeType });
+      void blobToBase64(blob)
+        .then((base64Data) => {
+          if (!base64Data) return;
+          return sendVoicePayloadToGemini({
+            mimeType,
+            base64Data,
+            durationMs,
+          });
+        })
+        .catch(() => {
+          setInlineNotice('Gagal membaca hasil rekaman suara.');
+        });
+    };
+
+    // Kalibrasi noise 400 ms + auto-stop hening ~2 detik + real-time waveform
+    const tracker = createNoiseSilenceTracker(startedAt);
+    try {
+      const AudioCtxCtor =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (AudioCtxCtor) {
+        const audioCtx = new AudioCtxCtor();
+        audioCtxRef.current = audioCtx;
+        const source = audioCtx.createMediaStreamSource(stream);
+        const analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 256;
+        source.connect(analyser);
+        const timeDomain = new Uint8Array(analyser.fftSize);
+
+        const tick = () => {
+          if (!mediaRecorderRef.current || mediaRecorderRef.current.state !== 'recording') return;
+          analyser.getByteTimeDomainData(timeDomain);
+          const rms = computeRmsFromTimeDomain(timeDomain);
+          setWaveformBars(buildWaveformBars(timeDomain, 16));
+          const step = tracker.step(rms, Date.now());
+          setCalibratingNoise(step.calibrating);
+          if (step.shouldAutoStop) {
+            stopRecording(false);
+            return;
+          }
+          rafIdRef.current = window.requestAnimationFrame(tick);
+        };
+        rafIdRef.current = window.requestAnimationFrame(tick);
+      }
+    } catch {
+      setCalibratingNoise(false);
+    }
+
+    elapsedTimerRef.current = window.setInterval(() => {
+      const elapsed = Date.now() - recordStartedAtRef.current;
+      setRecordElapsedMs(elapsed);
+      if (elapsed >= VOICE_MAX_DURATION_MS) {
+        stopRecording(false);
+      }
+    }, 200);
+
+    try {
+      recorder.start(250);
+    } catch {
+      cleanupRecordingResources();
+      setInlineNotice('Gagal memulai perekaman suara.');
+    }
+  }, [
+    cleanupRecordingResources,
+    isBusy,
+    recording,
+    sendVoicePayloadToGemini,
+    stopRecording,
+    voiceAllowedNow,
+  ]);
+
+  // --- INLINE DRAFT EDITING & BATCH SAVE ---
   const updateDraftItem = useCallback(
     (id: string, patch: Partial<MultiTxDraftItem>) => {
       setDraftItems((prev) =>
@@ -330,13 +841,14 @@ export function FloatingChatInputBar({
   );
 
   const removeDraftItem = useCallback((id: string) => {
-    setDraftItems((prev) => {
-      const next = prev.filter((item) => item.id !== id);
-      if (next.length === 0) {
-        setPreviewOpen(false);
-      }
-      return next;
-    });
+    setDraftItems((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
+  const clearPreviewTray = useCallback(() => {
+    setDraftItems([]);
+    setUnparsedInfo([]);
+    setVoiceTranscript('');
+    setAiQuota(null);
   }, []);
 
   const allDraftsValid = useMemo(
@@ -354,6 +866,13 @@ export function FloatingChatInputBar({
     try {
       for (const item of draftItems) {
         const occurredAt = item.occurred_at || getTodayDateKey();
+        const fallbackNote =
+          previewSource === 'RECEIPT_AI'
+            ? 'Scan Struk AI'
+            : previewSource === 'VOICE_AI'
+            ? 'Transaksi Suara'
+            : 'Catatan cepat';
+
         const payload =
           item.tx_type === 'TRANSFER'
             ? {
@@ -373,7 +892,7 @@ export function FloatingChatInputBar({
                   item.category_key ||
                   (item.tx_type === 'INCOME' ? 'gaji_bulanan' : 'spending_lainnya'),
                 occurred_at: occurredAt,
-                note: item.note.trim() || (previewSource === 'RECEIPT_AI' ? 'Scan Struk AI' : 'Catatan cepat'),
+                note: item.note.trim() || fallbackNote,
               };
 
         const res = await callGas('tx.create', payload, {
@@ -392,10 +911,8 @@ export function FloatingChatInputBar({
       }
 
       if (failedItems.length === 0) {
-        setPreviewOpen(false);
-        setDraftItems([]);
+        clearPreviewTray();
         setInputText('');
-        setScanQuota(null);
         onClose();
         triggerRefresh();
         if (queuedCount > 0 && savedCount === 0) {
@@ -422,7 +939,16 @@ export function FloatingChatInputBar({
     } finally {
       setSavingBatch(false);
     }
-  }, [allDraftsValid, draftItems, onClose, previewSource, savingBatch, showToast, triggerRefresh]);
+  }, [
+    allDraftsValid,
+    clearPreviewTray,
+    draftItems,
+    onClose,
+    previewSource,
+    savingBatch,
+    showToast,
+    triggerRefresh,
+  ]);
 
   const getCategoryOptions = useCallback(
     (txType: MultiTxDraftType) => {
@@ -437,10 +963,16 @@ export function FloatingChatInputBar({
   );
 
   const hasTypedText = inputText.trim().length > 0;
+  const previewTitle =
+    previewSource === 'RECEIPT_AI'
+      ? `Hasil Scan Struk AI (${draftItems.length})`
+      : previewSource === 'VOICE_AI'
+      ? `Hasil Suara AI (${draftItems.length})`
+      : `Pratinjau Catat Cepat (${draftItems.length})`;
 
   return (
     <>
-      {/* Hidden native file input untuk Scan Struk AI langsung (identik dengan tombol Scan AI) */}
+      {/* Hidden native file input untuk Scan Struk AI langsung (tanpa modal tambahan) */}
       <input
         ref={aiScanInputRef}
         type="file"
@@ -451,393 +983,700 @@ export function FloatingChatInputBar({
       />
 
       <AnimatePresence>
-        {open && !previewOpen && (
+        {open && (
           <>
-            {/* Tap-outside dismiss layer */}
+            {/* Tap-outside dismiss scrim */}
             <motion.div
               key="floating-chat-backdrop"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.14 }}
+              transition={{ duration: 0.16, ease: EASE_PREMIUM }}
               onClick={() => {
-                if (!scanningAi) onClose();
+                if (!recording && !isBusy) onClose();
               }}
               aria-hidden="true"
-              className="fixed inset-0 z-[55] bg-black/25 backdrop-blur-[1px]"
+              className="fixed inset-0 z-[55] bg-black/25 backdrop-blur-[1.5px]"
             />
 
+            {/* Single Unified Morphing Floating Dock (ZERO extra modals) */}
             <motion.div
-              key="floating-chat-bar"
+              key="floating-chat-dock"
               data-testid="floating-chat-input-bar"
-              initial={{ opacity: 0, y: 20, scale: 0.97 }}
+              initial={{ opacity: 0, y: 22, scale: 0.97 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 16, scale: 0.97 }}
+              exit={{ opacity: 0, y: 18, scale: 0.97 }}
               transition={SPRING_SNAPPY}
               className={`floating-chat-bar-mobile fixed left-0 right-0 z-[60] px-3 transition-[left] duration-200 ${
                 sidebarCollapsed ? 'md:left-[76px]' : 'md:left-[240px]'
               }`}
             >
-              <div className="mx-auto max-w-2xl">
-                {/* Status Scan Struk AI langsung */}
+              <div className="mx-auto flex max-w-2xl flex-col gap-2">
+                {/* 1. INLINE EDITABLE PREVIEW TRAY (Teks / Scan AI / Suara AI — tanpa modal tambahan!) */}
                 <AnimatePresence>
-                  {scanningAi && (
-                    <motion.div
-                      key="scanning-ai-pill"
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: 4 }}
-                      transition={{ duration: 0.14 }}
-                      data-testid="floating-chat-scanning-status"
-                      className="mb-1.5 flex items-center gap-2 rounded-2xl border border-accent/30 bg-surface/95 px-3.5 py-2 text-xs font-semibold text-accent shadow-md backdrop-blur-md"
+                  {hasPreview && !recording && (
+                    <motion.section
+                      key="inline-preview-tray"
+                      data-testid="floating-chat-inline-preview"
+                      aria-label={previewTitle}
+                      initial={{ opacity: 0, y: 14, scale: 0.98 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 10, scale: 0.98 }}
+                      transition={SPRING_SNAPPY}
+                      className="flex max-h-[60dvh] flex-col overflow-hidden rounded-3xl border border-line/90 bg-surface/98 shadow-[0_18px_48px_-12px_rgba(35,31,28,0.34)] backdrop-blur-xl"
                     >
-                      <MatIcon name="auto_awesome" size={16} className="animate-pulse" />
-                      <span>Memindai struk dengan Google Gemini AI...</span>
+                      <div className="flex items-center justify-between gap-2 border-b border-line/80 px-4 py-3">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-accent-soft text-accent">
+                              <MatIcon
+                                name={
+                                  previewSource === 'RECEIPT_AI'
+                                    ? 'photo_camera'
+                                    : previewSource === 'VOICE_AI'
+                                    ? 'mic'
+                                    : 'bolt'
+                                }
+                                size={14}
+                                filled
+                              />
+                            </span>
+                            <h3 className="text-xs font-extrabold tracking-tight text-ink sm:text-sm">
+                              {previewTitle}
+                            </h3>
+                            {aiQuota && aiQuota.limit > 0 && (
+                              <span
+                                data-testid="floating-chat-ai-quota"
+                                className="rounded-full border border-accent/20 bg-accent-soft/70 px-2 py-0.5 text-[10px] font-semibold text-accent"
+                              >
+                                Sisa AI: {aiQuota.remaining}/{aiQuota.limit}
+                              </span>
+                            )}
+                          </div>
+                          {voiceTranscript ? (
+                            <p className="mt-1 truncate text-[11px] italic text-muted">
+                              &ldquo;{voiceTranscript}&rdquo;
+                            </p>
+                          ) : (
+                            <p className="mt-0.5 text-[11px] text-muted">
+                              Periksa nominal &amp; dompet, lalu simpan sekaligus.
+                            </p>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          disabled={savingBatch}
+                          onClick={clearPreviewTray}
+                          aria-label="Tutup pratinjau"
+                          className="tactile flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-elevated text-muted hover:text-ink disabled:opacity-50"
+                        >
+                          <MatIcon name="close" size={16} />
+                        </button>
+                      </div>
+
+                      <div className="flex-1 space-y-2.5 overflow-y-auto overscroll-contain p-3.5">
+                        {unparsedInfo.length > 0 && (
+                          <div className="rounded-2xl border border-pastel-butter-line bg-pastel-butter/70 px-3 py-2 text-[11px] text-pastel-butter-ink">
+                            Bagian tanpa nominal dilewati:{' '}
+                            <strong>{unparsedInfo.join(', ')}</strong>
+                          </div>
+                        )}
+
+                        {draftItems.map((item, idx) => {
+                          const catOptions = getCategoryOptions(item.tx_type);
+                          const valid = isMultiTxDraftValid(item);
+                          return (
+                            <div
+                              key={item.id}
+                              data-testid={`floating-chat-draft-card-${idx}`}
+                              className={`rounded-2xl border p-3 transition-colors ${
+                                valid
+                                  ? 'border-line bg-canvas/75'
+                                  : 'border-expense/50 bg-expense-soft/35'
+                              }`}
+                            >
+                              <div className="mb-2 flex items-center justify-between gap-2">
+                                <div className="inline-flex rounded-lg border border-line bg-surface p-0.5 text-[11px] font-semibold">
+                                  {(['EXPENSE', 'INCOME', 'TRANSFER'] as const).map((t) => (
+                                    <button
+                                      key={t}
+                                      type="button"
+                                      onClick={() => updateDraftItem(item.id, { tx_type: t })}
+                                      className={`rounded-md px-2 py-0.5 transition-colors ${
+                                        item.tx_type === t
+                                          ? 'bg-accent text-accent-on'
+                                          : 'text-muted hover:text-ink'
+                                      }`}
+                                    >
+                                      {t === 'EXPENSE'
+                                        ? 'Keluar'
+                                        : t === 'INCOME'
+                                        ? 'Masuk'
+                                        : 'Transfer'}
+                                    </button>
+                                  ))}
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => removeDraftItem(item.id)}
+                                  aria-label={`Hapus item ${idx + 1}`}
+                                  className="inline-flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-expense-soft hover:text-expense"
+                                >
+                                  <MatIcon name="delete_outline" size={16} />
+                                </button>
+                              </div>
+
+                              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                <label className="flex flex-col gap-0.5 text-[10px] font-semibold text-muted">
+                                  <span>Catatan</span>
+                                  <input
+                                    type="text"
+                                    value={item.note}
+                                    onChange={(e) =>
+                                      updateDraftItem(item.id, { note: e.target.value })
+                                    }
+                                    className="h-9 rounded-xl border border-line bg-surface px-2.5 text-xs font-medium text-ink focus:border-accent focus:outline-none"
+                                  />
+                                </label>
+
+                                <label className="flex flex-col gap-0.5 text-[10px] font-semibold text-muted">
+                                  <span>Nominal (Rp)</span>
+                                  <input
+                                    type="number"
+                                    min={1}
+                                    value={item.amount || ''}
+                                    onChange={(e) =>
+                                      updateDraftItem(item.id, {
+                                        amount: Math.max(0, Number(e.target.value) || 0),
+                                      })
+                                    }
+                                    className="h-9 rounded-xl border border-line bg-surface px-2.5 text-xs font-bold tabular-nums text-ink focus:border-accent focus:outline-none"
+                                  />
+                                </label>
+
+                                {item.tx_type === 'TRANSFER' ? (
+                                  <>
+                                    <label className="flex flex-col gap-0.5 text-[10px] font-semibold text-muted">
+                                      <span>
+                                        Dari Dompet {item.from_wallet_id ? '' : '(wajib)'}
+                                      </span>
+                                      <select
+                                        value={item.from_wallet_id || ''}
+                                        onChange={(e) =>
+                                          updateDraftItem(item.id, {
+                                            from_wallet_id: e.target.value || null,
+                                          })
+                                        }
+                                        className={`h-9 rounded-xl border bg-surface px-2.5 text-xs font-medium text-ink focus:border-accent focus:outline-none ${
+                                          !item.from_wallet_id ? 'border-expense' : 'border-line'
+                                        }`}
+                                      >
+                                        <option value="">Pilih asal...</option>
+                                        {writableWallets.map((w) => (
+                                          <option key={w.wallet_id} value={w.wallet_id}>
+                                            {w.name}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    </label>
+                                    <label className="flex flex-col gap-0.5 text-[10px] font-semibold text-muted">
+                                      <span>
+                                        Ke Dompet {item.to_wallet_id ? '' : '(wajib)'}
+                                      </span>
+                                      <select
+                                        value={item.to_wallet_id || ''}
+                                        onChange={(e) =>
+                                          updateDraftItem(item.id, {
+                                            to_wallet_id: e.target.value || null,
+                                          })
+                                        }
+                                        className={`h-9 rounded-xl border bg-surface px-2.5 text-xs font-medium text-ink focus:border-accent focus:outline-none ${
+                                          !item.to_wallet_id ||
+                                          item.to_wallet_id === item.from_wallet_id
+                                            ? 'border-expense'
+                                            : 'border-line'
+                                        }`}
+                                      >
+                                        <option value="">Pilih tujuan...</option>
+                                        {writableWallets.map((w) => (
+                                          <option key={w.wallet_id} value={w.wallet_id}>
+                                            {w.name}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    </label>
+                                  </>
+                                ) : (
+                                  <>
+                                    <label className="flex flex-col gap-0.5 text-[10px] font-semibold text-muted">
+                                      <span>Dompet {item.wallet_id ? '' : '(wajib pilih)'}</span>
+                                      <select
+                                        value={item.wallet_id || ''}
+                                        onChange={(e) =>
+                                          updateDraftItem(item.id, {
+                                            wallet_id: e.target.value || null,
+                                          })
+                                        }
+                                        className={`h-9 rounded-xl border bg-surface px-2.5 text-xs font-medium text-ink focus:border-accent focus:outline-none ${
+                                          !item.wallet_id ? 'border-expense' : 'border-line'
+                                        }`}
+                                      >
+                                        <option value="">Pilih dompet...</option>
+                                        {writableWallets.map((w) => (
+                                          <option key={w.wallet_id} value={w.wallet_id}>
+                                            {w.name}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    </label>
+                                    <label className="flex flex-col gap-0.5 text-[10px] font-semibold text-muted">
+                                      <span>Kategori</span>
+                                      <select
+                                        value={item.category_key}
+                                        onChange={(e) =>
+                                          updateDraftItem(item.id, { category_key: e.target.value })
+                                        }
+                                        className="h-9 rounded-xl border border-line bg-surface px-2.5 text-xs font-medium text-ink focus:border-accent focus:outline-none"
+                                      >
+                                        {catOptions.map((c) => (
+                                          <option key={c.key} value={c.key}>
+                                            {c.label}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    </label>
+                                  </>
+                                )}
+                              </div>
+
+                              {!valid && (
+                                <p className="mt-1.5 text-[10px] font-semibold text-expense">
+                                  {item.tx_type === 'TRANSFER'
+                                    ? 'Pilih dompet asal & tujuan berbeda serta nominal > 0.'
+                                    : 'Pastikan nominal > 0 dan dompet aktif telah dipilih.'}
+                                </p>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 border-t border-line/80 bg-surface px-4 py-2.5">
+                        <button
+                          type="button"
+                          disabled={savingBatch}
+                          onClick={clearPreviewTray}
+                          className="tactile min-h-[38px] rounded-full border border-line px-4 text-xs font-semibold text-muted hover:bg-elevated hover:text-ink"
+                        >
+                          Batal
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!allDraftsValid || savingBatch}
+                          data-testid="floating-chat-save-all"
+                          onClick={() => void handleSaveAll()}
+                          className="tactile inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-accent px-5 text-xs font-bold text-accent-on shadow-sm disabled:opacity-45"
+                        >
+                          <MatIcon
+                            name={savingBatch ? 'hourglass_top' : 'check_circle'}
+                            size={16}
+                          />
+                          <span>
+                            {savingBatch
+                              ? 'Menyimpan...'
+                              : `Simpan Semua (${draftItems.length})`}
+                          </span>
+                        </button>
+                      </div>
+                    </motion.section>
+                  )}
+                </AnimatePresence>
+
+                {/* 2. INLINE SOFT-GATE HOSPITALITY CARD (saat 3x cicipan suara gratis habis — tanpa modal!) */}
+                <AnimatePresence>
+                  {showVoiceUpgradeCard && !canUseVoiceAi && !hasPreview && !recording && (
+                    <motion.div
+                      key="inline-voice-upgrade"
+                      data-testid="floating-chat-voice-upgrade"
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 8 }}
+                      transition={SPRING_SNAPPY}
+                      className="rounded-3xl border border-pastel-butter-line bg-surface/98 p-4 shadow-xl backdrop-blur-xl"
+                    >
+                      <div className="flex items-start gap-2.5">
+                        <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-pastel-butter text-pastel-butter-ink">
+                          <MatIcon name="auto_awesome" size={18} filled />
+                        </span>
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <p className="text-xs font-extrabold text-ink">{voiceSoftGate.title}</p>
+                          <p className="text-[11px] leading-relaxed text-muted">
+                            {voiceSoftGate.body}
+                          </p>
+                          <p className="text-[10px] font-medium text-pastel-sage-ink">
+                            {voiceSoftGate.reassurance}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-2 pt-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowVoiceUpgradeCard(false);
+                                onClose();
+                                setActiveTab('storage');
+                              }}
+                              className="tactile inline-flex min-h-[34px] items-center gap-1 rounded-full bg-accent px-3.5 text-[11px] font-bold text-accent-on shadow-xs hover:opacity-95"
+                            >
+                              <MatIcon name="workspace_premium" size={14} filled />
+                              <span>Lihat Paket Lifetime</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowVoiceUpgradeCard(false);
+                                inputRef.current?.focus();
+                              }}
+                              className="tactile inline-flex min-h-[34px] items-center rounded-full border border-line bg-canvas px-3.5 text-[11px] font-semibold text-ink hover:border-accent/40"
+                            >
+                              Lanjut Ketik Manual
+                            </button>
+                          </div>
+                        </div>
+                      </div>
                     </motion.div>
                   )}
                 </AnimatePresence>
 
-                {/* Live detection pill above input */}
+                {/* 3. INLINE PENDING VOICE RETRY STRIP (IndexedDB maks 3, 24 jam — tanpa modal!) */}
                 <AnimatePresence>
-                  {!scanningAi && liveParse.items.length > 0 && (
+                  {pendingVoiceList.length > 0 && !recording && !hasPreview && !isBusy && (
                     <motion.div
-                      key="live-parse-pill"
-                      initial={{ opacity: 0, y: 6 }}
+                      key="inline-pending-voice"
+                      data-testid="floating-chat-pending-voice"
+                      initial={{ opacity: 0, y: 8 }}
                       animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: 4 }}
-                      transition={{ duration: 0.14 }}
-                      className="mb-1.5 flex items-center justify-between gap-2 rounded-2xl border border-accent/25 bg-surface/95 px-3.5 py-1.5 text-[11px] shadow-md backdrop-blur-md"
+                      exit={{ opacity: 0, y: 6 }}
+                      transition={{ duration: 0.15 }}
+                      className="space-y-1.5 rounded-2xl border border-line bg-surface/95 p-3 shadow-md backdrop-blur-md"
                     >
-                      <span className="truncate font-semibold text-ink">
-                        <span className="text-accent">{liveParse.items.length} transaksi</span> terdeteksi:{' '}
-                        {liveParse.items
-                          .slice(0, 2)
-                          .map((it) => `${it.note} (${formatIdr(it.amount)})`)
-                          .join(' · ')}
-                        {liveParse.items.length > 2 ? ` +${liveParse.items.length - 2} lagi` : ''}
-                      </span>
-                      <span className="shrink-0 font-bold text-accent">Tekan Enter →</span>
+                      <div className="flex items-center justify-between text-[11px] font-bold text-ink">
+                        <span>Rekaman belum terkirim ({pendingVoiceList.length}/3)</span>
+                        <span className="text-[10px] font-normal text-muted">Tersimpan 24 jam</span>
+                      </div>
+                      {pendingVoiceList.map((rec) => (
+                        <div
+                          key={rec.id}
+                          className="flex items-center justify-between gap-2 rounded-xl border border-line/80 bg-canvas px-2.5 py-1.5 text-[11px]"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-semibold text-ink">
+                              Rekaman {formatSecClock(rec.durationMs)}
+                            </p>
+                            <p className="truncate text-[10px] text-muted">
+                              {rec.lastError || 'Menunggu sinyal untuk dikirim ulang'}
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={retryingVoiceId === rec.id}
+                              onClick={() =>
+                                void sendVoicePayloadToGemini({
+                                  mimeType: rec.mimeType,
+                                  base64Data: rec.base64Data,
+                                  durationMs: rec.durationMs,
+                                  existingPendingId: rec.id,
+                                })
+                              }
+                              className="tactile rounded-full bg-accent px-2.5 py-1 text-[10px] font-bold text-accent-on disabled:opacity-50"
+                            >
+                              {retryingVoiceId === rec.id ? 'Mengirim...' : 'Kirim Ulang'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void deletePendingVoiceRecording(rec.id).then(setPendingVoiceList);
+                              }}
+                              aria-label="Hapus rekaman tertunda"
+                              className="tactile rounded-full border border-line bg-surface px-2 py-1 text-[10px] font-semibold text-muted hover:text-expense"
+                            >
+                              Hapus
+                            </button>
+                          </div>
+                        </div>
+                      ))}
                     </motion.div>
                   )}
                 </AnimatePresence>
 
-                <form
-                  onSubmit={handleOpenPreview}
-                  className="flex items-center gap-1.5 rounded-full border border-line/90 bg-surface/95 p-1.5 shadow-[0_12px_34px_-8px_rgba(35,31,28,0.28)] backdrop-blur-md"
-                >
-                  {/* Direct Scan AI Camera / Gallery Button */}
-                  <button
-                    type="button"
-                    disabled={scanningAi}
-                    onClick={handleCameraScanClick}
-                    data-testid="floating-chat-scan-ai-btn"
-                    aria-label="Scan struk otomatis dengan Gemini AI"
-                    title="Scan Struk AI"
-                    className={`tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-full border transition-colors disabled:opacity-60 ${
-                      scanningAi
-                        ? 'border-accent/50 bg-accent-soft text-accent'
-                        : 'border-line/80 bg-canvas text-ink hover:border-accent/50 hover:bg-accent-soft hover:text-accent'
-                    }`}
+                {/* 4. INLINE NOTICE PILL (Offline / izin mikrofon / pesan lembut — tanpa modal!) */}
+                <AnimatePresence>
+                  {inlineNotice && !recording && !isBusy && !hasPreview && (
+                    <motion.div
+                      key="inline-notice-pill"
+                      role="status"
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 4 }}
+                      transition={{ duration: 0.14 }}
+                      className="flex items-start justify-between gap-2 rounded-2xl border border-pastel-butter-line bg-surface/95 px-3.5 py-2 text-[11px] text-ink shadow-md backdrop-blur-md"
+                    >
+                      <div className="flex items-start gap-2">
+                        <MatIcon
+                          name="info"
+                          size={15}
+                          className="mt-0.5 shrink-0 text-pastel-butter-ink"
+                        />
+                        <span className="leading-relaxed">{inlineNotice}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setInlineNotice(null)}
+                        aria-label="Tutup pemberitahuan"
+                        className="shrink-0 text-muted hover:text-ink"
+                      >
+                        <MatIcon name="close" size={14} />
+                      </button>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                {/* 5. LIVE DETECTION PILL ATAU CONTOH CEPAT 1-BARIS (saat idle) */}
+                <AnimatePresence>
+                  {!recording && !isBusy && !hasPreview && !showVoiceUpgradeCard && (
+                    liveParse.items.length > 0 ? (
+                      <motion.button
+                        key="live-parse-pill"
+                        type="button"
+                        onClick={() => handleOpenTextPreview()}
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: 4 }}
+                        transition={{ duration: 0.14 }}
+                        className="tactile flex w-full items-center justify-between gap-2 rounded-2xl border border-accent/25 bg-surface/95 px-3.5 py-2 text-left text-[11px] shadow-md backdrop-blur-md hover:border-accent/50"
+                      >
+                        <span className="truncate font-semibold text-ink">
+                          <span className="text-accent">{liveParse.items.length} transaksi</span>{' '}
+                          terdeteksi:{' '}
+                          {liveParse.items
+                            .slice(0, 2)
+                            .map((it) => `${it.note} (${formatIdr(it.amount)})`)
+                            .join(' · ')}
+                          {liveParse.items.length > 2
+                            ? ` +${liveParse.items.length - 2} lagi`
+                            : ''}
+                        </span>
+                        <span className="shrink-0 font-bold text-accent">Tinjau →</span>
+                      </motion.button>
+                    ) : (
+                      !hasTypedText &&
+                      !inlineNotice && (
+                        <motion.div
+                          key="quick-hints-strip"
+                          initial={{ opacity: 0, y: 4 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: 4 }}
+                          transition={{ duration: 0.14 }}
+                          className="no-scrollbar flex items-center gap-1.5 overflow-x-auto px-1"
+                        >
+                          {QUICK_NATURAL_HINTS.map((hint) => (
+                            <button
+                              key={hint.label}
+                              type="button"
+                              onClick={() => {
+                                setInputText(hint.value);
+                                inputRef.current?.focus();
+                              }}
+                              className="tactile shrink-0 rounded-full border border-line/80 bg-surface/90 px-3 py-1 text-[11px] font-medium text-muted shadow-xs backdrop-blur-md transition-colors hover:border-accent/45 hover:text-ink"
+                            >
+                              {hint.label}
+                            </button>
+                          ))}
+                        </motion.div>
+                      )
+                    )
+                  )}
+                </AnimatePresence>
+
+                {/* 6. UNIFIED MORPHING FLOATING CAPSULE (Idle / Recording / Processing) */}
+                {recording ? (
+                  <div
+                    data-testid="floating-chat-recording-bar"
+                    className="space-y-1.5"
                   >
-                    <MatIcon
-                      name={scanningAi ? 'auto_awesome' : 'photo_camera'}
-                      size={20}
-                      className={scanningAi ? 'animate-pulse' : ''}
-                    />
-                  </button>
+                    <div className="flex items-center gap-2 rounded-full border border-expense/45 bg-surface/98 p-1.5 shadow-[0_14px_38px_-8px_rgba(35,31,28,0.34)] backdrop-blur-xl">
+                      <button
+                        type="button"
+                        onClick={() => stopRecording(true)}
+                        data-testid="floating-chat-voice-cancel"
+                        aria-label="Batalkan rekaman suara"
+                        title="Batal"
+                        className="tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line bg-canvas text-muted transition-colors hover:bg-expense-soft hover:text-expense"
+                      >
+                        <MatIcon name="close" size={20} />
+                      </button>
 
-                  {/* Natural Multi-Transaction Text Input */}
-                  <input
-                    ref={inputRef}
-                    type="text"
-                    disabled={scanningAi}
-                    value={inputText}
-                    onChange={(e) => setInputText(e.target.value)}
-                    placeholder={scanningAi ? 'Sedang memindai struk...' : 'Cth: Sate 15k, Gaji 5jt...'}
-                    aria-label="Catat transaksi cepat dengan teks bahasa santai"
-                    enterKeyHint="send"
-                    className="min-w-0 flex-1 bg-transparent px-2 text-sm text-ink placeholder:text-muted/75 focus:outline-none disabled:opacity-60"
-                  />
+                      <div className="flex min-w-0 flex-1 flex-col gap-0.5 px-1">
+                        <div className="flex items-center justify-between gap-2 text-[10px]">
+                          <span className="inline-flex min-w-0 items-center gap-1.5 truncate font-bold text-expense">
+                            <span className="h-2 w-2 shrink-0 animate-ping rounded-full bg-expense" />
+                            <span className="truncate">
+                              {calibratingNoise
+                                ? 'Kalibrasi suara sekitar...'
+                                : 'Mendengarkan · hening ~2d selesai'}
+                            </span>
+                          </span>
+                          <span className="shrink-0 font-mono font-bold tabular-nums text-ink">
+                            {formatSecClock(recordElapsedMs)} / 00:45
+                          </span>
+                        </div>
+                        <div
+                          aria-hidden="true"
+                          className="flex h-5 items-center justify-center gap-1"
+                        >
+                          {waveformBars.map((level, idx) => (
+                            <span
+                              key={idx}
+                              style={{ height: `${Math.max(18, Math.round(level * 100))}%` }}
+                              className="w-1 rounded-full bg-accent transition-[height] duration-75"
+                            />
+                          ))}
+                        </div>
+                      </div>
 
-                  {/* Right Action: Send (when text exists) or Direct AI Voice Mic */}
-                  {hasTypedText ? (
-                    <button
-                      type="submit"
-                      disabled={scanningAi}
-                      aria-label="Tinjau transaksi yang diketik"
-                      className="tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-accent-on shadow-sm transition-transform hover:brightness-105 disabled:opacity-60"
+                      <button
+                        type="button"
+                        onClick={() => stopRecording(false)}
+                        data-testid="floating-chat-voice-finish"
+                        aria-label="Selesaikan dan proses rekaman suara"
+                        className="tactile inline-flex h-11 shrink-0 items-center gap-1 rounded-full bg-accent px-4 text-xs font-bold text-accent-on shadow-sm hover:brightness-105"
+                      >
+                        <MatIcon name="check" size={18} />
+                        <span>Selesai</span>
+                      </button>
+                    </div>
+                    <p
+                      data-testid="floating-chat-voice-privacy"
+                      className="text-center text-[10px] text-muted"
                     >
-                      <MatIcon name="send" size={19} />
-                    </button>
-                  ) : (
+                      Suara diproses sementara oleh Google Gemini AI · tidak disimpan di server Sakuruma.
+                    </p>
+                  </div>
+                ) : processingStage !== null ? (
+                  <div
+                    data-testid="floating-chat-processing-bar"
+                    className="flex min-h-[56px] items-center justify-center gap-2.5 rounded-full border border-accent/35 bg-surface/98 px-5 py-2 text-xs font-semibold text-accent shadow-[0_14px_38px_-8px_rgba(35,31,28,0.3)] backdrop-blur-xl"
+                  >
+                    <MatIcon name="auto_awesome" size={18} className="animate-pulse" />
+                    <span>
+                      {processingStage === 'receipt'
+                        ? 'Memindai struk dengan Google Gemini AI...'
+                        : 'Menganalisis rekaman suara dengan Google Gemini AI...'}
+                    </span>
+                  </div>
+                ) : (
+                  <form
+                    onSubmit={handleOpenTextPreview}
+                    className="flex items-center gap-1.5 rounded-full border border-line/90 bg-surface/98 p-1.5 shadow-[0_14px_38px_-8px_rgba(35,31,28,0.3)] backdrop-blur-xl"
+                  >
+                    {/* Direct Scan AI Camera / Gallery Button */}
                     <button
                       type="button"
-                      disabled={scanningAi}
-                      onClick={() => {
-                        onClose();
-                        onTriggerVoice();
-                      }}
-                      data-testid="floating-chat-voice-btn"
-                      aria-label="Mulai rekam suara transaksi AI"
-                      title="Rekam Suara AI"
-                      className="tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-accent-on shadow-sm transition-transform hover:brightness-105 disabled:opacity-60"
+                      disabled={isBusy}
+                      onClick={handleCameraScanClick}
+                      data-testid="floating-chat-scan-ai-btn"
+                      aria-label="Scan struk otomatis dengan Gemini AI"
+                      title="Scan Struk AI"
+                      className="tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line/80 bg-canvas text-ink transition-colors hover:border-accent/50 hover:bg-accent-soft hover:text-accent disabled:opacity-55"
                     >
-                      <MatIcon name="mic" size={21} />
+                      <MatIcon name="photo_camera" size={20} />
                     </button>
-                  )}
 
-                  {/* Compact Dismiss Button */}
-                  <button
-                    type="button"
-                    disabled={scanningAi}
-                    onClick={onClose}
-                    aria-label="Tutup bilah catat kilat"
-                    title="Tutup"
-                    className="tactile flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-elevated hover:text-ink disabled:opacity-50"
-                  >
-                    <MatIcon name="close" size={18} />
-                  </button>
-                </form>
+                    {/* Natural Multi-Transaction Text Input */}
+                    <input
+                      ref={inputRef}
+                      type="text"
+                      disabled={isBusy}
+                      value={inputText}
+                      onChange={(e) => {
+                        setInputText(e.target.value);
+                        if (inlineNotice) setInlineNotice(null);
+                      }}
+                      placeholder="Cth: Sate 15k, Gaji 5jt..."
+                      aria-label="Catat transaksi cepat dengan teks bahasa santai"
+                      enterKeyHint="send"
+                      className="min-w-0 flex-1 bg-transparent px-2 text-sm text-ink placeholder:text-muted/75 focus:outline-none disabled:opacity-60"
+                    />
+
+                    {/* Right Action: Send (when text exists) or Direct In-Place AI Voice Mic */}
+                    {hasTypedText ? (
+                      <button
+                        type="submit"
+                        disabled={isBusy}
+                        aria-label="Tinjau transaksi yang diketik"
+                        className="tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-accent-on shadow-sm transition-transform hover:brightness-105 disabled:opacity-55"
+                      >
+                        <MatIcon name="send" size={19} />
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleStartInlineVoice()}
+                        data-testid="floating-chat-voice-btn"
+                        aria-label={
+                          voiceAllowedNow
+                            ? 'Mulai rekam suara transaksi AI'
+                            : 'Cicipan suara habis — lihat paket Lifetime'
+                        }
+                        title={
+                          canUseVoiceAi
+                            ? 'Rekam Suara AI'
+                            : voiceTasteRemaining > 0
+                            ? `Cicipan Gratis Suara AI (${voiceTasteRemaining}/${VOICE_TASTE_MAX_TRIES} tersisa)`
+                            : 'Cicipan suara gratis habis — lihat Paket Lifetime'
+                        }
+                        className={`tactile relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full shadow-sm transition-transform hover:brightness-105 disabled:opacity-55 ${
+                          voiceAllowedNow
+                            ? 'bg-accent text-accent-on'
+                            : 'border border-pastel-butter-line bg-pastel-butter text-pastel-butter-ink'
+                        }`}
+                      >
+                        <MatIcon name="mic" size={21} />
+                        {!canUseVoiceAi && voiceTasteRemaining > 0 && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute -right-1 -top-1 rounded-full border border-pastel-sage-line bg-pastel-sage px-1.5 py-0.5 text-[8px] font-extrabold leading-none text-pastel-sage-ink"
+                          >
+                            {voiceTasteRemaining}/{VOICE_TASTE_MAX_TRIES}
+                          </span>
+                        )}
+                        {!canUseVoiceAi && voiceTasteRemaining === 0 && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute -right-1 -top-1 rounded-full bg-[#221F1D] px-1 py-0.5 text-[8px] font-extrabold leading-none text-[#E7B354]"
+                          >
+                            PRO
+                          </span>
+                        )}
+                      </button>
+                    )}
+
+                    {/* Compact Dismiss Button */}
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={onClose}
+                      aria-label="Tutup bilah catat kilat"
+                      title="Tutup"
+                      className="tactile flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-elevated hover:text-ink disabled:opacity-50"
+                    >
+                      <MatIcon name="close" size={18} />
+                    </button>
+                  </form>
+                )}
               </div>
             </motion.div>
           </>
-        )}
-      </AnimatePresence>
-
-      {/* Editable Multi-Transaction / Scan AI Preview Sheet */}
-      <AnimatePresence>
-        {previewOpen && (
-          <ModalPortal>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.16, ease: EASE_PREMIUM }}
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="multi-tx-preview-title"
-              className="fixed inset-0 z-[80] flex items-end justify-center bg-black/50 p-3 backdrop-blur-[2px] sm:items-center sm:p-6"
-              onClick={() => !savingBatch && setPreviewOpen(false)}
-            >
-              <motion.div
-                initial={{ opacity: 0, y: 20, scale: 0.97 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 14, scale: 0.97 }}
-                transition={SPRING_SNAPPY}
-                onClick={(e) => e.stopPropagation()}
-                className="flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-line bg-surface shadow-2xl"
-              >
-                <div className="flex items-center justify-between gap-2 border-b border-line px-5 py-4">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 id="multi-tx-preview-title" className="text-base font-bold text-ink">
-                        {previewSource === 'RECEIPT_AI'
-                          ? `Hasil Scan Struk AI (${draftItems.length} Item)`
-                          : `Pratinjau Catat Cepat (${draftItems.length} Item)`}
-                      </h2>
-                      {previewSource === 'RECEIPT_AI' && scanQuota && scanQuota.limit > 0 && (
-                        <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-semibold text-accent">
-                          Sisa kuota AI: {scanQuota.remaining}/{scanQuota.limit}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-[11px] text-muted">
-                      Periksa nominal, tipe, dan dompet sebelum disimpan.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={savingBatch}
-                    onClick={() => setPreviewOpen(false)}
-                    aria-label="Tutup pratinjau"
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-elevated text-ink hover:opacity-85"
-                  >
-                    <MatIcon name="close" size={18} />
-                  </button>
-                </div>
-
-                <div className="flex-1 space-y-3 overflow-y-auto p-4 sm:p-5">
-                  {unparsedInfo.length > 0 && (
-                    <div className="rounded-2xl border border-pastel-butter-line bg-pastel-butter px-3.5 py-2.5 text-[11px] text-pastel-butter-ink">
-                      Bagian tanpa nominal dilewati: <strong>{unparsedInfo.join(', ')}</strong>
-                    </div>
-                  )}
-
-                  {draftItems.map((item, idx) => {
-                    const catOptions = getCategoryOptions(item.tx_type);
-                    const valid = isMultiTxDraftValid(item);
-                    return (
-                      <div
-                        key={item.id}
-                        className={`rounded-2xl border p-3.5 ${
-                          valid ? 'border-line bg-canvas/70' : 'border-expense/45 bg-expense-soft/40'
-                        }`}
-                      >
-                        <div className="mb-2.5 flex items-center justify-between gap-2">
-                          <div className="inline-flex rounded-lg border border-line bg-surface p-0.5 text-[11px] font-semibold">
-                            {(['EXPENSE', 'INCOME', 'TRANSFER'] as const).map((t) => (
-                              <button
-                                key={t}
-                                type="button"
-                                onClick={() => updateDraftItem(item.id, { tx_type: t })}
-                                className={`rounded-md px-2.5 py-1 transition-colors ${
-                                  item.tx_type === t
-                                    ? 'bg-accent text-accent-on'
-                                    : 'text-muted hover:text-ink'
-                                }`}
-                              >
-                                {t === 'EXPENSE' ? 'Keluar' : t === 'INCOME' ? 'Masuk' : 'Transfer'}
-                              </button>
-                            ))}
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => removeDraftItem(item.id)}
-                            aria-label={`Hapus item ${idx + 1}`}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-expense-soft hover:text-expense"
-                          >
-                            <MatIcon name="delete_outline" size={16} />
-                          </button>
-                        </div>
-
-                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                          <label className="flex flex-col gap-1 text-[11px] font-semibold text-muted">
-                            <span>Catatan</span>
-                            <input
-                              type="text"
-                              value={item.note}
-                              onChange={(e) => updateDraftItem(item.id, { note: e.target.value })}
-                              className="rounded-xl border border-line bg-surface px-3 py-2 text-xs font-medium text-ink focus:border-accent focus:outline-none"
-                            />
-                          </label>
-
-                          <label className="flex flex-col gap-1 text-[11px] font-semibold text-muted">
-                            <span>Nominal (Rp)</span>
-                            <input
-                              type="number"
-                              min={1}
-                              value={item.amount || ''}
-                              onChange={(e) =>
-                                updateDraftItem(item.id, {
-                                  amount: Math.max(0, Number(e.target.value) || 0),
-                                })
-                              }
-                              className="rounded-xl border border-line bg-surface px-3 py-2 text-xs font-bold text-ink tabular-nums focus:border-accent focus:outline-none"
-                            />
-                          </label>
-
-                          {item.tx_type === 'TRANSFER' ? (
-                            <>
-                              <label className="flex flex-col gap-1 text-[11px] font-semibold text-muted">
-                                <span>Dari Dompet</span>
-                                <select
-                                  value={item.from_wallet_id || ''}
-                                  onChange={(e) =>
-                                    updateDraftItem(item.id, { from_wallet_id: e.target.value || null })
-                                  }
-                                  className="rounded-xl border border-line bg-surface px-3 py-2 text-xs font-medium text-ink focus:border-accent focus:outline-none"
-                                >
-                                  <option value="">Pilih dompet asal...</option>
-                                  {writableWallets.map((w) => (
-                                    <option key={w.wallet_id} value={w.wallet_id}>
-                                      {w.name}
-                                    </option>
-                                  ))}
-                                </select>
-                              </label>
-                              <label className="flex flex-col gap-1 text-[11px] font-semibold text-muted">
-                                <span>Ke Dompet</span>
-                                <select
-                                  value={item.to_wallet_id || ''}
-                                  onChange={(e) =>
-                                    updateDraftItem(item.id, { to_wallet_id: e.target.value || null })
-                                  }
-                                  className="rounded-xl border border-line bg-surface px-3 py-2 text-xs font-medium text-ink focus:border-accent focus:outline-none"
-                                >
-                                  <option value="">Pilih dompet tujuan...</option>
-                                  {writableWallets.map((w) => (
-                                    <option key={w.wallet_id} value={w.wallet_id}>
-                                      {w.name}
-                                    </option>
-                                  ))}
-                                </select>
-                              </label>
-                            </>
-                          ) : (
-                            <>
-                              <label className="flex flex-col gap-1 text-[11px] font-semibold text-muted">
-                                <span>Dompet</span>
-                                <select
-                                  value={item.wallet_id || ''}
-                                  onChange={(e) =>
-                                    updateDraftItem(item.id, { wallet_id: e.target.value || null })
-                                  }
-                                  className="rounded-xl border border-line bg-surface px-3 py-2 text-xs font-medium text-ink focus:border-accent focus:outline-none"
-                                >
-                                  <option value="">Pilih dompet...</option>
-                                  {writableWallets.map((w) => (
-                                    <option key={w.wallet_id} value={w.wallet_id}>
-                                      {w.name}
-                                    </option>
-                                  ))}
-                                </select>
-                              </label>
-                              <label className="flex flex-col gap-1 text-[11px] font-semibold text-muted">
-                                <span>Kategori</span>
-                                <select
-                                  value={item.category_key}
-                                  onChange={(e) =>
-                                    updateDraftItem(item.id, { category_key: e.target.value })
-                                  }
-                                  className="rounded-xl border border-line bg-surface px-3 py-2 text-xs font-medium text-ink focus:border-accent focus:outline-none"
-                                >
-                                  {catOptions.map((c) => (
-                                    <option key={c.key} value={c.key}>
-                                      {c.label}
-                                    </option>
-                                  ))}
-                                </select>
-                              </label>
-                            </>
-                          )}
-                        </div>
-
-                        {!valid && (
-                          <p className="mt-2 text-[11px] font-medium text-expense">
-                            {item.tx_type === 'TRANSFER'
-                              ? 'Pilih dompet asal dan tujuan yang berbeda serta nominal > 0.'
-                              : 'Pastikan nominal > 0 dan dompet aktif telah dipilih.'}
-                          </p>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <div className="flex items-center justify-between gap-2 border-t border-line bg-surface px-5 py-3.5 pb-[calc(0.9rem+var(--sab))]">
-                  <button
-                    type="button"
-                    disabled={savingBatch}
-                    onClick={() => setPreviewOpen(false)}
-                    className="tactile min-h-[42px] rounded-full border border-line px-4 text-xs font-semibold text-ink hover:bg-elevated"
-                  >
-                    Batal
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!allDraftsValid || savingBatch}
-                    onClick={() => void handleSaveAll()}
-                    className="tactile inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-accent px-5 text-xs font-bold text-accent-on shadow-sm disabled:opacity-50"
-                  >
-                    <MatIcon name={savingBatch ? 'hourglass_top' : 'check'} size={17} />
-                    <span>
-                      {savingBatch ? 'Menyimpan...' : `Simpan Semua (${draftItems.length})`}
-                    </span>
-                  </button>
-                </div>
-              </motion.div>
-            </motion.div>
-          </ModalPortal>
         )}
       </AnimatePresence>
     </>
