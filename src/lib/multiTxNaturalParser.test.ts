@@ -173,3 +173,22 @@ test('Penyesuaian UX: FloatingChatInputBar on-demand, Hero bersih tanpa Pemasuka
   assert.match(txPage, /WalletSwitcherPill/);
   assert.doesNotMatch(txPage, /aria-label="Filter dompet"/);
 });
+
+test('FloatingChatInputBar: tombol kamera langsung memicu Scan AI (tanpa modal Catat Transaksi) dan tombol mikrofon langsung fokus ke rekam suara otomatis', () => {
+  const chatBar = fs.readFileSync(path.join(ROOT, 'src/components/tx/FloatingChatInputBar.tsx'), 'utf8');
+  assert.match(chatBar, /scanReceiptImageWithGemini/);
+  assert.match(chatBar, /isAiReceiptScanEnabled/);
+  assert.match(chatBar, /data-testid="floating-chat-scan-ai-input"/);
+  assert.match(chatBar, /aiScanInputRef\.current\?\.click\(\)/);
+  assert.doesNotMatch(chatBar, /onTriggerScanReceipt/);
+
+  const shell = fs.readFileSync(path.join(ROOT, 'src/components/layout/AppShell.tsx'), 'utf8');
+  assert.doesNotMatch(shell, /onTriggerScanReceipt/);
+  assert.match(shell, /<QuickEntryFloatingBar[\s\S]*voiceOnly[\s\S]*autoStartVoice/);
+
+  const quickBar = fs.readFileSync(path.join(ROOT, 'src/components/tx/QuickEntryFloatingBar.tsx'), 'utf8');
+  assert.match(quickBar, /voiceOnly\s*=\s*false/);
+  assert.match(quickBar, /autoStartVoice\s*=\s*false/);
+  assert.match(quickBar, /data-testid="voice-only-ready-panel"/);
+  assert.match(quickBar, /startRecordingRef\.current\(\)/);
+});

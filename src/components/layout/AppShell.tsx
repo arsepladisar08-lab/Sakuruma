@@ -1063,13 +1063,18 @@ export function AppShell({ children }: AppShellProps) {
         onClose={() => setQuickBarOpen(false)}
         sidebarCollapsed={sidebarCollapsed}
         onTriggerVoice={() => setVoiceRecorderOpen(true)}
-        onTriggerScanReceipt={() => openQuickEntry({ txType: 'EXPENSE' })}
       />
 
       <QuickEntryFloatingBar
         open={voiceRecorderOpen}
         onClose={() => setVoiceRecorderOpen(false)}
         onOpenFullForm={() => openQuickEntry({ txType: 'EXPENSE' })}
+        voiceOnly
+        autoStartVoice
+        onSwitchToText={() => {
+          setVoiceRecorderOpen(false);
+          setQuickBarOpen(true);
+        }}
       />
 
       <LifetimeWelcomeModal

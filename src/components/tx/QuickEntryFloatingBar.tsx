@@ -43,6 +43,9 @@ interface QuickEntryFloatingBarProps {
   open: boolean;
   onClose: () => void;
   onOpenFullForm: () => void;
+  voiceOnly?: boolean;
+  autoStartVoice?: boolean;
+  onSwitchToText?: () => void;
 }
 
 const QUICK_PRESETS = [
@@ -75,6 +78,9 @@ export function QuickEntryFloatingBar({
   open,
   onClose,
   onOpenFullForm,
+  voiceOnly = false,
+  autoStartVoice = false,
+  onSwitchToText,
 }: QuickEntryFloatingBarProps) {
   useBodyScrollLock(open);
   const { user, showToast, triggerRefresh, setActiveTab } = useApp();
@@ -120,6 +126,12 @@ export function QuickEntryFloatingBar({
   const recordStartedAtRef = useRef<number>(0);
   const cancelRecordFlagRef = useRef<boolean>(false);
   const chosenMimeRef = useRef<string>('audio/webm;codecs=opus');
+  const autoStartedRef = useRef<boolean>(false);
+  const activeWalletsRef = useRef<WalletRecord[]>([]);
+  const categoriesRef = useRef<CategoryConfig[]>([]);
+  const [licenseReady, setLicenseReady] = useState<boolean>(() =>
+    isDevSandboxToken(getSessionToken()) || !user?.family_id
+  );
 
   const cleanupRecordingResources = useCallback(() => {
     if (rafIdRef.current !== null) {
@@ -156,6 +168,7 @@ export function QuickEntryFloatingBar({
 
   useEffect(() => {
     if (!open) {
+      autoStartedRef.current = false;
       cancelRecordFlagRef.current = true;
       try {
         if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
@@ -171,9 +184,11 @@ export function QuickEntryFloatingBar({
       return;
     }
 
-    const timer = window.setTimeout(() => {
-      inputRef.current?.focus();
-    }, 120);
+    const timer = voiceOnly
+      ? null
+      : window.setTimeout(() => {
+          inputRef.current?.focus();
+        }, 120);
 
     let cancelled = false;
     setLoadingWallets(true);
@@ -199,24 +214,32 @@ export function QuickEntryFloatingBar({
     // Cek hak akses Paket Berbayar untuk fitur Catat Suara Gemini AI (aturan cicipan 3x tetap berlaku)
     if (isDevSandboxToken(getSessionToken())) {
       setCanUseVoiceAi(true);
+      setLicenseReady(true);
     } else if (user?.family_id) {
-      void fetchFamilyLicenseAndSyiar(user.family_id).then((info) => {
-        if (cancelled || !info) return;
-        const evalRes = evaluateLifetimeAccess({
-          licenseTier: info.license_tier,
-          familyCreatedAt: info.family_created_at,
-          accountCreatedAt: user.created_at,
+      setLicenseReady(false);
+      void fetchFamilyLicenseAndSyiar(user.family_id)
+        .then((info) => {
+          if (cancelled || !info) return;
+          const evalRes = evaluateLifetimeAccess({
+            licenseTier: info.license_tier,
+            familyCreatedAt: info.family_created_at,
+            accountCreatedAt: user.created_at,
+          });
+          setCanUseVoiceAi(evalRes.canUseVoiceQuickEntry);
+        })
+        .finally(() => {
+          if (!cancelled) setLicenseReady(true);
         });
-        setCanUseVoiceAi(evalRes.canUseVoiceQuickEntry);
-      });
+    } else {
+      setLicenseReady(true);
     }
 
     return () => {
       cancelled = true;
-      window.clearTimeout(timer);
+      if (timer !== null) window.clearTimeout(timer);
       cleanupRecordingResources();
     };
-  }, [open, user?.family_id, user?.created_at, cleanupRecordingResources]);
+  }, [open, voiceOnly, user?.family_id, user?.created_at, cleanupRecordingResources]);
 
   useEffect(() => {
     if (!open) return;
@@ -234,6 +257,14 @@ export function QuickEntryFloatingBar({
     () => wallets.filter((w) => w.status === 'ACTIVE' && !w.is_read_only),
     [wallets]
   );
+
+  useEffect(() => {
+    activeWalletsRef.current = activeWallets;
+  }, [activeWallets]);
+
+  useEffect(() => {
+    categoriesRef.current = categories;
+  }, [categories]);
 
   const matchedWallet = useMemo(() => {
     if (!activeWallets.length) return null;
@@ -271,12 +302,12 @@ export function QuickEntryFloatingBar({
           mimeType: payload.mimeType,
           base64Data: payload.base64Data,
           durationMs: payload.durationMs,
-          categories: categories.map((c) => ({
+          categories: categoriesRef.current.map((c) => ({
             key: c.category_key,
             label: c.label,
             kind: c.kind,
           })),
-          wallets: activeWallets.map((w) => ({ id: w.wallet_id, name: w.name })),
+          wallets: activeWalletsRef.current.map((w) => ({ id: w.wallet_id, name: w.name })),
         });
 
         if (res.quota) {
@@ -548,6 +579,18 @@ export function QuickEntryFloatingBar({
     }
   };
 
+  const startRecordingRef = useRef(handleStartRecording);
+  startRecordingRef.current = handleStartRecording;
+
+  useEffect(() => {
+    if (!open || !autoStartVoice) return;
+    if (autoStartedRef.current) return;
+    if (recording || aiParsingVoice || voiceDraftItems.length > 0) return;
+    if (!voiceAllowedNow && !licenseReady) return;
+    autoStartedRef.current = true;
+    void startRecordingRef.current();
+  }, [open, autoStartVoice, voiceAllowedNow, licenseReady, recording, aiParsingVoice, voiceDraftItems.length]);
+
   const handleUpdateDraftItem = (id: string, patch: Partial<VoiceAudioItem>) => {
     setVoiceDraftItems((prev) =>
       prev.map((item) => {
@@ -718,7 +761,8 @@ export function QuickEntryFloatingBar({
           <motion.div
             role="dialog"
             aria-modal="true"
-            aria-label="Catat Cepat 1-Baris"
+            aria-label={voiceOnly ? 'Catat Suara AI' : 'Catat Cepat 1-Baris'}
+            data-testid={voiceOnly ? 'voice-only-recorder-sheet' : 'quick-entry-floating-bar'}
             initial={{ opacity: 0, y: 24, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.97 }}
@@ -727,13 +771,36 @@ export function QuickEntryFloatingBar({
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="inline-flex h-7 w-7 items-center justify-center rounded-xl bg-accent-soft text-accent">
-                  <MatIcon name="bolt" size={16} filled />
+                <span
+                  className={`inline-flex h-8 w-8 items-center justify-center rounded-xl ${
+                    voiceOnly && recording
+                      ? 'bg-expense text-white'
+                      : 'bg-accent-soft text-accent'
+                  }`}
+                >
+                  <MatIcon
+                    name={voiceOnly ? (recording ? 'graphic_eq' : 'mic') : 'bolt'}
+                    size={17}
+                    filled
+                    className={voiceOnly && recording ? 'animate-pulse' : ''}
+                  />
                 </span>
                 <div>
-                  <h2 className="text-xs font-extrabold text-ink">Catat Cepat 1-Baris</h2>
+                  <h2 className="text-xs font-extrabold text-ink">
+                    {voiceOnly ? 'Catat Suara AI' : 'Catat Cepat 1-Baris'}
+                  </h2>
                   <p className="text-[10px] text-muted">
-                    {canUseVoiceAi
+                    {voiceOnly
+                      ? recording
+                        ? 'Mendengarkan suara Anda secara langsung...'
+                        : aiParsingVoice
+                        ? 'Menganalisis rekaman dengan Google Gemini AI...'
+                        : canUseVoiceAi
+                        ? 'Ucapkan 1 atau beberapa transaksi sekaligus'
+                        : voiceTasteRemaining > 0
+                        ? `Cicipan gratis Suara AI (${voiceTasteRemaining}/${VOICE_TASTE_MAX_TRIES} tersisa)`
+                        : 'Cicipan gratis habis · lanjut ketik manual atau Lifetime'
+                      : canUseVoiceAi
                       ? 'Ketik cepat atau rekam suara via Gemini AI · bisa offline'
                       : voiceTasteRemaining > 0
                       ? `Ketik cepat atau cicipi Suara AI Gemini (${voiceTasteRemaining}/${VOICE_TASTE_MAX_TRIES} gratis)`
@@ -743,20 +810,39 @@ export function QuickEntryFloatingBar({
               </div>
 
               <div className="flex items-center gap-1.5">
+                {voiceOnly ? (
+                  onSwitchToText && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        stopRecording(true);
+                        onClose();
+                        onSwitchToText();
+                      }}
+                      className="tactile rounded-full border border-line bg-canvas px-2.5 py-1 text-[10px] font-semibold text-ink hover:border-accent/40 hover:text-accent"
+                    >
+                      Ketik Cepat
+                    </button>
+                  )
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenFullForm();
+                    }}
+                    className="tactile rounded-full border border-line bg-canvas px-2.5 py-1 text-[10px] font-semibold text-ink hover:border-accent/40 hover:text-accent"
+                  >
+                    Form Lengkap
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
+                    if (recording) stopRecording(true);
                     onClose();
-                    onOpenFullForm();
                   }}
-                  className="tactile rounded-full border border-line bg-canvas px-2.5 py-1 text-[10px] font-semibold text-ink hover:border-accent/40 hover:text-accent"
-                >
-                  Form Lengkap
-                </button>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  aria-label="Tutup catat cepat"
+                  aria-label={voiceOnly ? 'Tutup rekam suara' : 'Tutup catat cepat'}
                   className="tactile inline-flex h-7 w-7 items-center justify-center rounded-full bg-elevated text-muted hover:text-ink"
                 >
                   <MatIcon name="close" size={15} />
@@ -765,6 +851,7 @@ export function QuickEntryFloatingBar({
             </div>
 
             <form onSubmit={(e) => void handleSubmit(e)} className="mt-3 flex flex-col gap-2.5">
+              {!voiceOnly ? (
               <div className="flex gap-2">
                 <input
                   ref={inputRef}
@@ -843,6 +930,54 @@ export function QuickEntryFloatingBar({
                   <span>{saving ? '...' : 'Catat'}</span>
                 </button>
               </div>
+              ) : (
+                !recording &&
+                !aiParsingVoice &&
+                voiceDraftItems.length === 0 &&
+                !showVoiceUpgradeSheet && (
+                  <div
+                    data-testid="voice-only-ready-panel"
+                    className="flex flex-col items-center gap-3 rounded-2xl border border-line bg-canvas/80 px-4 py-5 text-center"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => void handleStartRecording()}
+                      disabled={aiParsingVoice || savingVoiceBatch}
+                      data-testid="voice-record-trigger"
+                      aria-label={
+                        voiceAllowedNow
+                          ? 'Mulai rekam suara transaksi (Gemini AI)'
+                          : 'Cicipan suara habis — lihat paket Lifetime'
+                      }
+                      className="tactile inline-flex h-16 w-16 items-center justify-center rounded-full bg-accent text-accent-on shadow-lg ring-4 ring-accent/20 transition-transform hover:scale-105 disabled:opacity-50"
+                    >
+                      <MatIcon name="mic" size={28} filled />
+                    </button>
+                    <div className="space-y-0.5">
+                      <p className="text-xs font-bold text-ink">Ketuk mikrofon untuk mulai merekam</p>
+                      <p className="text-[11px] text-muted">
+                        Cth: &ldquo;Beli kopi 25 ribu pakai GoPay, lalu isi bensin 50 ribu&rdquo;
+                      </p>
+                    </div>
+                    {onSwitchToText && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onSwitchToText();
+                        }}
+                        className="tactile inline-flex items-center gap-1 rounded-full border border-line bg-surface px-3 py-1.5 text-[11px] font-semibold text-muted hover:border-accent/40 hover:text-ink"
+                      >
+                        <MatIcon name="keyboard" size={14} />
+                        <span>Beralih ke Ketik Manual</span>
+                      </button>
+                    )}
+                    <p className="text-[10px] text-muted/85">
+                      Suara AI diproses sementara oleh Google Gemini &amp; berbagi kuota harian dengan Scan Struk.
+                    </p>
+                  </div>
+                )
+              )}
 
               {/* PANEL REKAMAN REAL-TIME: Gelombang Suara + Timer 45 detik + Batal & Selesai */}
               {recording && (
@@ -1258,7 +1393,12 @@ export function QuickEntryFloatingBar({
                           type="button"
                           onClick={() => {
                             setShowVoiceUpgradeSheet(false);
-                            inputRef.current?.focus();
+                            if (voiceOnly && onSwitchToText) {
+                              onClose();
+                              onSwitchToText();
+                            } else {
+                              inputRef.current?.focus();
+                            }
                           }}
                           className="tactile inline-flex min-h-[34px] items-center justify-center rounded-xl border border-line bg-surface px-3 text-[11px] font-semibold text-ink hover:border-accent/40"
                         >
@@ -1298,8 +1438,8 @@ export function QuickEntryFloatingBar({
                   </div>
                 )}
 
-              {/* Pratinjau Parsing Ketik Cepat (hanya saat tidak dalam mode rekam / pratinjau suara) */}
-              {!recording && voiceDraftItems.length === 0 && (
+              {/* Pratinjau Parsing Ketik Cepat (hanya saat tidak dalam mode rekam / pratinjau suara / voiceOnly) */}
+              {!voiceOnly && !recording && voiceDraftItems.length === 0 && (
                 parsed ? (
                   <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-pastel-sage-line bg-pastel-sage/60 px-3 py-2 text-[11px] text-pastel-sage-ink">
                     <span className="font-bold">

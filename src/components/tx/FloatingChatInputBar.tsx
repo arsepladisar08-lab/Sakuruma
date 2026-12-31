@@ -4,6 +4,12 @@ import { useApp } from '../../context/AppContext';
 import { callGas, isGasSuccess } from '../../lib/gasClient';
 import { formatIdr, getTodayDateKey, newIdempotencyKey } from '../../lib/format';
 import {
+  scanReceiptImageWithGemini,
+  type ReceiptScanQuotaInfo,
+} from '../../lib/geminiReceiptScanner';
+import { isAiReceiptScanEnabled } from '../../lib/featureToggles';
+import { ensureReceiptTagInNote } from '../../lib/receiptLabels';
+import {
   isMultiTxDraftValid,
   parseMultiNaturalTransactions,
   type MultiTxDraftItem,
@@ -19,7 +25,6 @@ export interface FloatingChatInputBarProps {
   onClose: () => void;
   sidebarCollapsed?: boolean;
   onTriggerVoice: () => void;
-  onTriggerScanReceipt: () => void;
 }
 
 const DEFAULT_EXPENSE_CATEGORIES = [
@@ -43,17 +48,20 @@ export function FloatingChatInputBar({
   onClose,
   sidebarCollapsed = false,
   onTriggerVoice,
-  onTriggerScanReceipt,
 }: FloatingChatInputBarProps) {
   const { user, refreshTick, triggerRefresh, showToast } = useApp();
   const [inputText, setInputText] = useState('');
   const [wallets, setWallets] = useState<WalletRecord[]>([]);
   const [categories, setCategories] = useState<CategoryConfig[]>([]);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewSource, setPreviewSource] = useState<'TEXT' | 'RECEIPT_AI'>('TEXT');
+  const [scanQuota, setScanQuota] = useState<ReceiptScanQuotaInfo | null>(null);
+  const [scanningAi, setScanningAi] = useState(false);
   const [draftItems, setDraftItems] = useState<MultiTxDraftItem[]>([]);
   const [unparsedInfo, setUnparsedInfo] = useState<string[]>([]);
   const [savingBatch, setSavingBatch] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const aiScanInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!open || !user?.user_id) return;
@@ -81,13 +89,13 @@ export function FloatingChatInputBar({
   }, [open, user?.user_id, refreshTick]);
 
   useEffect(() => {
-    if (!open || previewOpen) return;
+    if (!open || previewOpen || scanningAi) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, previewOpen, onClose]);
+  }, [open, previewOpen, scanningAi, onClose]);
 
   const writableWallets = useMemo(
     () => wallets.filter((w) => w.status !== 'ARCHIVED' && !w.is_read_only),
@@ -106,7 +114,7 @@ export function FloatingChatInputBar({
   const handleOpenPreview = useCallback(
     (e?: React.FormEvent) => {
       if (e) e.preventDefault();
-      if (!inputText.trim()) return;
+      if (!inputText.trim() || scanningAi) return;
       const parsed = parseMultiNaturalTransactions(inputText, {
         wallets: writableWallets,
         defaultWalletId: writableWallets[0]?.wallet_id || null,
@@ -115,11 +123,181 @@ export function FloatingChatInputBar({
         showToast('Sertakan nominal agar bisa dibaca, contoh: "kopi 25k, bensin 50rb".', 'info');
         return;
       }
+      setPreviewSource('TEXT');
+      setScanQuota(null);
       setDraftItems(parsed.items);
       setUnparsedInfo(parsed.unparsedSegments);
       setPreviewOpen(true);
     },
-    [inputText, showToast, writableWallets]
+    [inputText, scanningAi, showToast, writableWallets]
+  );
+
+  const handleCameraScanClick = useCallback(() => {
+    if (scanningAi) return;
+    if (!isAiReceiptScanEnabled()) {
+      showToast(
+        'Scan Struk AI sedang dimatikan di Pengaturan Penyimpanan & Privasi. Aktifkan kembali untuk memindai struk otomatis.',
+        'info'
+      );
+      return;
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      showToast(
+        'Sedang offline — Scan Struk AI membutuhkan koneksi internet. Ketik transaksi manual di kolom ini.',
+        'info'
+      );
+      inputRef.current?.focus();
+      return;
+    }
+    aiScanInputRef.current?.click();
+  }, [scanningAi, showToast]);
+
+  const handleAiReceiptScanFile = useCallback(
+    async (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+
+      setScanningAi(true);
+      try {
+        let currentWallets = writableWallets;
+        let currentCategories = categories;
+
+        if (currentWallets.length === 0 || currentCategories.length === 0) {
+          const [wRes, cRes] = await Promise.all([
+            callGas<{ wallets: WalletRecord[] }>('wallet.list', {}),
+            callGas<{ categories: CategoryConfig[] }>('config.get', {}),
+          ]);
+          if (isGasSuccess(wRes) && wRes.data?.wallets) {
+            const active = wRes.data.wallets.filter((w) => w.status !== 'ARCHIVED');
+            setWallets(active);
+            currentWallets = active.filter((w) => !w.is_read_only);
+          }
+          if (isGasSuccess(cRes) && cRes.data?.categories) {
+            setCategories(cRes.data.categories);
+            currentCategories = cRes.data.categories;
+          }
+        }
+
+        const activeCats = currentCategories.filter((c) => c.is_active);
+        const scan = await scanReceiptImageWithGemini(file, {
+          categories: activeCats.map((c) => ({
+            key: c.category_key,
+            label: c.label,
+            kind: c.kind,
+          })),
+          wallets: currentWallets.map((w) => ({
+            id: w.wallet_id,
+            name: w.name,
+          })),
+        });
+
+        if (!scan.ok) {
+          showToast(scan.message || 'Gagal membaca struk dengan Gemini AI.', 'error');
+          return;
+        }
+
+        const r = scan.result;
+        const occurredAt =
+          r.occurred_at && /^\d{4}-\d{2}-\d{2}/.test(r.occurred_at)
+            ? r.occurred_at.slice(0, 10)
+            : getTodayDateKey();
+
+        const matchedWallet = r.suggested_wallet_name
+          ? currentWallets.find((w) =>
+              w.name.toLowerCase().includes(r.suggested_wallet_name.toLowerCase())
+            )
+          : undefined;
+        const defaultWalletId = matchedWallet?.wallet_id || currentWallets[0]?.wallet_id || null;
+
+        const validCatSet = new Set(activeCats.map((c) => c.category_key));
+        const resolveCategory = (rawKey: string | undefined, txType: MultiTxDraftType): string => {
+          if (txType === 'TRANSFER') return 'transfer';
+          if (rawKey && (validCatSet.size === 0 || validCatSet.has(rawKey))) {
+            return rawKey;
+          }
+          return txType === 'INCOME' ? 'gaji_bulanan' : 'spending_lainnya';
+        };
+
+        const batchPrefix = `scan_${Date.now()}`;
+        let nextDrafts: MultiTxDraftItem[] = [];
+
+        if (r.items && r.items.length >= 2) {
+          nextDrafts = r.items.map((it, idx) => {
+            const baseNote = it.name.trim() || r.merchant_or_note || `Item struk #${idx + 1}`;
+            const taggedNote = r.receipt_tag
+              ? ensureReceiptTagInNote(baseNote, r.receipt_tag)
+              : baseNote;
+            return {
+              id: `${batchPrefix}_${idx}`,
+              tx_type: 'EXPENSE',
+              amount: Math.max(0, Math.round(it.amount)),
+              note: taggedNote,
+              category_key: resolveCategory(
+                it.suggested_category_key || r.suggested_category_key,
+                'EXPENSE'
+              ),
+              wallet_id: defaultWalletId,
+              from_wallet_id: null,
+              to_wallet_id: null,
+              wallet_hint: r.suggested_wallet_name || null,
+              to_wallet_hint: null,
+              raw_segment: taggedNote,
+              confidence: r.confidence === 'HIGH' ? 'HIGH' : 'MEDIUM',
+              occurred_at: occurredAt,
+            };
+          });
+        } else {
+          const txType: MultiTxDraftType =
+            r.tx_type === 'INCOME' || r.tx_type === 'TRANSFER' ? r.tx_type : 'EXPENSE';
+          const baseNote = (r.merchant_or_note || '').trim() || 'Scan Struk AI';
+          const taggedNote = r.receipt_tag
+            ? ensureReceiptTagInNote(baseNote, r.receipt_tag)
+            : baseNote;
+          const altWallet = currentWallets.find((w) => w.wallet_id !== defaultWalletId);
+          nextDrafts = [
+            {
+              id: `${batchPrefix}_0`,
+              tx_type: txType,
+              amount: Math.max(0, Math.round(r.amount || 0)),
+              note: taggedNote,
+              category_key: resolveCategory(r.suggested_category_key, txType),
+              wallet_id: txType === 'TRANSFER' ? null : defaultWalletId,
+              from_wallet_id: txType === 'TRANSFER' ? defaultWalletId : null,
+              to_wallet_id: txType === 'TRANSFER' ? altWallet?.wallet_id || null : null,
+              wallet_hint: r.suggested_wallet_name || null,
+              to_wallet_hint: null,
+              raw_segment: taggedNote,
+              confidence: r.confidence === 'HIGH' ? 'HIGH' : 'MEDIUM',
+              occurred_at: occurredAt,
+            },
+          ];
+        }
+
+        setPreviewSource('RECEIPT_AI');
+        setScanQuota(r.quota || null);
+        setUnparsedInfo([]);
+        setDraftItems(nextDrafts);
+        setPreviewOpen(true);
+
+        if (r.items && r.items.length >= 2) {
+          showToast(
+            `Struk terbaca (${r.items.length} item). Periksa detail lalu klik Simpan Semua.`,
+            'success'
+          );
+        } else if (r.enhanced_for_ocr) {
+          showToast('Foto redup dicerahkan otomatis dan struk berhasil dibaca.', 'success');
+        }
+      } catch (err) {
+        showToast(
+          err instanceof Error ? err.message : 'Gagal memproses foto struk.',
+          'error'
+        );
+      } finally {
+        setScanningAi(false);
+        if (aiScanInputRef.current) aiScanInputRef.current.value = '';
+      }
+    },
+    [categories, showToast, writableWallets]
   );
 
   const updateDraftItem = useCallback(
@@ -191,9 +369,11 @@ export function FloatingChatInputBar({
                 tx_type: item.tx_type,
                 wallet_id: item.wallet_id,
                 amount: Math.round(item.amount),
-                category_key: item.category_key || (item.tx_type === 'INCOME' ? 'gaji_bulanan' : 'spending_lainnya'),
+                category_key:
+                  item.category_key ||
+                  (item.tx_type === 'INCOME' ? 'gaji_bulanan' : 'spending_lainnya'),
                 occurred_at: occurredAt,
-                note: item.note.trim() || 'Catatan cepat',
+                note: item.note.trim() || (previewSource === 'RECEIPT_AI' ? 'Scan Struk AI' : 'Catatan cepat'),
               };
 
         const res = await callGas('tx.create', payload, {
@@ -215,6 +395,7 @@ export function FloatingChatInputBar({
         setPreviewOpen(false);
         setDraftItems([]);
         setInputText('');
+        setScanQuota(null);
         onClose();
         triggerRefresh();
         if (queuedCount > 0 && savedCount === 0) {
@@ -241,7 +422,7 @@ export function FloatingChatInputBar({
     } finally {
       setSavingBatch(false);
     }
-  }, [allDraftsValid, draftItems, onClose, savingBatch, showToast, triggerRefresh]);
+  }, [allDraftsValid, draftItems, onClose, previewSource, savingBatch, showToast, triggerRefresh]);
 
   const getCategoryOptions = useCallback(
     (txType: MultiTxDraftType) => {
@@ -259,6 +440,16 @@ export function FloatingChatInputBar({
 
   return (
     <>
+      {/* Hidden native file input untuk Scan Struk AI langsung (identik dengan tombol Scan AI) */}
+      <input
+        ref={aiScanInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        onChange={(e) => void handleAiReceiptScanFile(e)}
+        data-testid="floating-chat-scan-ai-input"
+        className="hidden"
+      />
+
       <AnimatePresence>
         {open && !previewOpen && (
           <>
@@ -269,7 +460,9 @@ export function FloatingChatInputBar({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.14 }}
-              onClick={onClose}
+              onClick={() => {
+                if (!scanningAi) onClose();
+              }}
               aria-hidden="true"
               className="fixed inset-0 z-[55] bg-black/25 backdrop-blur-[1px]"
             />
@@ -286,10 +479,29 @@ export function FloatingChatInputBar({
               }`}
             >
               <div className="mx-auto max-w-2xl">
+                {/* Status Scan Struk AI langsung */}
+                <AnimatePresence>
+                  {scanningAi && (
+                    <motion.div
+                      key="scanning-ai-pill"
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 4 }}
+                      transition={{ duration: 0.14 }}
+                      data-testid="floating-chat-scanning-status"
+                      className="mb-1.5 flex items-center gap-2 rounded-2xl border border-accent/30 bg-surface/95 px-3.5 py-2 text-xs font-semibold text-accent shadow-md backdrop-blur-md"
+                    >
+                      <MatIcon name="auto_awesome" size={16} className="animate-pulse" />
+                      <span>Memindai struk dengan Google Gemini AI...</span>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
                 {/* Live detection pill above input */}
                 <AnimatePresence>
-                  {liveParse.items.length > 0 && (
+                  {!scanningAi && liveParse.items.length > 0 && (
                     <motion.div
+                      key="live-parse-pill"
                       initial={{ opacity: 0, y: 6 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: 4 }}
@@ -313,51 +525,62 @@ export function FloatingChatInputBar({
                   onSubmit={handleOpenPreview}
                   className="flex items-center gap-1.5 rounded-full border border-line/90 bg-surface/95 p-1.5 shadow-[0_12px_34px_-8px_rgba(35,31,28,0.28)] backdrop-blur-md"
                 >
-                  {/* Camera / Scan Struk Button */}
+                  {/* Direct Scan AI Camera / Gallery Button */}
                   <button
                     type="button"
-                    onClick={() => {
-                      onClose();
-                      onTriggerScanReceipt();
-                    }}
-                    aria-label="Scan struk dengan kamera atau galeri"
-                    title="Scan struk belanja"
-                    className="tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line/80 bg-canvas text-ink transition-colors hover:border-accent/50 hover:bg-accent-soft hover:text-accent"
+                    disabled={scanningAi}
+                    onClick={handleCameraScanClick}
+                    data-testid="floating-chat-scan-ai-btn"
+                    aria-label="Scan struk otomatis dengan Gemini AI"
+                    title="Scan Struk AI"
+                    className={`tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-full border transition-colors disabled:opacity-60 ${
+                      scanningAi
+                        ? 'border-accent/50 bg-accent-soft text-accent'
+                        : 'border-line/80 bg-canvas text-ink hover:border-accent/50 hover:bg-accent-soft hover:text-accent'
+                    }`}
                   >
-                    <MatIcon name="photo_camera" size={20} />
+                    <MatIcon
+                      name={scanningAi ? 'auto_awesome' : 'photo_camera'}
+                      size={20}
+                      className={scanningAi ? 'animate-pulse' : ''}
+                    />
                   </button>
 
                   {/* Natural Multi-Transaction Text Input */}
                   <input
                     ref={inputRef}
                     type="text"
+                    disabled={scanningAi}
                     value={inputText}
                     onChange={(e) => setInputText(e.target.value)}
-                    placeholder="Cth: Sate 15k, Gaji 5jt..."
+                    placeholder={scanningAi ? 'Sedang memindai struk...' : 'Cth: Sate 15k, Gaji 5jt...'}
                     aria-label="Catat transaksi cepat dengan teks bahasa santai"
                     enterKeyHint="send"
-                    className="min-w-0 flex-1 bg-transparent px-2 text-sm text-ink placeholder:text-muted/75 focus:outline-none"
+                    className="min-w-0 flex-1 bg-transparent px-2 text-sm text-ink placeholder:text-muted/75 focus:outline-none disabled:opacity-60"
                   />
 
-                  {/* Right Action: Send (when text exists) or AI Voice Mic */}
+                  {/* Right Action: Send (when text exists) or Direct AI Voice Mic */}
                   {hasTypedText ? (
                     <button
                       type="submit"
+                      disabled={scanningAi}
                       aria-label="Tinjau transaksi yang diketik"
-                      className="tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-accent-on shadow-sm transition-transform hover:brightness-105"
+                      className="tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-accent-on shadow-sm transition-transform hover:brightness-105 disabled:opacity-60"
                     >
                       <MatIcon name="send" size={19} />
                     </button>
                   ) : (
                     <button
                       type="button"
+                      disabled={scanningAi}
                       onClick={() => {
                         onClose();
                         onTriggerVoice();
                       }}
-                      aria-label="Catat transaksi dengan suara AI"
-                      title="Catat pakai suara AI"
-                      className="tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-accent-on shadow-sm transition-transform hover:brightness-105"
+                      data-testid="floating-chat-voice-btn"
+                      aria-label="Mulai rekam suara transaksi AI"
+                      title="Rekam Suara AI"
+                      className="tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-accent-on shadow-sm transition-transform hover:brightness-105 disabled:opacity-60"
                     >
                       <MatIcon name="mic" size={21} />
                     </button>
@@ -366,10 +589,11 @@ export function FloatingChatInputBar({
                   {/* Compact Dismiss Button */}
                   <button
                     type="button"
+                    disabled={scanningAi}
                     onClick={onClose}
                     aria-label="Tutup bilah catat kilat"
                     title="Tutup"
-                    className="tactile flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-elevated hover:text-ink"
+                    className="tactile flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-elevated hover:text-ink disabled:opacity-50"
                   >
                     <MatIcon name="close" size={18} />
                   </button>
@@ -380,7 +604,7 @@ export function FloatingChatInputBar({
         )}
       </AnimatePresence>
 
-      {/* Editable Multi-Transaction Preview Sheet */}
+      {/* Editable Multi-Transaction / Scan AI Preview Sheet */}
       <AnimatePresence>
         {previewOpen && (
           <ModalPortal>
@@ -403,11 +627,20 @@ export function FloatingChatInputBar({
                 onClick={(e) => e.stopPropagation()}
                 className="flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-line bg-surface shadow-2xl"
               >
-                <div className="flex items-center justify-between border-b border-line px-5 py-4">
-                  <div>
-                    <h2 id="multi-tx-preview-title" className="text-base font-bold text-ink">
-                      Pratinjau Catat Cepat ({draftItems.length} Item)
-                    </h2>
+                <div className="flex items-center justify-between gap-2 border-b border-line px-5 py-4">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 id="multi-tx-preview-title" className="text-base font-bold text-ink">
+                        {previewSource === 'RECEIPT_AI'
+                          ? `Hasil Scan Struk AI (${draftItems.length} Item)`
+                          : `Pratinjau Catat Cepat (${draftItems.length} Item)`}
+                      </h2>
+                      {previewSource === 'RECEIPT_AI' && scanQuota && scanQuota.limit > 0 && (
+                        <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-semibold text-accent">
+                          Sisa kuota AI: {scanQuota.remaining}/{scanQuota.limit}
+                        </span>
+                      )}
+                    </div>
                     <p className="text-[11px] text-muted">
                       Periksa nominal, tipe, dan dompet sebelum disimpan.
                     </p>
@@ -417,7 +650,7 @@ export function FloatingChatInputBar({
                     disabled={savingBatch}
                     onClick={() => setPreviewOpen(false)}
                     aria-label="Tutup pratinjau"
-                    className="flex h-9 w-9 items-center justify-center rounded-full bg-elevated text-ink hover:opacity-85"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-elevated text-ink hover:opacity-85"
                   >
                     <MatIcon name="close" size={18} />
                   </button>
