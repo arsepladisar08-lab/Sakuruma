@@ -92,9 +92,9 @@ export const SAKURUMA_TOUR_STEPS: TourStep[] = [
   {
     id: 'month-scope',
     selector: '[data-tour="month-scope-desktop"], [data-tour="month-scope-mobile"]',
-    title: 'Filter Bulan & Cakupan Dompet',
+    title: 'Filter Bulan & Status Sinkron',
     description:
-      'Geser bulan untuk melihat arsip lalu, atau pisahkan tampilan dompet Bersama dan Pribadi agar arus kas makin jernih.',
+      'Geser bulan untuk melihat arsip lalu dan pantau status sinkronisasi data. Filter dompet Bersama/Pribadi tersedia langsung di Dasbor, Transaksi, dan Dompet.',
     icon: 'calendar_month',
     mascotPose: 'think',
     placement: 'bottom',

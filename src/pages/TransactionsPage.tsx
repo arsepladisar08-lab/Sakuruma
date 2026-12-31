@@ -11,7 +11,7 @@ import {
   stripReceiptTagsForDisplay,
 } from '../lib/receiptLabels';
 import { buildCashflowAreaSeries } from '../lib/chartData';
-import type { AppConfigData, TransactionRecord, WalletRecord } from '../types/contract';
+import type { AppConfigData, ScopeFilter, TransactionRecord, WalletRecord } from '../types/contract';
 import { MoneyText } from '../components/ui/MoneyText';
 import { ReceiptLinkButton } from '../components/tx/ReceiptLinkButton';
 import { WalletBrandBadge } from '../components/ui/WalletBrandVisuals';
@@ -30,6 +30,7 @@ export default function TransactionsPage() {
     user,
     monthKey,
     scope,
+    setScope,
     maskAmounts,
     refreshTick,
     openQuickEntry,
@@ -38,6 +39,7 @@ export default function TransactionsPage() {
     showToast,
   } = useApp();
   const isSinglePhase = journey?.life_phase === 'SINGLE';
+  const isChildRole = user?.family_role === 'ANAK';
   const [txs, setTxs] = useState<TransactionRecord[]>([]);
   const [wallets, setWallets] = useState<WalletRecord[]>([]);
   const [config, setConfig] = useState<AppConfigData | null>(null);
@@ -331,6 +333,41 @@ export default function TransactionsPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            {!isChildRole && !isSinglePhase && (
+              <div
+                role="tablist"
+                data-testid="transactions-scope-filter"
+                aria-label="Filter cakupan dompet transaksi"
+                className="inline-flex items-center gap-0.5 rounded-full border border-line bg-elevated p-1"
+              >
+                {(
+                  [
+                    { value: 'ALL', label: 'Semua' },
+                    { value: 'SHARED', label: 'Bersama' },
+                    { value: 'PERSONAL', label: 'Pribadi' },
+                  ] as Array<{ value: ScopeFilter; label: string }>
+                ).map((opt) => {
+                  const active = scope === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setScope(opt.value)}
+                      className={`min-h-[34px] rounded-full px-3 text-xs font-semibold transition-colors ${
+                        active
+                          ? 'bg-surface text-ink shadow-xs'
+                          : 'text-muted hover:text-ink'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
             <select
               aria-label="Filter dompet"
               value={filterWallet}

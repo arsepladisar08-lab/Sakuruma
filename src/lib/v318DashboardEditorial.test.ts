@@ -573,3 +573,21 @@ test('v3.1.20 Tahap 3: setup BYO Sheets disembunyikan untuk user baru, akun BYO_
   const journeySrc = fs.readFileSync(path.join(ROOT, 'src/lib/journeyStore.ts'), 'utf8');
   assert.match(journeySrc, /NEEDS_PHASE_SELECTION\s*\?\s*'PRIVACY_FIRST'/);
 });
+
+test('v3.2.0 UI Polish: tombol Perawatan tersedia di menu Lainnya mobile & switcher Semua/Bersama/Pribadi dibersihkan dari header global ke halaman kontekstual', () => {
+  const shellSrc = fs.readFileSync(path.join(ROOT, 'src/components/layout/AppShell.tsx'), 'utf8');
+  assert.match(shellSrc, /data-testid="mobile-nav-maintenance"/);
+  assert.match(shellSrc, /navigateFromMore\('maintenance'\)/);
+  assert.doesNotMatch(shellSrc, /desktop-scope-pill/, 'Header desktop tidak boleh lagi menampilkan switcher Semua/Bersama/Pribadi');
+  assert.doesNotMatch(shellSrc, /mobile-scope-pill/, 'Strip global mobile tidak boleh menduplikasi switcher scope');
+  assert.doesNotMatch(shellSrc, /SCOPE_OPTIONS/, 'AppShell tidak boleh menyimpan SCOPE_OPTIONS global');
+
+  const dashSrc = fs.readFileSync(path.join(ROOT, 'src/pages/DashboardPage.tsx'), 'utf8');
+  assert.match(dashSrc, /Filter ruang saldo/);
+
+  const txSrc = fs.readFileSync(path.join(ROOT, 'src/pages/TransactionsPage.tsx'), 'utf8');
+  assert.match(txSrc, /data-testid="transactions-scope-filter"/);
+
+  const walSrc = fs.readFileSync(path.join(ROOT, 'src/pages/WalletsPage.tsx'), 'utf8');
+  assert.match(walSrc, /data-testid="wallets-scope-filter"/);
+});

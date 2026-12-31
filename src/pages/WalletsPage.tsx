@@ -7,6 +7,7 @@ import { buildWalletShareSegments } from '../lib/chartData';
 import type {
   OwnershipType,
   PartnerPersonalAllocationSummary,
+  ScopeFilter,
   WalletRecord,
   WalletVisibility,
 } from '../types/contract';
@@ -40,6 +41,7 @@ export default function WalletsPage() {
   const {
     user,
     scope,
+    setScope,
     maskAmounts,
     toggleMaskAmounts,
     refreshTick,
@@ -316,14 +318,51 @@ export default function WalletsPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={openCreate}
-          className="tactile inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-accent px-4 text-xs font-semibold text-accent-on shadow-sm hover:opacity-95"
-        >
-          <MatIcon name="add" size={18} />
-          <span>Tambah Dompet</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {!isChildRole && !isSinglePhase && (
+            <div
+              role="tablist"
+              data-testid="wallets-scope-filter"
+              aria-label="Filter cakupan dompet"
+              className="inline-flex items-center gap-0.5 rounded-full border border-line bg-elevated p-1"
+            >
+              {(
+                [
+                  { value: 'ALL', label: 'Semua' },
+                  { value: 'SHARED', label: 'Bersama' },
+                  { value: 'PERSONAL', label: 'Pribadi' },
+                ] as Array<{ value: ScopeFilter; label: string }>
+              ).map((opt) => {
+                const active = scope === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setScope(opt.value)}
+                    className={`min-h-[34px] rounded-full px-3 text-xs font-semibold transition-colors ${
+                      active
+                        ? 'bg-surface text-ink shadow-xs'
+                        : 'text-muted hover:text-ink'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={openCreate}
+            className="tactile inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-accent px-4 text-xs font-semibold text-accent-on shadow-sm hover:opacity-95"
+          >
+            <MatIcon name="add" size={18} />
+            <span>Tambah Dompet</span>
+          </button>
+        </div>
       </section>
 
       {loading ? (

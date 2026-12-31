@@ -11,7 +11,6 @@ import { evaluateLifetimeAccess } from '../../lib/lifetimeGate';
 import { LifetimeWelcomeModal, hasSeenLifetimeWelcome, markLifetimeWelcomeSeen } from '../settings/LifetimeWelcomeModal';
 import { countPendingOfflineTxForUser } from '../../lib/offlineTxQueue';
 import { getLastTrialQuota, refreshTrialQuota, subscribeTrialQuota, type TrialQuotaState } from '../../lib/trialAdapter';
-import type { ScopeFilter } from '../../types/contract';
 import { SakurumaLogo } from '../ui/SakurumaLogo';
 import { OfflineIndicator, PWAInstallButton } from '../pwa/PwaControls';
 import { MatIcon } from '../ui/StitchGraphics';
@@ -30,12 +29,6 @@ interface AppShellProps {
   children: React.ReactNode;
 }
 
-const SCOPE_OPTIONS: Array<{ value: ScopeFilter; label: string }> = [
-  { value: 'ALL', label: 'Semua' },
-  { value: 'SHARED', label: 'Bersama' },
-  { value: 'PERSONAL', label: 'Pribadi' },
-];
-
 export function AppShell({ children }: AppShellProps) {
   const {
     user,
@@ -45,8 +38,6 @@ export function AppShell({ children }: AppShellProps) {
     setReportModalOpen,
     monthKey,
     setMonthKey,
-    scope,
-    setScope,
     theme,
     toggleTheme,
     sidebarCollapsed,
@@ -311,6 +302,7 @@ export function AppShell({ children }: AppShellProps) {
   const isSinglePhase = activePhase === 'SINGLE';
   const hideCoupleMobile = isChildRole || isTabHiddenByLifePhase('couple', activePhase);
   const hideFamilyMobile = !isChildRole && isTabHiddenByLifePhase('family', activePhase);
+  const maintenanceJourneyCheck = isTabUnlockedForJourney('maintenance', journey, user?.role === 'ADMIN');
 
   return (
     <div className="pwa-safe-x min-h-[100dvh] overflow-x-clip bg-canvas text-ink">
@@ -563,39 +555,6 @@ export function AppShell({ children }: AppShellProps) {
           </div>
 
           <div className="flex items-center gap-2.5">
-            {/* Scope Switcher */}
-            <div
-              role="tablist"
-              aria-label="Filter cakupan dompet"
-              className="hidden items-center gap-1 rounded-full border border-line bg-elevated p-1 lg:inline-flex"
-            >
-              {SCOPE_OPTIONS.map((opt) => {
-                const active = scope === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setScope(opt.value)}
-                    className={`relative min-h-[36px] rounded-full px-3.5 py-1 text-xs font-semibold transition-colors ${
-                      active ? 'text-ink' : 'text-muted hover:text-ink'
-                    }`}
-                  >
-                    {active && (
-                      <motion.span
-                        layoutId="desktop-scope-pill"
-                        transition={SPRING_SNAPPY}
-                        aria-hidden="true"
-                        className="absolute inset-0 rounded-full bg-surface shadow-sm"
-                      />
-                    )}
-                    <span className="relative z-10">{opt.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
             <PWAInstallButton />
 
             <button
@@ -711,39 +670,6 @@ export function AppShell({ children }: AppShellProps) {
             </div>
           </div>
 
-          {(activeTab === 'transactions' || activeTab === 'wallets') && (
-            <div
-              role="tablist"
-              aria-label="Filter cakupan dompet"
-              className="grid w-full grid-cols-3 gap-1 rounded-full border border-line bg-elevated p-1"
-            >
-              {SCOPE_OPTIONS.map((opt) => {
-                const active = scope === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setScope(opt.value)}
-                    className={`relative min-h-[38px] rounded-full px-2 text-xs font-semibold transition-colors ${
-                      active ? 'text-ink' : 'text-muted'
-                    }`}
-                  >
-                    {active && (
-                      <motion.span
-                        layoutId="mobile-scope-pill"
-                        transition={SPRING_SNAPPY}
-                        aria-hidden="true"
-                        className="absolute inset-0 rounded-full bg-surface shadow-sm"
-                      />
-                    )}
-                    <span className="relative z-10">{opt.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
         </div>
 
         {/* Main Workspace Container */}
@@ -885,6 +811,40 @@ export function AppShell({ children }: AppShellProps) {
                     </span>
                     <span className="text-sm font-semibold text-ink">Keluarga</span>
                     <span className="text-xs text-muted">Pertanyaan &amp; Ular Tangga</span>
+                  </button>
+                )}
+
+                {!isChildRole && (
+                  <button
+                    type="button"
+                    data-testid="mobile-nav-maintenance"
+                    onClick={() => navigateFromMore('maintenance')}
+                    className={`tactile col-span-2 flex items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-left ${
+                      activeTab === 'maintenance'
+                        ? 'border-pastel-butter-line bg-pastel-butter'
+                        : 'border-pastel-butter-line/70 bg-pastel-butter/55'
+                    }`}
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface text-pastel-butter-ink shadow-sm">
+                        <MatIcon name="build" size={20} />
+                      </span>
+                      <div className="flex min-w-0 flex-col">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-sm font-semibold text-ink">Perawatan</span>
+                          {!maintenanceJourneyCheck.unlocked && (
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-surface/90 px-1.5 py-0.5 text-[9px] font-bold text-muted">
+                              <MatIcon name="lock" size={10} />
+                              <span>Lv.{maintenanceJourneyCheck.requiredLevel}</span>
+                            </span>
+                          )}
+                        </div>
+                        <span className="truncate text-xs text-muted">
+                          Jadwal servis, pajak &amp; perawatan aset
+                        </span>
+                      </div>
+                    </div>
+                    <MatIcon name="arrow_forward" size={20} className="shrink-0 text-muted" />
                   </button>
                 )}
 
