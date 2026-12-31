@@ -996,7 +996,7 @@ export function FloatingChatInputBar({
                 if (!recording && !isBusy) onClose();
               }}
               aria-hidden="true"
-              className="fixed inset-0 z-[55] bg-black/25 backdrop-blur-[1.5px]"
+              className="fixed inset-0 z-[55] bg-black/25"
             />
 
             {/* Single Unified Morphing Floating Dock (ZERO extra modals) */}
@@ -1023,7 +1023,7 @@ export function FloatingChatInputBar({
                       animate={{ opacity: 1, y: 0, scale: 1 }}
                       exit={{ opacity: 0, y: 10, scale: 0.98 }}
                       transition={SPRING_SNAPPY}
-                      className="flex max-h-[60dvh] flex-col overflow-hidden rounded-3xl border border-line/90 bg-surface/98 shadow-[0_18px_48px_-12px_rgba(35,31,28,0.34)] backdrop-blur-xl"
+                      className="flex max-h-[60dvh] flex-col overflow-hidden rounded-3xl border border-line bg-canvas shadow-[0_18px_44px_-12px_rgba(35,31,28,0.28)] dark:bg-surface"
                     >
                       <div className="flex items-center justify-between gap-2 border-b border-line/80 px-4 py-3">
                         <div className="min-w-0">
@@ -1091,8 +1091,8 @@ export function FloatingChatInputBar({
                               data-testid={`floating-chat-draft-card-${idx}`}
                               className={`rounded-2xl border p-3 transition-colors ${
                                 valid
-                                  ? 'border-line bg-canvas/75'
-                                  : 'border-expense/50 bg-expense-soft/35'
+                                  ? 'border-line bg-surface dark:bg-elevated'
+                                  : 'border-expense/50 bg-expense-soft/45'
                               }`}
                             >
                               <div className="mb-2 flex items-center justify-between gap-2">
@@ -1261,7 +1261,7 @@ export function FloatingChatInputBar({
                         })}
                       </div>
 
-                      <div className="flex items-center justify-between gap-2 border-t border-line/80 bg-surface px-4 py-2.5">
+                      <div className="flex items-center justify-between gap-2 border-t border-line bg-canvas px-4 py-2.5 dark:bg-surface">
                         <button
                           type="button"
                           disabled={savingBatch}
@@ -1302,7 +1302,7 @@ export function FloatingChatInputBar({
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: 8 }}
                       transition={SPRING_SNAPPY}
-                      className="rounded-3xl border border-pastel-butter-line bg-surface/98 p-4 shadow-xl backdrop-blur-xl"
+                      className="rounded-3xl border border-pastel-butter-line bg-canvas p-4 shadow-xl dark:bg-surface"
                     >
                       <div className="flex items-start gap-2.5">
                         <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-pastel-butter text-pastel-butter-ink">
@@ -1335,7 +1335,7 @@ export function FloatingChatInputBar({
                                 setShowVoiceUpgradeCard(false);
                                 inputRef.current?.focus();
                               }}
-                              className="tactile inline-flex min-h-[34px] items-center rounded-full border border-line bg-canvas px-3.5 text-[11px] font-semibold text-ink hover:border-accent/40"
+                              className="tactile inline-flex min-h-[34px] items-center rounded-full border border-line bg-surface px-3.5 text-[11px] font-semibold text-ink hover:border-accent/40 dark:bg-elevated"
                             >
                               Lanjut Ketik Manual
                             </button>
@@ -1356,7 +1356,7 @@ export function FloatingChatInputBar({
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: 6 }}
                       transition={{ duration: 0.15 }}
-                      className="space-y-1.5 rounded-2xl border border-line bg-surface/95 p-3 shadow-md backdrop-blur-md"
+                      className="space-y-1.5 rounded-2xl border border-line bg-canvas p-3 shadow-md dark:bg-surface"
                     >
                       <div className="flex items-center justify-between text-[11px] font-bold text-ink">
                         <span>Rekaman belum terkirim ({pendingVoiceList.length}/3)</span>
@@ -1365,7 +1365,7 @@ export function FloatingChatInputBar({
                       {pendingVoiceList.map((rec) => (
                         <div
                           key={rec.id}
-                          className="flex items-center justify-between gap-2 rounded-xl border border-line/80 bg-canvas px-2.5 py-1.5 text-[11px]"
+                          className="flex items-center justify-between gap-2 rounded-xl border border-line bg-surface px-2.5 py-1.5 text-[11px] dark:bg-elevated"
                         >
                           <div className="min-w-0">
                             <p className="font-semibold text-ink">
@@ -1418,7 +1418,7 @@ export function FloatingChatInputBar({
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: 4 }}
                       transition={{ duration: 0.14 }}
-                      className="flex items-start justify-between gap-2 rounded-2xl border border-pastel-butter-line bg-surface/95 px-3.5 py-2 text-[11px] text-ink shadow-md backdrop-blur-md"
+                      className="flex items-start justify-between gap-2 rounded-2xl border border-pastel-butter-line bg-canvas px-3.5 py-2 text-[11px] text-ink shadow-md dark:bg-surface"
                     >
                       <div className="flex items-start gap-2">
                         <MatIcon
@@ -1452,7 +1452,7 @@ export function FloatingChatInputBar({
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: 4 }}
                         transition={{ duration: 0.14 }}
-                        className="tactile flex w-full items-center justify-between gap-2 rounded-2xl border border-accent/25 bg-surface/95 px-3.5 py-2 text-left text-[11px] shadow-md backdrop-blur-md hover:border-accent/50"
+                        className="tactile flex w-full items-center justify-between gap-2 rounded-2xl border border-accent/30 bg-canvas px-3.5 py-2 text-left text-[11px] shadow-md hover:border-accent/55 dark:bg-surface"
                       >
                         <span className="truncate font-semibold text-ink">
                           <span className="text-accent">{liveParse.items.length} transaksi</span>{' '}
@@ -1486,7 +1486,7 @@ export function FloatingChatInputBar({
                                 setInputText(hint.value);
                                 inputRef.current?.focus();
                               }}
-                              className="tactile shrink-0 rounded-full border border-line/80 bg-surface/90 px-3 py-1 text-[11px] font-medium text-muted shadow-xs backdrop-blur-md transition-colors hover:border-accent/45 hover:text-ink"
+                              className="tactile shrink-0 rounded-full border border-line bg-canvas px-3 py-1 text-[11px] font-medium text-muted shadow-xs transition-colors hover:border-accent/45 hover:text-ink dark:bg-surface"
                             >
                               {hint.label}
                             </button>
@@ -1503,14 +1503,14 @@ export function FloatingChatInputBar({
                     data-testid="floating-chat-recording-bar"
                     className="space-y-1.5"
                   >
-                    <div className="flex items-center gap-2 rounded-full border border-expense/45 bg-surface/98 p-1.5 shadow-[0_14px_38px_-8px_rgba(35,31,28,0.34)] backdrop-blur-xl">
+                    <div className="flex items-center gap-2 rounded-full border border-expense/45 bg-canvas p-1.5 shadow-[0_14px_36px_-8px_rgba(35,31,28,0.28)] dark:bg-surface">
                       <button
                         type="button"
                         onClick={() => stopRecording(true)}
                         data-testid="floating-chat-voice-cancel"
                         aria-label="Batalkan rekaman suara"
                         title="Batal"
-                        className="tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line bg-canvas text-muted transition-colors hover:bg-expense-soft hover:text-expense"
+                        className="tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-muted transition-colors hover:bg-expense-soft hover:text-expense dark:bg-elevated"
                       >
                         <MatIcon name="close" size={20} />
                       </button>
@@ -1564,7 +1564,7 @@ export function FloatingChatInputBar({
                 ) : processingStage !== null ? (
                   <div
                     data-testid="floating-chat-processing-bar"
-                    className="flex min-h-[56px] items-center justify-center gap-2.5 rounded-full border border-accent/35 bg-surface/98 px-5 py-2 text-xs font-semibold text-accent shadow-[0_14px_38px_-8px_rgba(35,31,28,0.3)] backdrop-blur-xl"
+                    className="flex min-h-[56px] items-center justify-center gap-2.5 rounded-full border border-accent/35 bg-canvas px-5 py-2 text-xs font-semibold text-accent shadow-[0_14px_36px_-8px_rgba(35,31,28,0.28)] dark:bg-surface"
                   >
                     <MatIcon name="auto_awesome" size={18} className="animate-pulse" />
                     <span>
@@ -1576,7 +1576,7 @@ export function FloatingChatInputBar({
                 ) : (
                   <form
                     onSubmit={handleOpenTextPreview}
-                    className="flex items-center gap-1.5 rounded-full border border-line/90 bg-surface/98 p-1.5 shadow-[0_14px_38px_-8px_rgba(35,31,28,0.3)] backdrop-blur-xl"
+                    className="flex items-center gap-1.5 rounded-full border border-line bg-canvas p-1.5 shadow-[0_14px_36px_-8px_rgba(35,31,28,0.28)] dark:bg-surface"
                   >
                     {/* Direct Scan AI Camera / Gallery Button */}
                     <button
@@ -1586,7 +1586,7 @@ export function FloatingChatInputBar({
                       data-testid="floating-chat-scan-ai-btn"
                       aria-label="Scan struk otomatis dengan Gemini AI"
                       title="Scan Struk AI"
-                      className="tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line/80 bg-canvas text-ink transition-colors hover:border-accent/50 hover:bg-accent-soft hover:text-accent disabled:opacity-55"
+                      className="tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-ink transition-colors hover:border-accent/50 hover:bg-accent-soft hover:text-accent disabled:opacity-55 dark:bg-elevated"
                     >
                       <MatIcon name="photo_camera" size={20} />
                     </button>

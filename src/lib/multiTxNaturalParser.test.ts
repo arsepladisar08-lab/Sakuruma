@@ -178,6 +178,8 @@ test('FloatingChatInputBar: 100% terpadu tanpa modal tambahan (zero ModalPortal,
   const chatBar = fs.readFileSync(path.join(ROOT, 'src/components/tx/FloatingChatInputBar.tsx'), 'utf8');
   assert.doesNotMatch(chatBar, /ModalPortal/);
   assert.doesNotMatch(chatBar, /role="dialog"/);
+  assert.doesNotMatch(chatBar, /backdrop-blur/);
+  assert.match(chatBar, /bg-canvas/);
   assert.doesNotMatch(chatBar, /onTriggerScanReceipt/);
   assert.doesNotMatch(chatBar, /onTriggerVoice/);
   assert.match(chatBar, /scanReceiptImageWithGemini/);
