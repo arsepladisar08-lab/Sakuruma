@@ -45,7 +45,7 @@ export interface JourneyQuest {
 export const LIFE_PHASE_OPTIONS: LifePhaseOption[] = [
   {
     id: 'SINGLE',
-    title: 'Individu / Mandiri',
+    title: 'Single/Mandiri',
     subtitle: 'Merapikan cashflow pribadi, dana darurat 6x, dan persiapan masa depan.',
     icon: 'person',
     badge: 'Fokus Mandiri',

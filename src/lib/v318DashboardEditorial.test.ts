@@ -325,10 +325,17 @@ test('v3.1.17: Duplikasi kalender di BudgetsPage dihapus dan CalendarHubPage men
   assert.doesNotMatch(budgets, /buildBudgetCalendarMonth/);
   assert.doesNotMatch(budgets, /ModalPortal/);
 
-  assert.match(calHub, /calendarFilter/);
-  assert.match(calHub, /Arus Kas & Anggaran/);
+  assert.doesNotMatch(calHub, /calendarFilter/);
+  assert.doesNotMatch(calHub, /Arus Kas & Anggaran/);
+  assert.doesNotMatch(calHub, /Momen Berdua/);
+  assert.doesNotMatch(calHub, /Kalender Keluarga/);
+  assert.match(calHub, /Kalender Keuangan/);
   assert.match(calHub, /selectedDayCashflow/);
   assert.match(calHub, /MoneyText/);
+
+  const journeyStore = fs.readFileSync(path.join(ROOT, 'src/lib/journeyStore.ts'), 'utf8');
+  assert.match(journeyStore, /title: 'Single\/Mandiri'/);
+  assert.doesNotMatch(journeyStore, /title: 'Individu \/ Mandiri'/);
 });
 
 test('v3.1.17: Perawatan Aset dan Ruang Berdua memiliki hierarki prioritas, error/loading state, dan loop retensi', () => {

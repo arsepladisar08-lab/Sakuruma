@@ -7,13 +7,10 @@ import { buildGoogleCalendarUrl, downloadIcsReminder } from '../lib/calendarRemi
 import { extractMaintenanceCalendarEvents, loadMaintenanceAssets } from '../lib/maintenanceStore';
 import { buildObligationCalendarEvents } from '../lib/obligationsAndSinkingFund';
 import {
-  CoupleCalendarIllustration,
   MatIcon,
   SectionHeaderBadge,
 } from '../components/ui/StitchGraphics';
-import { StaggerContainer, StaggerItem } from '../components/ui/MotionPrimitives';
 import { SwipeableCardStack } from '../components/ui/SwipeableCardStack';
-import { AnimatedCounter, AnimatedMoneyText } from '../components/ui/TextEffects';
 import type { CheckinRecord, ObligationRecord, TransactionRecord } from '../types/contract';
 
 type CalendarEventKind =
@@ -49,7 +46,8 @@ function loadBerduaDateNight(familyId?: string | null): { title: string; dateIso
 }
 
 export default function CalendarHubPage() {
-  const { user, monthKey, setMonthKey, refreshTick, showToast, setActiveTab } = useApp();
+  const { user, journey, monthKey, setMonthKey, refreshTick, showToast, setActiveTab } = useApp();
+  const isSinglePhase = journey?.life_phase === 'SINGLE';
 
   const [transactions, setTransactions] = useState<TransactionRecord[]>(() => {
     const cached = getCachedGas<{ transactions: TransactionRecord[] }>('tx.list', { month_key: monthKey });
@@ -65,7 +63,6 @@ export default function CalendarHubPage() {
     });
     return cached?.obligations ?? [];
   });
-  const [calendarFilter, setCalendarFilter] = useState<'ALL' | 'CASHFLOW' | 'OBLIGATION' | 'FAMILY'>('ALL');
   const [selectedDay, setSelectedDay] = useState<string>(() => {
     const todayWib = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
     return todayWib.startsWith(monthKey) ? todayWib : `${monthKey}-01`;
@@ -92,7 +89,7 @@ export default function CalendarHubPage() {
     });
   }, [monthKey, refreshTick]);
 
-  // Gabungkan seluruh aktivitas keluarga ke satu peta kalender terpadu
+  // Gabungkan seluruh aktivitas keuangan ke satu peta kalender terpadu
   const allItems = useMemo<UnifiedCalendarItem[]>(() => {
     const list: UnifiedCalendarItem[] = [];
 
@@ -104,7 +101,7 @@ export default function CalendarHubPage() {
         dateIso: d,
         kind: tx.tx_type === 'INCOME' ? 'TX_INCOME' : 'TX_EXPENSE',
         title: tx.note || tx.category_key.replace(/_/g, ' '),
-        subtitle: `${tx.tx_type === 'INCOME' ? 'Pemasukan' : tx.tx_type === 'TRANSFER' ? 'Transfer' : 'Pengeluaran'} · ${tx.created_by_name || 'Keluarga'}`,
+        subtitle: `${tx.tx_type === 'INCOME' ? 'Pemasukan' : tx.tx_type === 'TRANSFER' ? 'Transfer' : 'Pengeluaran'} · ${tx.created_by_name || 'Sakuruma'}`,
         amount: tx.amount,
       });
     }
@@ -141,7 +138,7 @@ export default function CalendarHubPage() {
         dateIso: d,
         kind: 'CHECKIN',
         title: `Check-In Mingguan (Mood ${c.mood_score}/5)`,
-        subtitle: c.highlight_note || c.action_item || 'Refleksi keuangan pasangan',
+        subtitle: c.highlight_note || c.action_item || 'Refleksi keuangan mingguan',
       });
     }
 
@@ -160,32 +157,15 @@ export default function CalendarHubPage() {
     return list;
   }, [transactions, checkins, obligations, monthKey, user?.family_id]);
 
-  const filteredItems = useMemo(() => {
-    if (calendarFilter === 'ALL') return allItems;
-    return allItems.filter((it) => {
-      if (calendarFilter === 'CASHFLOW') {
-        return it.kind === 'TX_INCOME' || it.kind === 'TX_EXPENSE';
-      }
-      if (calendarFilter === 'OBLIGATION') {
-        return (
-          it.kind === 'OBLIGATION_BILL' ||
-          it.kind === 'OBLIGATION_SHARING' ||
-          it.kind === 'SINKING_FUND'
-        );
-      }
-      return it.kind === 'MAINTENANCE' || it.kind === 'DATE_NIGHT' || it.kind === 'CHECKIN';
-    });
-  }, [allItems, calendarFilter]);
-
   const itemsByDate = useMemo(() => {
     const map = new Map<string, UnifiedCalendarItem[]>();
-    for (const it of filteredItems) {
+    for (const it of allItems) {
       const arr = map.get(it.dateIso) || [];
       arr.push(it);
       map.set(it.dateIso, arr);
     }
     return map;
-  }, [filteredItems]);
+  }, [allItems]);
 
   // Build Monday-first calendar grid
   const calendarCells = useMemo(() => {
@@ -213,27 +193,6 @@ export default function CalendarHubPage() {
     return { inc, exp };
   }, [selectedItems]);
 
-  const monthlyStats = useMemo(() => {
-    let income = 0;
-    let expense = 0;
-    let maintenanceCount = 0;
-    let obligationCount = 0;
-    let coupleCount = 0;
-    for (const it of allItems) {
-      if (it.kind === 'TX_INCOME') income += it.amount || 0;
-      else if (it.kind === 'TX_EXPENSE') expense += it.amount || 0;
-      else if (it.kind === 'MAINTENANCE') maintenanceCount += 1;
-      else if (
-        it.kind === 'SINKING_FUND' ||
-        it.kind === 'OBLIGATION_BILL' ||
-        it.kind === 'OBLIGATION_SHARING'
-      ) {
-        obligationCount += 1;
-      } else coupleCount += 1;
-    }
-    return { income, expense, maintenanceCount, obligationCount, coupleCount };
-  }, [allItems]);
-
   const handleSyncToGoogleCal = (item: UnifiedCalendarItem) => {
     const dayNum = Math.min(28, Math.max(1, Number(item.dateIso.slice(8, 10)) || 15));
     const url = buildGoogleCalendarUrl({
@@ -252,13 +211,13 @@ export default function CalendarHubPage() {
   const handleExportMonthlyMoneyDate = () => {
     downloadIcsReminder(
       {
-        title: 'Sakuruma: Rekap & Family Money Date Bulanan',
-        description: 'Waktunya meninjau Kalender Keluarga, arus kas bulanan, dan jadwal perawatan aset di Sakuruma.',
+        title: 'Sakuruma: Rekap & Evaluasi Keuangan Bulanan',
+        description: 'Waktunya meninjau Kalender Keuangan, arus kas bulanan, dan jadwal perawatan aset di Sakuruma.',
         dayOfMonth: 28,
         hourWib: 20,
         repeatMonthly: true,
       },
-      'sakuruma-kalender-keluarga.ics'
+      'sakuruma-kalender-keuangan.ics'
     );
     showToast('File kalender .ics bulanan berhasil diunduh.', 'success');
   };
@@ -292,13 +251,12 @@ export default function CalendarHubPage() {
           <SectionHeaderBadge icon="calendar_month" tone="sky" size={22} />
           <div>
             <h1 className="text-[28px] font-bold leading-[1.15] tracking-tight text-ink sm:text-[32px]">
-              Kalender Keluarga
+              Kalender Keuangan
             </h1>
             <p className="mt-0.5 text-xs text-muted">
-              Rekap terpadu arus kas harian, jadwal perawatan aset &amp; STNK, Date Night, hingga pengingat Google Calendar.
+              Rekap terpadu arus kas harian, tagihan, jadwal perawatan aset &amp; STNK, hingga pengingat Google Calendar.
             </p>
           </div>
-          <CoupleCalendarIllustration className="hidden h-12 w-14 shrink-0 xl:block" />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -321,104 +279,6 @@ export default function CalendarHubPage() {
         </div>
       </div>
 
-      {/* 5 Mini Summary Cards with Bidirectional Stagger */}
-      <StaggerContainer className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        <StaggerItem className="rounded-2xl border border-pastel-sage-line bg-pastel-sage/35 p-3.5">
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-pastel-sage-ink">
-            <MatIcon name="south_west" size={14} />
-            <span>Pemasukan Bulan Ini</span>
-          </div>
-          <div className="mt-1 text-sm font-extrabold text-income tabular-nums">
-            <AnimatedMoneyText amount={monthlyStats.income} />
-          </div>
-        </StaggerItem>
-        <StaggerItem className="rounded-2xl border border-pastel-peach-line bg-pastel-peach/35 p-3.5">
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-pastel-peach-ink">
-            <MatIcon name="north_east" size={14} />
-            <span>Pengeluaran Bulan Ini</span>
-          </div>
-          <div className="mt-1 text-sm font-extrabold text-ink tabular-nums">
-            <AnimatedMoneyText amount={monthlyStats.expense} />
-          </div>
-        </StaggerItem>
-        <StaggerItem>
-          <button
-            type="button"
-            onClick={() => setActiveTab('budgets')}
-            className="flex h-full w-full flex-col rounded-2xl border border-pastel-sky-line bg-pastel-sky/40 p-3.5 text-left transition-colors hover:border-accent"
-          >
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-pastel-sky-ink">
-              <MatIcon name="savings" size={14} />
-              <span>Tagihan &amp; Sinking Fund</span>
-            </div>
-            <div className="mt-1 text-sm font-extrabold text-pastel-sky-ink tabular-nums">
-              <AnimatedCounter value={monthlyStats.obligationCount} suffix=" jadwal" />
-            </div>
-          </button>
-        </StaggerItem>
-        <StaggerItem>
-          <button
-            type="button"
-            onClick={() => setActiveTab('maintenance')}
-            className="flex h-full w-full flex-col rounded-2xl border border-pastel-butter-line bg-pastel-butter/40 p-3.5 text-left transition-colors hover:border-accent"
-          >
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-pastel-butter-ink">
-              <MatIcon name="build" size={14} />
-              <span>Jadwal Servis &amp; Aset</span>
-            </div>
-            <div className="mt-1 text-sm font-extrabold text-pastel-butter-ink tabular-nums">
-              <AnimatedCounter value={monthlyStats.maintenanceCount} suffix=" agenda" />
-            </div>
-          </button>
-        </StaggerItem>
-        <StaggerItem>
-          <button
-            type="button"
-            onClick={() => setActiveTab('couple')}
-            className="flex h-full w-full flex-col rounded-2xl border border-pastel-blush-line bg-pastel-blush/40 p-3.5 text-left transition-colors hover:border-accent"
-          >
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-pastel-blush-ink">
-              <MatIcon name="favorite" size={14} />
-              <span>Momen Berdua</span>
-            </div>
-            <div className="mt-1 text-sm font-extrabold text-pastel-blush-ink tabular-nums">
-              <AnimatedCounter value={monthlyStats.coupleCount} suffix=" aktivitas" />
-            </div>
-          </button>
-        </StaggerItem>
-      </StaggerContainer>
-
-      {/* Filter Cepat Kalender — Pintu Tunggal Arus Kas, Anggaran, Tagihan, & Keluarga */}
-      <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Filter tampilan kalender">
-        {(
-          [
-            { id: 'ALL', label: 'Semua Agenda', icon: 'apps' },
-            { id: 'CASHFLOW', label: 'Arus Kas & Anggaran', icon: 'account_balance_wallet' },
-            { id: 'OBLIGATION', label: 'Tagihan & Sinking Fund', icon: 'receipt_long' },
-            { id: 'FAMILY', label: 'Perawatan & Berdua', icon: 'favorite' },
-          ] as const
-        ).map((tab) => {
-          const active = calendarFilter === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setCalendarFilter(tab.id)}
-              className={`tactile inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors ${
-                active
-                  ? 'bg-accent text-accent-on shadow-xs'
-                  : 'border border-line bg-surface text-muted hover:bg-elevated hover:text-ink'
-              }`}
-            >
-              <MatIcon name={tab.icon} size={15} />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
-      </div>
-
       {/* Main Split: Swipeable Calendar Stack (7 cols) + Selected Day Recap (5 cols) */}
       <div className="grid items-start gap-5 lg:grid-cols-12">
         <div className="lg:col-span-7">
@@ -432,7 +292,7 @@ export default function CalendarHubPage() {
             getKey={(mk) => mk}
             layerThemes={['peach', 'sage', 'sky']}
             minHeightClass="min-h-[420px]"
-            ariaLabel="Tumpukan kartu kalender keluarga dapat digeser antar bulan"
+            ariaLabel="Tumpukan kartu kalender dapat digeser antar bulan"
             leftCueLabel="Bulan Berikutnya"
             rightCueLabel="Bulan Sebelumnya"
             leftCueIcon="arrow_forward"
@@ -509,7 +369,9 @@ export default function CalendarHubPage() {
                   <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#0284C7]" />Sinking Fund</span>
                   <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#DC2626]" />Tagihan</span>
                   <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#D97706]" />Servis / STNK</span>
-                  <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#8E4F57]" />Date Night</span>
+                  {!isSinglePhase && (
+                    <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#8E4F57]" />Date Night</span>
+                  )}
                 </div>
               </section>
             )}
@@ -551,7 +413,7 @@ export default function CalendarHubPage() {
                 <MatIcon name="event_note" size={26} className="text-muted" />
                 <p className="text-xs font-semibold text-ink">Belum ada aktivitas di tanggal ini</p>
                 <p className="text-[11px] text-muted">
-                  Transaksi, jadwal servis aset, dan Date Night otomatis terekap di sini.
+                  Transaksi, tagihan, dan jadwal perawatan aset otomatis terekap di sini.
                 </p>
               </div>
             ) : (

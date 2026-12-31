@@ -159,7 +159,7 @@ export function ObligationsAndSinkingFundPanel({
       setSfTitle('');
       setFormMode('none');
       showToast(
-        `Sinking fund tersimpan (~${formatIdr(sinkingPreview.monthlyContribution)}/bln) dan masuk Kalender Keluarga.`,
+        `Sinking fund tersimpan (~${formatIdr(sinkingPreview.monthlyContribution)}/bln) dan masuk Kalender Keuangan.`,
         'success'
       );
       triggerRefresh();
@@ -213,7 +213,7 @@ export function ObligationsAndSinkingFundPanel({
               onClick={() => setActiveTab('calendar')}
               className="font-semibold text-accent hover:underline"
             >
-              Kalender Keluarga
+              Kalender Keuangan
             </button>
             .
           </p>
