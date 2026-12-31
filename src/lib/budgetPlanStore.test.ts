@@ -9,7 +9,7 @@ import {
   exportBudgetPlanToCsv,
   toRoman,
 } from './budgetPlanStore.ts';
-import { computeMaintenanceCostStats, DEFAULT_MAINTENANCE_ASSETS } from './maintenanceStore.ts';
+import { computeMaintenanceCostStats, type MaintenanceAsset } from './maintenanceStore.ts';
 
 test('budgetPlanStore computes exact line item, group subtotal, and grand total matching operational RAB', () => {
   const rab = buildOperationalRabTemplate();
@@ -40,17 +40,36 @@ test('budgetPlanStore guards against negative qty/unitPrice and exports UTF-8 BO
 });
 
 test('computeMaintenanceCostStats aggregates logged costs and upcoming estimates accurately', () => {
-  const withLogs = DEFAULT_MAINTENANCE_ASSETS.map((a, idx) =>
-    idx === 0
-      ? {
-          ...a,
-          serviceLogs: [
-            { id: 'l1', itemId: 'm_oli_mesin', itemName: 'Oli mesin', dateIso: '2026-11-05', cost: 650000 },
-            { id: 'l2', itemId: 'm_filter_oli', itemName: 'Filter oli', dateIso: '2026-11-05', cost: 120000 },
-          ],
-        }
-      : a
-  );
+  const withLogs: MaintenanceAsset[] = [
+    {
+      id: 'asset_test_1',
+      category: 'KENDARAAN',
+      name: 'Mobil Harian',
+      subtitle: 'Kendaraan Utama',
+      odometerKm: 12450,
+      nextHighlightLabel: 'Servis berikut',
+      nextHighlightDate: '2026-12-28',
+      taxOrWarrantyLabel: 'STNK / Pajak',
+      taxOrWarrantyDate: '2027-04-14',
+      items: [
+        {
+          id: 'm_oli_mesin',
+          name: 'Oli mesin',
+          icon: 'water_drop',
+          intervalKm: 10000,
+          intervalMonths: 6,
+          lastServiceKm: 11800,
+          lastServiceDate: '2026-11-05',
+          estimatedCost: 650000,
+          categoryKey: 'transportasi',
+        },
+      ],
+      serviceLogs: [
+        { id: 'l1', itemId: 'm_oli_mesin', itemName: 'Oli mesin', dateIso: '2026-11-05', cost: 650000 },
+        { id: 'l2', itemId: 'm_filter_oli', itemName: 'Filter oli', dateIso: '2026-11-05', cost: 120000 },
+      ],
+    },
+  ];
   const stats = computeMaintenanceCostStats(withLogs, new Date('2026-12-12T00:00:00Z'));
   assert.equal(stats.totalLoggedCost, 770000);
   assert.ok(stats.upcomingEstimatedCost >= 0);

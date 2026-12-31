@@ -125,11 +125,8 @@ export default function MaintenancePage() {
   );
 
   const currentAsset = useMemo(
-    () =>
-      categoryAssets.find((a) => a.id === selectedAssetId) ||
-      categoryAssets[0] ||
-      assets[0],
-    [categoryAssets, selectedAssetId, assets]
+    () => categoryAssets.find((a) => a.id === selectedAssetId) || categoryAssets[0] || null,
+    [categoryAssets, selectedAssetId]
   );
 
   const globalStats = useMemo(() => computeMaintenanceCostStats(assets), [assets]);
@@ -250,10 +247,6 @@ export default function MaintenancePage() {
 
   const handleDeleteCurrentAsset = () => {
     if (!currentAsset) return;
-    if (categoryAssets.length <= 1) {
-      showToast('Minimal harus ada 1 aset pada kategori ini.', 'info');
-      return;
-    }
     setAssets((prev) => prev.filter((a) => a.id !== currentAsset.id));
     setSelectedAssetId('');
     setAssetModalMode(null);
@@ -261,12 +254,14 @@ export default function MaintenancePage() {
   };
 
   const handleOpenKmModal = () => {
+    if (!currentAsset) return;
     setKmInput(String(currentAsset.odometerKm ?? 0));
     setKmModalOpen(true);
   };
 
   const handleSaveKm = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!currentAsset) return;
     const nextKm = Math.max(0, Math.round(Number(kmInput.replace(/\D/g, '') || 0)));
     const todayIso = getTodayDateKey();
     setAssets((prev) =>
@@ -308,6 +303,11 @@ export default function MaintenancePage() {
   };
 
   const openAddItemForm = () => {
+    if (!currentAsset) {
+      showToast('Tambahkan aset terlebih dahulu sebelum membuat jadwal.', 'info');
+      openAddAssetModal();
+      return;
+    }
     setEditingItemId(null);
     setNewItemName('');
     setNewItemMonths('6');
@@ -326,6 +326,7 @@ export default function MaintenancePage() {
   };
 
   const handleApplyQuickTemplate = (tpl: (typeof QUICK_MAINTENANCE_TEMPLATES)[AssetCategory][number]) => {
+    if (!currentAsset) return;
     const exists = currentAsset.items.some((it) => it.name.toLowerCase() === tpl.name.toLowerCase());
     if (exists) {
       showToast(`"${tpl.name}" sudah ada di daftar ${currentAsset.name}.`, 'info');
@@ -350,6 +351,7 @@ export default function MaintenancePage() {
 
   const handleSaveItem = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!currentAsset) return;
     if (!newItemName.trim()) {
       showToast('Masukkan nama komponen / jadwal perawatan.', 'error');
       return;
@@ -410,6 +412,7 @@ export default function MaintenancePage() {
   };
 
   const handleDeleteItem = (itemId: string) => {
+    if (!currentAsset) return;
     setAssets((prev) =>
       prev.map((a) =>
         a.id === currentAsset.id ? { ...a, items: a.items.filter((it) => it.id !== itemId) } : a
@@ -429,7 +432,7 @@ export default function MaintenancePage() {
 
   const handleConfirmService = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!loggingItem) return;
+    if (!loggingItem || !currentAsset) return;
     setSavingService(true);
     const actualDate = serviceDateInput || getTodayDateKey();
     const costNum = Math.max(0, Math.round(Number(serviceCostInput.replace(/\D/g, '') || 0)));
@@ -504,6 +507,7 @@ export default function MaintenancePage() {
   };
 
   const handleAddReminderToGoogleCal = (title: string, dateIso: string | null, estCost?: number) => {
+    if (!currentAsset) return;
     const targetDay = dateIso ? Math.min(28, Math.max(1, Number(dateIso.slice(8, 10)) || 15)) : 15;
     const url = buildGoogleCalendarUrl({
       title: `Sakuruma Perawatan: ${title}`,
@@ -585,19 +589,25 @@ export default function MaintenancePage() {
           <button
             type="button"
             onClick={openAddAssetModal}
-            className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-xs font-semibold text-ink shadow-xs hover:bg-elevated"
+            className={`tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-xs font-semibold shadow-xs ${
+              currentAsset
+                ? 'border border-line bg-surface text-ink hover:bg-elevated'
+                : 'bg-accent text-accent-on'
+            }`}
           >
             <MatIcon name="add_business" size={16} />
             <span>Aset Baru</span>
           </button>
-          <button
-            type="button"
-            onClick={openAddItemForm}
-            className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-accent px-4 text-xs font-semibold text-accent-on shadow-xs"
-          >
-            <MatIcon name="add_circle" size={16} />
-            <span>Tambah Jadwal</span>
-          </button>
+          {currentAsset && (
+            <button
+              type="button"
+              onClick={openAddItemForm}
+              className="tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-accent px-4 text-xs font-semibold text-accent-on shadow-xs"
+            >
+              <MatIcon name="add_circle" size={16} />
+              <span>Tambah Jadwal</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -623,7 +633,7 @@ export default function MaintenancePage() {
       )}
 
       {/* Action-First Urgent Strip / Ritual Bulanan Perawatan */}
-      {urgentItems.length > 0 ? (
+      {assets.length > 0 && (urgentItems.length > 0 ? (
         <section
           aria-label="Jadwal perawatan prioritas"
           className="rounded-3xl border border-pastel-blush-line bg-pastel-blush/35 p-4 shadow-xs"
@@ -709,7 +719,7 @@ export default function MaintenancePage() {
             </button>
           )}
         </section>
-      )}
+      ))}
 
       {/* Global Maintenance Health & Cost KPI Strip */}
       <StaggerContainer className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -739,7 +749,7 @@ export default function MaintenancePage() {
           <span className="text-base font-extrabold text-ink tabular-nums">
             {globalStats.overdueCount + globalStats.soonCount > 0
               ? `${globalStats.overdueCount + globalStats.soonCount} Perlu Perhatian`
-              : `${assets.length} Aset Terjaga`}
+              : assets.length === 0 ? 'Belum ada aset' : `${assets.length} Aset Terjaga`}
           </span>
         </StaggerItem>
       </StaggerContainer>
@@ -767,7 +777,7 @@ export default function MaintenancePage() {
       {categoryAssets.length > 1 && (
         <div className="flex flex-wrap items-center gap-2">
           {categoryAssets.map((a) => {
-            const active = a.id === currentAsset.id;
+            const active = a.id === currentAsset?.id;
             return (
               <button
                 key={a.id}
@@ -786,6 +796,8 @@ export default function MaintenancePage() {
         </div>
       )}
 
+      {currentAsset ? (
+        <>
       {/* Warm Cream Hero Asset Card */}
       <motion.section
         key={currentAsset.id}
@@ -1175,6 +1187,43 @@ export default function MaintenancePage() {
         )}
       </section>
 
+        </>
+      ) : (
+        <section className="card-surface flex flex-col items-center justify-center rounded-3xl border border-dashed border-line bg-surface px-6 py-12 text-center shadow-xs">
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-pastel-butter/75 text-pastel-butter-ink">
+            <MatIcon
+              name={
+                activeCategory === 'KENDARAAN'
+                  ? 'directions_car'
+                  : activeCategory === 'RUMAH'
+                  ? 'home'
+                  : 'kitchen'
+              }
+              size={28}
+            />
+          </div>
+          <h2 className="mt-4 text-base font-extrabold text-ink">
+            Belum ada aset{' '}
+            {activeCategory === 'KENDARAAN'
+              ? 'kendaraan'
+              : activeCategory === 'RUMAH'
+              ? 'rumah'
+              : 'elektronik'}
+          </h2>
+          <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-muted">
+            Tambahkan aset milikmu untuk mulai memantau jadwal servis berkala, pajak atau garansi, dan riwayat biayanya secara otomatis.
+          </p>
+          <button
+            type="button"
+            onClick={openAddAssetModal}
+            className="tactile mt-5 inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-accent px-5 text-xs font-semibold text-accent-on shadow-xs"
+          >
+            <MatIcon name="add_business" size={16} />
+            <span>Tambah Aset Baru</span>
+          </button>
+        </section>
+      )}
+
       {/* Add / Edit Asset Modal */}
       {assetModalMode && (
         <ModalPortal>
@@ -1191,7 +1240,7 @@ export default function MaintenancePage() {
             className="w-full max-w-md space-y-3.5 rounded-3xl border border-line bg-surface p-5 shadow-2xl"
           >
             <h3 className="text-base font-extrabold text-ink">
-              {assetModalMode === 'add' ? 'Tambah Aset Keluarga Baru' : `Ubah Info ${currentAsset.name}`}
+              {assetModalMode === 'add' ? 'Tambah Aset Baru' : `Ubah Info ${currentAsset?.name || ''}`}
             </h3>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="sm:col-span-2">
@@ -1266,7 +1315,7 @@ export default function MaintenancePage() {
             </div>
 
             <div className="flex items-center justify-between gap-2 pt-1">
-              {assetModalMode === 'edit' && categoryAssets.length > 1 ? (
+              {assetModalMode === 'edit' && currentAsset ? (
                 <button
                   type="button"
                   onClick={handleDeleteCurrentAsset}
@@ -1299,7 +1348,7 @@ export default function MaintenancePage() {
       )}
 
       {/* Update Odometer Modal */}
-      {kmModalOpen && (
+      {kmModalOpen && currentAsset && (
         <ModalPortal>
         <div
           role="dialog"
@@ -1342,7 +1391,7 @@ export default function MaintenancePage() {
       )}
 
       {/* Log Service & Auto-Create Transaction Modal */}
-      {loggingItem && (
+      {loggingItem && currentAsset && (
         <ModalPortal>
         <div
           role="dialog"

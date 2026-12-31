@@ -51,151 +51,26 @@ export interface ComputedItemStatus {
   dueDateIso: string | null;
 }
 
-export const DEFAULT_MAINTENANCE_ASSETS: MaintenanceAsset[] = [
-  {
-    id: 'asset_mobil',
-    category: 'KENDARAAN',
-    name: 'Mobil Keluarga',
-    subtitle: 'Kendaraan Utama',
-    photoDataUrl: null,
-    odometerKm: 12450,
-    odometerUpdatedAt: '2026-12-12',
-    nextHighlightLabel: 'Servis berikut',
-    nextHighlightDate: '2026-12-28',
-    taxOrWarrantyLabel: 'STNK / Pajak',
-    taxOrWarrantyDate: '2027-04-14',
-    items: [
-      {
-        id: 'm_servis_berkala',
-        name: 'Servis berkala',
-        icon: 'build',
-        intervalKm: 10000,
-        intervalMonths: 6,
-        lastServiceKm: 9200,
-        lastServiceDate: '2026-08-05',
-        estimatedCost: 1250000,
-        categoryKey: 'transportasi',
-      },
-      {
-        id: 'm_oli_mesin',
-        name: 'Oli mesin',
-        icon: 'water_drop',
-        intervalKm: 10000,
-        intervalMonths: 6,
-        lastServiceKm: 11800,
-        lastServiceDate: '2026-11-05',
-        estimatedCost: 650000,
-        categoryKey: 'transportasi',
-      },
-      {
-        id: 'm_filter_oli',
-        name: 'Filter oli',
-        icon: 'opacity',
-        intervalKm: 10000,
-        intervalMonths: 6,
-        lastServiceKm: 11800,
-        lastServiceDate: '2026-11-05',
-        estimatedCost: 120000,
-        categoryKey: 'transportasi',
-      },
-      {
-        id: 'm_filter_udara',
-        name: 'Filter udara',
-        icon: 'air',
-        intervalKm: 20000,
-        intervalMonths: 12,
-        lastServiceKm: 11800,
-        lastServiceDate: '2026-11-05',
-        estimatedCost: 185000,
-        categoryKey: 'transportasi',
-      },
-      {
-        id: 'm_tekanan_ban',
-        name: 'Spooring & balancing ban',
-        icon: 'tire_repair',
-        intervalKm: 10000,
-        intervalMonths: 6,
-        lastServiceKm: null,
-        lastServiceDate: null,
-        estimatedCost: 350000,
-        categoryKey: 'transportasi',
-      },
-    ],
-  },
-  {
-    id: 'asset_rumah',
-    category: 'RUMAH',
-    name: 'Rumah Utama',
-    subtitle: 'Perawatan Berkala Hunian',
-    photoDataUrl: null,
-    odometerKm: null,
-    nextHighlightLabel: 'Cuci AC berikut',
-    nextHighlightDate: '2027-01-15',
-    taxOrWarrantyLabel: 'PBB Tahunan',
-    taxOrWarrantyDate: '2027-08-31',
-    items: [
-      {
-        id: 'r_cuci_ac',
-        name: 'Cuci AC (2 unit)',
-        icon: 'ac_unit',
-        intervalMonths: 3,
-        lastServiceDate: '2026-10-15',
-        estimatedCost: 180000,
-        categoryKey: 'tagihan_rumah',
-      },
-      {
-        id: 'r_toren_air',
-        name: 'Kuras tandon / toren air',
-        icon: 'water',
-        intervalMonths: 6,
-        lastServiceDate: '2026-07-10',
-        estimatedCost: 150000,
-        categoryKey: 'tagihan_rumah',
-      },
-      {
-        id: 'r_atap_talang',
-        name: 'Cek atap & talang hujan',
-        icon: 'roofing',
-        intervalMonths: 6,
-        lastServiceDate: null,
-        estimatedCost: 250000,
-        categoryKey: 'tagihan_rumah',
-      },
-    ],
-  },
-  {
-    id: 'asset_elektronik',
-    category: 'ELEKTRONIK',
-    name: 'Perangkat Rumah',
-    subtitle: 'Kulkas, Mesin Cuci & Filter Air',
-    photoDataUrl: null,
-    odometerKm: null,
-    nextHighlightLabel: 'Cek berkala',
-    nextHighlightDate: '2027-02-01',
-    taxOrWarrantyLabel: 'Garansi Kulkas',
-    taxOrWarrantyDate: '2028-05-20',
-    items: [
-      {
-        id: 'e_mesin_cuci',
-        name: 'Tub clean mesin cuci',
-        icon: 'local_laundry_service',
-        intervalMonths: 2,
-        lastServiceDate: '2026-11-01',
-        estimatedCost: 50000,
-        categoryKey: 'tagihan_rumah',
-      },
-      {
-        id: 'e_filter_air',
-        name: 'Ganti cartridge filter air',
-        icon: 'filter_alt',
-        intervalMonths: 4,
-        lastServiceDate: '2026-09-20',
-        estimatedCost: 220000,
-        categoryKey: 'tagihan_rumah',
-      },
-    ],
-  },
-];
+export const DEFAULT_MAINTENANCE_ASSETS: MaintenanceAsset[] = [];
+
+const LEGACY_DUMMY_SIGNATURES: Record<string, { name: string; nextDate: string; taxDate: string }> = {
+  asset_mobil: { name: 'Mobil Keluarga', nextDate: '2026-12-28', taxDate: '2027-04-14' },
+  asset_rumah: { name: 'Rumah Utama', nextDate: '2027-01-15', taxDate: '2027-08-31' },
+  asset_elektronik: { name: 'Perangkat Rumah', nextDate: '2027-02-01', taxDate: '2028-05-20' },
+};
+
+function isLegacyDummyAsset(asset: MaintenanceAsset): boolean {
+  const sig = LEGACY_DUMMY_SIGNATURES[asset.id];
+  if (!sig) return false;
+  const hasLogs = Array.isArray(asset.serviceLogs) && asset.serviceLogs.length > 0;
+  return (
+    !hasLogs &&
+    !asset.photoDataUrl &&
+    asset.name === sig.name &&
+    asset.nextHighlightDate === sig.nextDate &&
+    asset.taxOrWarrantyDate === sig.taxDate
+  );
+}
 
 function addMonthsIso(dateIso: string, months: number): string {
   const parts = dateIso.split('-').map(Number);
@@ -289,12 +164,18 @@ export function loadMaintenanceAssets(familyId?: string | null): MaintenanceAsse
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null;
     if (raw) {
       const parsed: unknown = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed as MaintenanceAsset[];
+      if (Array.isArray(parsed)) {
+        const cleaned = (parsed as MaintenanceAsset[]).filter((a) => a && !isLegacyDummyAsset(a));
+        if (cleaned.length !== parsed.length && typeof localStorage !== 'undefined') {
+          localStorage.setItem(key, JSON.stringify(cleaned));
+        }
+        return cleaned;
+      }
     }
   } catch {
     // ignore
   }
-  return DEFAULT_MAINTENANCE_ASSETS;
+  return [];
 }
 
 export function saveMaintenanceAssets(assets: MaintenanceAsset[], familyId?: string | null): void {
@@ -339,7 +220,7 @@ export function extractMaintenanceCalendarEvents(
         id: `${asset.id}_tax`,
         dateIso: asset.taxOrWarrantyDate,
         title: `${asset.taxOrWarrantyLabel} — ${asset.name}`,
-        subtitle: 'Pengingat pajak / garansi aset keluarga',
+        subtitle: 'Pengingat pajak / garansi aset',
         assetName: asset.name,
         category: asset.category,
       });
