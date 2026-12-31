@@ -19,6 +19,7 @@ import { TOUR_CONFIG } from '../tour/tourConfig';
 import { OfflineQueueBanner } from './OfflineQueueBanner';
 import { LogoutPendingQueueModal } from './LogoutPendingQueueModal';
 import { QuickEntryFloatingBar } from '../tx/QuickEntryFloatingBar';
+import { FloatingChatInputBar } from '../tx/FloatingChatInputBar';
 import { DesktopQuickFab } from './DesktopQuickFab';
 
 const ProductTourOverlay = lazy(() =>
@@ -1055,6 +1056,14 @@ export function AppShell({ children }: AppShellProps) {
         onOpenTransaction={() => openQuickEntry({ txType: 'EXPENSE' })}
         onOpenQuickBar={() => setQuickBarOpen((prev) => !prev)}
       />
+
+      {(activeTab === 'dashboard' || activeTab === 'transactions') && !quickBarOpen && (
+        <FloatingChatInputBar
+          sidebarCollapsed={sidebarCollapsed}
+          onTriggerVoice={() => setQuickBarOpen(true)}
+          onTriggerScanReceipt={() => openQuickEntry({ txType: 'EXPENSE' })}
+        />
+      )}
 
       <QuickEntryFloatingBar
         open={quickBarOpen}

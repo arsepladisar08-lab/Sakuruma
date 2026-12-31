@@ -551,3 +551,19 @@ input, textarea, [contenteditable="true"] {
   user-select: text;
   -webkit-user-select: text;
 }
+
+/* v3.2.1 Low-Friction Safe-Area Variables (iOS/Android PWA + Virtual Keyboard Safe) */
+:root {
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+}
+
+.floating-chat-bar-mobile {
+  bottom: calc(5.15rem + var(--sab));
+}
+
+@media (min-width: 768px) {
+  .floating-chat-bar-mobile {
+    bottom: calc(1rem + var(--sab));
+  }
+}
