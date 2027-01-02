@@ -14,6 +14,7 @@ import {
   translateSupabaseAuthError,
 } from '../lib/supabaseClient';
 import { getPendingInviteCode } from '../lib/inviteLink';
+import { consumeDemoExpiredNotice } from '../lib/demoMode';
 import { mapSupabaseProfile } from '../lib/profileMapper';
 import { SakurumaLogo } from '../components/ui/SakurumaLogo';
 import { MatIcon } from '../components/ui/StitchGraphics';
@@ -127,7 +128,16 @@ export function LoginPage() {
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [info, setInfo] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(() => {
+    const notice = consumeDemoExpiredNotice();
+    if (notice === 'expired') {
+      return 'Sesi demo 2 menit telah selesai. Masuk atau daftar gratis untuk mulai mencatat dengan datamu sendiri.';
+    }
+    if (notice === 'manual') {
+      return 'Kamu telah keluar dari Mode Demo. Masuk gratis untuk mulai menggunakan Sakuruma.';
+    }
+    return null;
+  });
   const [canResendConfirm, setCanResendConfirm] = useState(false);
   const [resending, setResending] = useState(false);
   const [resetMode, setResetMode] = useState(false);

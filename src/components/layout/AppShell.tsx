@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { type NavTab, useApp } from '../../context/AppContext';
 import { formatMonthLabel, shiftMonthKey } from '../../lib/format';
 import { IS_SIMULATION_MODE, flushPendingOfflineTransactions, getSessionToken, isDevSandboxToken } from '../../lib/gasClient';
+import { isDemoModeActive } from '../../lib/demoMode';
 import { buildGoogleSpreadsheetUrl } from '../../lib/kotakAmanah';
 import { fetchFamilyLicenseAndSyiar } from '../../lib/lifetimeAndSyiar';
 import { evaluateLifetimeAccess } from '../../lib/lifetimeGate';
@@ -28,9 +29,10 @@ const ProductTourOverlay = lazy(() =>
 
 interface AppShellProps {
   children: React.ReactNode;
+  demoMobileFrame?: boolean;
 }
 
-export function AppShell({ children }: AppShellProps) {
+export function AppShell({ children, demoMobileFrame = false }: AppShellProps) {
   const {
     user,
     journey,
@@ -73,7 +75,7 @@ export function AppShell({ children }: AppShellProps) {
   }, [user?.storage_mode, user?.spreadsheet_id]);
 
   useEffect(() => {
-    const isSandbox = isDevSandboxToken(getSessionToken());
+    const isSandbox = isDevSandboxToken(getSessionToken()) || isDemoModeActive();
     if (isSandbox) {
       setIsLifetimeFamily(true);
       return;
@@ -311,7 +313,7 @@ export function AppShell({ children }: AppShellProps) {
       {/* Fixed 240px Desktop Left Sidebar (Stitch 1:1, with optional Ctrl+B rail collapse) */}
       <aside
         aria-label="Navigasi utama"
-        className={`fixed inset-y-0 left-0 z-30 hidden flex-col justify-between border-r border-line bg-surface p-4 transition-[width] duration-200 ease-out md:flex ${
+        className={`fixed inset-y-0 left-0 z-30 hidden flex-col justify-between border-r border-line bg-surface p-4 transition-[width] duration-200 ease-out ${demoMobileFrame ? '' : 'md:flex'} ${
           sidebarCollapsed ? 'w-[76px] px-2.5' : 'w-[240px]'
         }`}
       >
@@ -471,8 +473,12 @@ export function AppShell({ children }: AppShellProps) {
 
       {/* Main Content Column */}
       <div
-        className={`flex min-h-[100dvh] flex-col pb-[calc(6.75rem+env(safe-area-inset-bottom,0px))] transition-[padding] duration-200 ease-out md:pb-10 ${
-          sidebarCollapsed ? 'md:pl-[76px]' : 'md:pl-[240px]'
+        className={`flex min-h-[100dvh] flex-col pb-[calc(6.75rem+env(safe-area-inset-bottom,0px))] transition-[padding] duration-200 ease-out ${
+          demoMobileFrame
+            ? ''
+            : sidebarCollapsed
+            ? 'md:pb-10 md:pl-[76px]'
+            : 'md:pb-10 md:pl-[240px]'
         }`}
       >
         {/* TAHAP 2.3 (v3.1.16): Instant De-Commercialization — banner Uji Coba hanya untuk akun Free */}
@@ -499,7 +505,7 @@ export function AppShell({ children }: AppShellProps) {
         )}
 
         {/* Desktop 64px Frosted Topbar (Stitch 1:1) */}
-        <header className="sticky top-0 z-20 hidden min-h-[64px] items-center justify-between gap-4 border-b border-line/80 bg-surface/85 px-6 py-2.5 shadow-sm backdrop-blur-md md:flex">
+        <header className={`sticky top-0 z-20 hidden min-h-[64px] items-center justify-between gap-4 border-b border-line/80 bg-surface/85 px-6 py-2.5 shadow-sm backdrop-blur-md ${demoMobileFrame ? "" : "md:flex"}`}>
           <div data-tour="month-scope-desktop" className="flex items-center gap-3">
             <div className="inline-flex items-center gap-1 rounded-full border border-line bg-elevated p-1">
               <button
@@ -586,7 +592,7 @@ export function AppShell({ children }: AppShellProps) {
         </header>
 
         {/* Mobile 56px Clean Centered Frosted Header — Logo = Shortcut ke Beranda */}
-        <header className="pwa-safe-top sticky top-0 z-20 flex min-h-[56px] items-center justify-center border-b border-line/70 bg-surface/80 px-4 py-2 shadow-sm backdrop-blur-md md:hidden">
+        <header className={`pwa-safe-top sticky top-0 z-20 flex min-h-[56px] items-center justify-center border-b border-line/70 bg-surface/80 px-4 py-2 shadow-sm backdrop-blur-md ${demoMobileFrame ? "" : "md:hidden"}`}>
           <button
             type="button"
             onClick={goHome}
@@ -965,7 +971,7 @@ export function AppShell({ children }: AppShellProps) {
       <nav
         data-tour="nav-mobile"
         aria-label="Navigasi bawah"
-        className="fixed inset-x-2.5 bottom-3 z-30 mb-[env(safe-area-inset-bottom,0px)] grid grid-cols-5 items-end gap-0.5 rounded-2xl border border-line/80 bg-surface/90 px-1.5 py-1.5 shadow-xl backdrop-blur-md sm:inset-x-3 sm:gap-1 sm:px-2 md:hidden"
+        className={`fixed inset-x-2.5 bottom-3 z-30 mb-[env(safe-area-inset-bottom,0px)] grid grid-cols-5 items-end gap-0.5 rounded-2xl border border-line/80 bg-surface/90 px-1.5 py-1.5 shadow-xl backdrop-blur-md sm:inset-x-3 sm:gap-1 sm:px-2 ${demoMobileFrame ? "" : "md:hidden"}`}
       >
         <button
           type="button"
@@ -1052,11 +1058,13 @@ export function AppShell({ children }: AppShellProps) {
         </button>
       </nav>
 
-      <DesktopQuickFab
-        activeTab={activeTab}
-        onOpenTransaction={() => openQuickEntry({ txType: 'EXPENSE' })}
-        onOpenQuickBar={() => setQuickBarOpen((prev) => !prev)}
-      />
+      {!demoMobileFrame && (
+        <DesktopQuickFab
+          activeTab={activeTab}
+          onOpenTransaction={() => openQuickEntry({ txType: 'EXPENSE' })}
+          onOpenQuickBar={() => setQuickBarOpen((prev) => !prev)}
+        />
+      )}
 
       <FloatingChatInputBar
         open={quickBarOpen}

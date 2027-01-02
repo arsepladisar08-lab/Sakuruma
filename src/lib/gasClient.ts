@@ -23,6 +23,8 @@ import { getCurrentMonthKey, newIdempotencyKey } from './format.ts';
 import type { DailyDaySnapshot, FamilyDailyStateData } from '../types/family';
 import { getLocalDateKey, pickDailyPromptByDate } from '../data/familyPrompts.ts';
 import { callTrialSupabase } from './trialAdapter.ts';
+import { isDemoModeActive } from './demoMode';
+import { handleDemoGasCall } from '../data/demoDataset';
 import { callDriveOAuthProxy } from './driveOAuthAdapter.ts';
 import { handleLocalObligationAction } from './obligationsAndSinkingFund.ts';
 import {
@@ -481,6 +483,9 @@ export async function callGas<TData = unknown, TPayload = Record<string, unknown
     skipOfflineQueue?: boolean;
   }
 ): Promise<GasResponseEnvelope<TData>> {
+  if (isDemoModeActive()) {
+    return handleDemoGasCall<TData>(action, (payload || {}) as Record<string, unknown>);
+  }
   const token = getSessionToken();
   const payloadObj = (payload || {}) as Record<string, unknown>;
   const isRead = READ_CACHE_ACTIONS.has(action);

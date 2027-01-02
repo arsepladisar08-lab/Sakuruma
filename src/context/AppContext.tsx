@@ -58,13 +58,13 @@ export type ThemeMode = 'light' | 'dark';
 export type NavTab = 'dashboard' | 'transactions' | 'drafts' | 'wallets' | 'budgets' | 'goals' | 'calendar' | 'maintenance' | 'couple' | 'family' | 'storage' | 'settings';
 export type BudgetSubTab = 'bujet' | 'rencana' | 'masuk' | 'tabung';
 
-interface ToastMessage {
+export interface ToastMessage {
   id: string;
   tone: 'success' | 'error' | 'info';
   text: string;
 }
 
-interface AppContextValue {
+export interface AppContextValue {
   user: UserProfile | null;
   authLoading: boolean;
   activeTab: NavTab;
@@ -118,7 +118,7 @@ interface AppContextValue {
   showToast: (text: string, tone?: 'success' | 'error' | 'info') => void;
 }
 
-const AppContext = createContext<AppContextValue | null>(null);
+export const AppContext = createContext<AppContextValue | null>(null);
 
 const THEME_PREF_KEY = 'sakuruma_theme';
 const MASK_PREF_KEY = 'sakuruma_mask_amounts';

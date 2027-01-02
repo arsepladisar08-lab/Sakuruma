@@ -9,8 +9,16 @@ import { extractInviteCodeFromSearch, savePendingInviteCode } from './lib/invite
 import { captureReferralFromUrl } from './lib/lifetimeAndSyiar';
 import { useDisableContextMenu } from './lib/uxSecurityGuard';
 import { isTabHiddenByLifePhase } from './lib/journeyStore';
+import { markPromoLandingSeen, shouldShowPromoLanding } from './lib/promoGate';
+import { isDemoRouteActive } from './lib/demoMode';
 
 // TAHAP 8A.1: Lazy-load halaman berat & modal sekunder agar bundel utama tetap ramping di seluler
+const PromoLandingGate = lazy(() =>
+  import('./pages/PromoLandingGate').then((m) => ({ default: m.PromoLandingGate }))
+);
+const DemoModeSandbox = lazy(() =>
+  import('./pages/DemoModeSandbox').then((m) => ({ default: m.DemoModeSandbox }))
+);
 const LoginPage = lazy(() =>
   import('./pages/LoginPage').then((m) => ({ default: m.LoginPage }))
 );
@@ -288,6 +296,56 @@ function SplashScreenHost() {
 
 export default function App() {
   useDisableContextMenu();
+  const [showDemoMode, setShowDemoMode] = useState<boolean>(() => isDemoRouteActive());
+  const [showPromoLanding, setShowPromoLanding] = useState<boolean>(
+    () => !isDemoRouteActive() && shouldShowPromoLanding()
+  );
+
+  if (showDemoMode) {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-[#EDEAE0]" aria-busy="true" />}>
+        <DemoModeSandbox
+          onExitToLogin={() => {
+            markPromoLandingSeen();
+            setShowDemoMode(false);
+            setShowPromoLanding(false);
+            try {
+              if (typeof window !== 'undefined' && isDemoRouteActive()) {
+                window.history.replaceState({}, '', '/');
+              }
+            } catch {
+              // Abaikan
+            }
+          }}
+        />
+      </Suspense>
+    );
+  }
+
+  if (showPromoLanding) {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-[#FAF7F2]" aria-busy="true" />}>
+        <PromoLandingGate
+          onEnterApp={() => {
+            markPromoLandingSeen();
+            setShowPromoLanding(false);
+          }}
+          onOpenDemo={() => {
+            try {
+              if (typeof window !== 'undefined') {
+                window.history.pushState({}, '', '/coba-demo');
+              }
+            } catch {
+              // Abaikan
+            }
+            setShowPromoLanding(false);
+            setShowDemoMode(true);
+          }}
+        />
+      </Suspense>
+    );
+  }
+
   return (
     <MotionConfig reducedMotion="user">
       <AppProvider>
